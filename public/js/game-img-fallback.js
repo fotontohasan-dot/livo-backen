@@ -3,8 +3,8 @@
   function swap(img) {
     if (!img || img.tagName !== 'IMG') return;
     var art = img.getAttribute('data-fallback');
-    if (!art || img.getAttribute('src') === art) return;
-    img.src = art;
+    if (!art || !/^\/(?![/\\])/.test(art) || img.getAttribute('src') === art) return;
+    img.src = '/' + art.slice(1).replace(/[<>"']/g, encodeURIComponent);
     if (img.parentElement) img.parentElement.classList.add('noimg');
   }
   document.addEventListener('error', function (e) { swap(e.target); }, true);

@@ -326,8 +326,13 @@ pub async fn one(pool: &Arc<Db>, id: &'static str, v: &Vendor) -> Synced {
     }
     out
 }
+/// গেমের তালিকা কতবার বদলেছে; লবির মনে রাখা ছবি (lobby.rs) পুরনো কি না এটা দিয়ে বোঝে
+pub static CHANGES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
 /// নিজেদের বানানো ছবি বসানো; হাতে দেওয়া ছবি আর প্রোভাইডারের নিজের ছবি থাকে
 pub async fn thumbs(pool: &Db, only: Option<&str>) {
+    // এর ঠিক আগে গেম যোগ বা বদল শেষ হয়েছে
+    CHANGES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let manifest: Map<String, Value> = ROOT.get().and_then(|r| std::fs::read(r.join("public/images/games/manifest.json")).ok()).and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
     for (provider, files) in manifest.iter().filter(|(p, _)| only.is_none_or(|o| o == p.as_str())) {
         let Some(db) = pool.get().await else { return };

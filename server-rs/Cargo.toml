@@ -42,7 +42,6 @@ tokio-tungstenite = { version = "0.28", default-features = false, features = ["h
 tokio-util = { version = "0.7", features = ["io", "rt"] }
 webpki-roots = "1"
 regex-lite = "0.1"
-rquickjs = { version = "0.15", default-features = false, features = ["std"] }
 unicode-normalization = "0.1"
 unicode-script = "0.5"
 ctr = "0.9"

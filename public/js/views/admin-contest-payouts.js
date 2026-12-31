@@ -5,7 +5,7 @@
 
 function openMarkPaid(id, username) {
       document.getElementById('markPaidUsername').textContent = '@' + username;
-      document.getElementById('markPaidForm').action = '/admin/leaderboard/contest/payouts/' + id + '/mark-paid';
+      document.getElementById('markPaidForm').action = '/admin/leaderboard/contest/payouts/' + encodeURIComponent(id) + '/mark-paid';
       window.AdminUI.open('markPaidModal');
     }
   

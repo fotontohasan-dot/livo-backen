@@ -195,7 +195,7 @@
     var dl = el('dl', 'apay-card__meta');
     function row(dt, ddNode) { var d = el('div'); d.appendChild(el('dt', null, dt)); var dd = el('dd', 'u-row'); dd.appendChild(ddNode); d.appendChild(dd); dl.appendChild(d); }
     var mm = el('span', 'u-row');
-    if (cfg.logos[m]) { var img = doc.createElement('img'); img.className = 'apay-logo'; img.src = cfg.logos[m]; img.alt = ''; img.width = 20; img.height = 20; mm.appendChild(img); }
+    if (cfg.logos[m]) { var img = doc.createElement('img'); img.className = 'apay-logo'; img.src = '/' + String(cfg.logos[m]).replace(/^\/+/, '').replace(/[<>"']/g, encodeURIComponent); img.alt = ''; img.width = 20; img.height = 20; mm.appendChild(img); }
     mm.appendChild(el('span', null, cfg.names[m] || r.method || '—'));
     row(L.method, mm);
     if (r.transaction_id) {

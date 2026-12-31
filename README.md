@@ -6,7 +6,7 @@
 |---|---|
 | `server-rs/` | পুরো সার্ভার (`livo_server`): পাতা, API, টাকা, সকেট, Telegram, নিয়মিত কাজ, ব্যাকআপ |
 | `native/` | হিসাবের নিয়ম: টাকা, পাসওয়ার্ড, SMS পড়া, লেখা ছাঁকা। টাকার সংখ্যা `native/data/money.json`-এ |
-| `views/`, `locales/` | পাতার টেমপ্লেট (EJS) ও ভাষা। টেমপ্লেট সার্ভারের ভেতরেই চলে, Node লাগে না |
+| `locales/` | ভাষা। পাতার HTML `server-rs/src/partials.rs` ও `views_*.rs`-এ |
 | `public/`, `assets/` | ব্রাউজারের CSS, JS ও ছবি |
 | `android-app/`, `site-app/` | Android অ্যাপ (Kotlin) |
 | `scripts/` | ব্রাউজারের ফাইল বিল্ড ও ছোট সরঞ্জাম (Node, শুধু বিল্ডের সময়) |

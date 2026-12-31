@@ -1,6 +1,6 @@
 # Design system (Bet420)
 
-Tokens live in `public/css/design-tokens.css` (`--ds-*`), loaded from `views/partials/head.ejs`.
+Tokens live in `public/css/design-tokens.css` (`--ds-*`), loaded from the `head` part in `server-rs/src/partials.rs`.
 They are additive — existing variables (`--gold`, `--bg-card`, …) are untouched; migrate screens gradually.
 
 ## Rules

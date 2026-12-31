@@ -15,8 +15,8 @@
       .then(function (r) { return r.json(); })
       .then(function (d) {
         // 2FA অনেকক্ষণ আগে হয়েছে: আগে নিশ্চিত, তারপর এই পাতায় ফেরা
-        if (d && d.code === 'STEP_UP_REQUIRED' && /^\/(?!\/)/.test(d.confirmUrl || '')) return go(d.confirmUrl + '?next=' + encodeURIComponent(window.location.pathname));
-        go(d && typeof d.redirect === 'string' && /^\/(?!\/)/.test(d.redirect) ? d.redirect : '');
+        if (d && d.code === 'STEP_UP_REQUIRED' && /^\/(?![/\\])/.test(d.confirmUrl || '')) return go(d.confirmUrl + '?next=' + encodeURIComponent(window.location.pathname));
+        go(d && typeof d.redirect === 'string' && /^\/(?![/\\])/.test(d.redirect) ? d.redirect : '');
       })
       .catch(function () { go(''); });
   });

@@ -16,9 +16,9 @@
 @import "tailwindcss";
 
 /* Tailwind v4 CSS-first: কোন ফাইল স্ক্যান করে ক্লাস খুঁজবে তা এখানেই বলা।
- * ভিউ ও ক্লায়েন্ট-সাইড JS দুটোই স্ক্যান করা হয়, কারণ কিছু ক্লাস
+ * পাতার Rust কোড ও ক্লায়েন্ট-সাইড JS দুটোই স্ক্যান করা হয়, কারণ কিছু ক্লাস
  * JS থেকে ডায়নামিকভাবে বসানো হয় (যেমন classList.add('hidden'))। */
-@source "../../views/**/*.ejs";
+@source "../../server-rs/src/**/*.rs";
 @source "../../public/js/**/*.js";
 
 /* CDN-এর ডিফল্ট আচরণে preflight (base reset) অন্তর্ভুক্ত ছিল, তাই

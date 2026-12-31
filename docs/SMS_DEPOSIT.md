@@ -94,7 +94,7 @@
 | ব্যালেন্সের শিকল | `server-rs/src/ledger.rs` |
 | মিলানো ও অ্যাপ্রুভ | `server-rs/src/sms.rs` |
 | প্রতি মিনিটের কাজ | `server-rs/src/phones.rs` (`sms_deposit`) |
-| অ্যাডমিন পাতা | `server-rs/src/till.rs`, `views/admin/sms-deposit.ejs` |
+| অ্যাডমিন পাতা | `server-rs/src/till.rs`, `server-rs/src/views_admin.rs` (পাতা `admin-sms-deposit`) |
 
 সইয়ের লেখা: `POST\n<পথ>\n<ms সময়>\n<nonce>\n<body-র sha256>`, HMAC-SHA256; হেডার `X-Sms-Device`, `X-Sms-Timestamp`, `X-Sms-Nonce`, `X-Sms-Signature`।
 কোনো ফরম্যাটের লেখা বা সূত্র বদলালে তার আগের নিশ্চিতকরণ নিজে বাতিল হয়। লকের ক্রম সব পথে: `payment_requests` → `users` → দৈনিক সীমা → `sms_accounts` → `sms_records`।

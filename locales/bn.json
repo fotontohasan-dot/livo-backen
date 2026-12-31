@@ -5337,5 +5337,9 @@
   "admin_btn_save_odds": "অডস সেভ",
   "admin_status_closed": "বন্ধ",
   "admin_status_void": "বাতিল",
-  "admin_start_time_hint": "বাংলাদেশ সময়। এই সময় হলেই বাজি নিজে বন্ধ হবে।"
+  "admin_start_time_hint": "বাংলাদেশ সময়। এই সময় হলেই বাজি নিজে বন্ধ হবে।",
+  "total": "মোট",
+  "bet_slip_profit_if_wins": "জিতলে লাভ",
+  "runner_suspended": "এই অপশনে এখন বাজি বন্ধ",
+  "waiting_live_feed": "লাইভ আপডেটের অপেক্ষায়…"
 }

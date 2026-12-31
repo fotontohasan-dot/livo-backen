@@ -1,7 +1,7 @@
-//! admin পেজসমূহ native Rust-এ; registration partials.rs-এ।
+// admin পেজসমূহ native Rust-এ; registration partials.rs-এ।
 
 pub(crate) mod night1 {
-//! night batch 1 admin পেজ — partials.rs থেকে সরানো, আচরণ হুবহু একই।
+use super::super::*;
 use serde_json::{json, Value};
 use std::path::Path;
 
@@ -100,7 +100,7 @@ pub(crate) fn render(root: &Path, name: &str, l: &Value, lang: &str, stamp: &str
             out += "</span></td>\n              <td class=\"dz26-5\">";
             out += &(esc(&json!(slice_utf16(&or(get(a, "message_bn"), ""), 80))));
             out += "</td>\n              <td>";
-            out += &(esc(&json!((if get(a, "target_type").as_str() == Some("all") { t("aan_all") } else { (if get(a, "target_type").as_str() == Some("role") { format!("{}{}", "Role: ".to_string(), text(get(a, "target_role"))) } else { format!("{}{}", "User #".to_string(), text(get(a, "target_user_id"))) }) }))));
+            out += &(esc(&json!((if get(a, "target_type").as_str() == Some("all") { t("aan_all") } else { if get(a, "target_type").as_str() == Some("role") { format!("{}{}", "Role: ".to_string(), text(get(a, "target_role"))) } else { format!("{}{}", "User #".to_string(), text(get(a, "target_user_id"))) } }))));
             out += "</td>\n              <td class=\"dz26-6\">\n                ";
             out += &(te("aan_starts"));
             out += " ";
@@ -181,7 +181,7 @@ pub(crate) fn render(root: &Path, name: &str, l: &Value, lang: &str, stamp: &str
             body += "\n      </p>\n    </div>\n    <a href=\"/admin/games/providers\" class=\"text-sm u-brand hover:underline whitespace-nowrap\">";
             body += &(t("ap5_providers"));
             body += "</a>\n  </div>\n\n  ";
-            body += &(get(&l, "providers").as_array().cloned().unwrap_or_default().iter().map(|p| { let mut _s = String::new(); _s += "\n  <form method=\"POST\" action=\"/admin/games/providers/setup\" class=\"ui-card p-5 mb-6\" data-provider-form>\n    <input type=\"hidden\" name=\"_csrf\" value=\""; _s += &(esc_html_q(&json!((if truthy(get(&l, "csrfToken")) { text(get(&l, "csrfToken")) } else { "".to_string() })))); _s += "\">\n    <div class=\"flex flex-wrap items-start justify-between gap-3 mb-3\">\n      <div>\n        <h2 class=\"text-base font-semibold u-text-1\">"; _s += &(esc_html_q(get(p, "label"))); _s += "</h2>\n        <p class=\"text-xs u-text-2 mt-1\">"; _s += &(esc_html_q(&json!((if truthy(get(p, "note")) { text(get(p, "note")) } else { "".to_string() })))); _s += "</p>\n      </div>\n      "; _s += &((if get(p, "problems").as_array().map_or(0, |a| a.len()) > 0 { format!("{}{}", "<span class=\"px-2 py-1 rounded-full text-xs border u-bg-subtle u-text-2 u-border\">".to_string(), format!("{}{}", t("ap5_off"), "</span>".to_string())) } else { format!("{}{}", "<span class=\"ui-badge ui-badge--success\">".to_string(), format!("{}{}", t("ap5_configured_live_in_lobby"), "</span>".to_string())) })); _s += "\n    </div>\n\n    "; _s += &((if get(p, "problems").as_array().map_or(0, |a| a.len()) > 0 { format!("{}{}", "<ul class=\"mb-4 px-4 py-3 u-bg-warning-soft border u-border-warning u-warning u-r-ctl text-xs list-disc list-inside\">".to_string(), format!("{}{}", get(p, "problems").as_array().cloned().unwrap_or_default().iter().map(|x| format!("{}{}", "<li>".to_string(), format!("{}{}", esc_html_q(x), "</li>".to_string()))).collect::<String>(), "</ul>".to_string())) } else { "".to_string() })); _s += "\n\n    "; _s += &((if truthy(get(p, "callbackUrl")) { format!("{}{}", "<div class=\"mb-4 px-4 py-3 u-bg-subtle border u-border u-r-ctl text-xs u-text-2\">".to_string(), format!("{}{}", t("ap5_single_wallet_callback_url"), format!("{}{}", " <code class=\"font-mono u-text-1\">".to_string(), format!("{}{}", esc_html_q(get(p, "callbackUrl")), "</code></div>".to_string())))) } else { "".to_string() })); _s += "\n\n    <div class=\"grid md:grid-cols-2 gap-4\">\n      "; _s += &(get(p, "fields").as_array().cloned().unwrap_or_default().iter().map(|f| { let mut _s = String::new(); _s += "\n      <label class=\"block "; _s += &((if get(f, "type").as_str() == Some("textarea") { "md:col-span-2".to_string() } else { "".to_string() })); _s += "\">\n        <span class=\"flex items-center justify-between text-xs font-medium u-text-2 mb-1\">\n          <span>"; _s += &(esc_html_q(get(f, "label"))); _s += " <span class=\"u-text-2 font-mono\">"; _s += &(esc_html_q(get(f, "key"))); _s += "</span></span>\n          "; _s += &(source_pill(get(f, "source"))); _s += "\n        </span>\n        "; _s += &(input_field(f)); _s += "\n        "; _s += &((if truthy(get(f, "keyStatus")) { format!("{}{}", "<span class=\"block mt-1\" data-key-status=\"".to_string(), format!("{}{}", text(get(f, "keyStatus")), format!("{}{}", "\">".to_string(), format!("{}{}", (if get(f, "keyStatus").as_str() == Some("ok") { format!("{}{}", "<span class=\"ui-badge ui-badge--success\">".to_string(), format!("{}{}", t("ap5_key_ok"), "</span>".to_string())) } else { format!("{}{}", "<span class=\"ui-badge ui-badge--danger\">".to_string(), format!("{}{}", t("ap5_key_unreadable"), "</span>".to_string())) }), "</span>".to_string())))) } else { "".to_string() })); _s += "\n        "; _s += &((if (truthy(get(f, "secret")) && (get(f, "source").as_str() == Some("admin") || truthy(get(f, "keyStatus")))) { format!("{}{}", "<span class=\"flex items-center gap-1 mt-1 text-[11px] u-text-2\"><input type=\"checkbox\" name=\"clear__".to_string(), format!("{}{}", esc_html_q(get(f, "key")), format!("{}{}", "\" value=\"1\"> ".to_string(), format!("{}{}", t("ap5_remove_saved_value"), "</span>".to_string())))) } else { "".to_string() })); _s += "\n      </label>"; _s }).collect::<String>()); _s += "\n    </div>\n\n    <div class=\"flex flex-wrap items-center gap-3 mt-5\">\n      <input type=\"text\" name=\"twofa_code\" inputmode=\"numeric\" autocomplete=\"one-time-code\" maxlength=\"11\" required placeholder=\""; _s += &(t("ap5_2fa_code")); _s += "\" aria-label=\"2FA\" class=\"ui-input w-36 font-mono\">\n      <button type=\"submit\" class=\"ui-btn ui-btn--primary\">"; _s += &(t("ap5_save")); _s += " "; _s += &(esc_html_q(get(p, "label"))); _s += "</button>\n      <button type=\"button\" data-fill-suggested class=\"ui-btn ui-btn--secondary\">"; _s += &(t("ap5_fill_from_db_260908")); _s += "</button>\n      <a href=\""; _s += &(esc_html_q(get(p, "healthUrl"))); _s += "\" target=\"_blank\" rel=\"noopener\" class=\"text-sm u-brand hover:underline\">"; _s += &(t("ap5_health_check")); _s += "</a>\n    </div>\n  </form>"; _s }).collect::<String>());
+            body += &(get(&l, "providers").as_array().cloned().unwrap_or_default().iter().map(|p| { let mut _s = String::new(); _s += "\n  <form method=\"POST\" action=\"/admin/games/providers/setup\" class=\"ui-card p-5 mb-6\" data-provider-form>\n    <input type=\"hidden\" name=\"_csrf\" value=\""; _s += &(esc_html_q(&json!((if truthy(get(&l, "csrfToken")) { text(get(&l, "csrfToken")) } else { "".to_string() })))); _s += "\">\n    <div class=\"flex flex-wrap items-start justify-between gap-3 mb-3\">\n      <div>\n        <h2 class=\"text-base font-semibold u-text-1\">"; _s += &(esc_html_q(get(p, "label"))); _s += "</h2>\n        <p class=\"text-xs u-text-2 mt-1\">"; _s += &(esc_html_q(&json!((if truthy(get(p, "note")) { text(get(p, "note")) } else { "".to_string() })))); _s += "</p>\n      </div>\n      "; _s += &((if get(p, "problems").as_array().map_or(0, |a| a.len()) > 0 { format!("{}{}", "<span class=\"px-2 py-1 rounded-full text-xs border u-bg-subtle u-text-2 u-border\">".to_string(), format!("{}{}", t("ap5_off"), "</span>".to_string())) } else { format!("{}{}", "<span class=\"ui-badge ui-badge--success\">".to_string(), format!("{}{}", t("ap5_configured_live_in_lobby"), "</span>".to_string())) })); _s += "\n    </div>\n\n    "; _s += &((if get(p, "problems").as_array().map_or(0, |a| a.len()) > 0 { format!("{}{}", "<ul class=\"mb-4 px-4 py-3 u-bg-warning-soft border u-border-warning u-warning u-r-ctl text-xs list-disc list-inside\">".to_string(), format!("{}{}", get(p, "problems").as_array().cloned().unwrap_or_default().iter().map(|x| format!("{}{}", "<li>".to_string(), format!("{}{}", esc_html_q(x), "</li>".to_string()))).collect::<String>(), "</ul>".to_string())) } else { "".to_string() })); _s += "\n\n    "; _s += &((if truthy(get(p, "callbackUrl")) { format!("{}{}", "<div class=\"mb-4 px-4 py-3 u-bg-subtle border u-border u-r-ctl text-xs u-text-2\">".to_string(), format!("{}{}", t("ap5_single_wallet_callback_url"), format!("{}{}", " <code class=\"font-mono u-text-1\">".to_string(), format!("{}{}", esc_html_q(get(p, "callbackUrl")), "</code></div>".to_string())))) } else { "".to_string() })); _s += "\n\n    <div class=\"grid md:grid-cols-2 gap-4\">\n      "; _s += &(get(p, "fields").as_array().cloned().unwrap_or_default().iter().map(|f| { let mut _s = String::new(); _s += "\n      <label class=\"block "; _s += &((if get(f, "type").as_str() == Some("textarea") { "md:col-span-2".to_string() } else { "".to_string() })); _s += "\">\n        <span class=\"flex items-center justify-between text-xs font-medium u-text-2 mb-1\">\n          <span>"; _s += &(esc_html_q(get(f, "label"))); _s += " <span class=\"u-text-2 font-mono\">"; _s += &(esc_html_q(get(f, "key"))); _s += "</span></span>\n          "; _s += &(source_pill(get(f, "source"))); _s += "\n        </span>\n        "; _s += &(input_field(f)); _s += "\n        "; _s += &((if truthy(get(f, "keyStatus")) { format!("{}{}", "<span class=\"block mt-1\" data-key-status=\"".to_string(), format!("{}{}", text(get(f, "keyStatus")), format!("{}{}", "\">".to_string(), format!("{}{}", (if get(f, "keyStatus").as_str() == Some("ok") { format!("{}{}", "<span class=\"ui-badge ui-badge--success\">".to_string(), format!("{}{}", t("ap5_key_ok"), "</span>".to_string())) } else { format!("{}{}", "<span class=\"ui-badge ui-badge--danger\">".to_string(), format!("{}{}", t("ap5_key_unreadable"), "</span>".to_string())) }), "</span>".to_string())))) } else { "".to_string() })); _s += "\n        "; _s += &((if truthy(get(f, "secret")) && (get(f, "source").as_str() == Some("admin") || truthy(get(f, "keyStatus"))) { format!("{}{}", "<span class=\"flex items-center gap-1 mt-1 text-[11px] u-text-2\"><input type=\"checkbox\" name=\"clear__".to_string(), format!("{}{}", esc_html_q(get(f, "key")), format!("{}{}", "\" value=\"1\"> ".to_string(), format!("{}{}", t("ap5_remove_saved_value"), "</span>".to_string())))) } else { "".to_string() })); _s += "\n      </label>"; _s }).collect::<String>()); _s += "\n    </div>\n\n    <div class=\"flex flex-wrap items-center gap-3 mt-5\">\n      <input type=\"text\" name=\"twofa_code\" inputmode=\"numeric\" autocomplete=\"one-time-code\" maxlength=\"11\" required placeholder=\""; _s += &(t("ap5_2fa_code")); _s += "\" aria-label=\"2FA\" class=\"ui-input w-36 font-mono\">\n      <button type=\"submit\" class=\"ui-btn ui-btn--primary\">"; _s += &(t("ap5_save")); _s += " "; _s += &(esc_html_q(get(p, "label"))); _s += "</button>\n      <button type=\"button\" data-fill-suggested class=\"ui-btn ui-btn--secondary\">"; _s += &(t("ap5_fill_from_db_260908")); _s += "</button>\n      <a href=\""; _s += &(esc_html_q(get(p, "healthUrl"))); _s += "\" target=\"_blank\" rel=\"noopener\" class=\"text-sm u-brand hover:underline\">"; _s += &(t("ap5_health_check")); _s += "</a>\n    </div>\n  </form>"; _s }).collect::<String>());
             body += "\n\n</div>\n<script src=\"/js/admin-provider-setup.js\"></script>\n";
             let out = admin_layout(root, &l, lang, stamp, json!({"pageId": "gameProviderSetup", "title": t("ap5_provider_setup"), "active": "games", "body": body}));
             format!("\n{out}\n")
@@ -252,7 +252,7 @@ pub(crate) fn render(root: &Path, name: &str, l: &Value, lang: &str, stamp: &str
             out += "</button>\n        </form>\n      </div>\n\n      <!-- তালিকা -->\n      <div class=\"ui-card\">\n        <div class=\"ui-card__head\"><i class=\"fas fa-money-check-dollar\"></i> ";
             out += &(te("admin_payment_methods_title"));
             out += "</div>\n        ";
-            if (!(truthy(get(&l, "methods"))) || get(&l, "methods").as_array().map_or(0, |a| a.len()) == 0) {
+            if !(truthy(get(&l, "methods"))) || get(&l, "methods").as_array().map_or(0, |a| a.len()) == 0 {
             out += "\n          <div class=\"ui-empty dz30-6\">\n            ";
             out += &(te("no_payment_methods"));
             out += "\n          </div>\n        ";
@@ -427,7 +427,7 @@ pub(crate) fn render(root: &Path, name: &str, l: &Value, lang: &str, stamp: &str
                     esc_html_q(get(row, "type")), text(get(row, "pending")), text(get(row, "processing")), text(get(row, "completed")), text(get(row, "failed")),
                     if truthy(get(row, "avgDurationMs")) { format!("{} ms", text(get(row, "avgDurationMs"))) } else { "-".to_string() })).collect();
                 if r.is_empty() { format!("<tr><td colspan=\"6\" class=\"text-center is-center is-muted\">{}</td></tr>", t("ash_no_data")) } else { r } };
-            let throughput_total: f64 = get(&l, "throughput").as_array().cloned().unwrap_or_default().iter().map(|b| js_num(Some(get(b, "completed"))) + js_num(Some(get(b, "failed")))).sum();
+            let throughput_total: f64 = get(&l, "throughput").as_array().cloned().unwrap_or_default().iter().map(|b| js_num(Some(get(b, "completed"))) + js_num(Some(get(b, "failed")))).fold(0.0, |a: f64, b| a + b);
             let mut body = String::new();
             body += "\n<div class=\"max-w-7xl mx-auto space-y-6\">\n    <div class=\"flex items-center justify-between flex-wrap gap-3\">\n        <div>\n            <h1 class=\"text-2xl font-semibold u-text-1\">";
             body += &(t("ap5_background_job_queue"));
@@ -442,7 +442,7 @@ pub(crate) fn render(root: &Path, name: &str, l: &Value, lang: &str, stamp: &str
             body += "\">\n                <i class=\"fas fa-power-off mr-1\"></i>";
             body += &(t("aqj_worker"));
             body += " ";
-            body += &((if truthy(get(&q_status, "running")) { t("aqj_running") } else { (if truthy(get(&q_status, "enabled")) { t("aqj_stopped") } else { t("aqj_disabled") }) }));
+            body += &((if truthy(get(&q_status, "running")) { t("aqj_running") } else { if truthy(get(&q_status, "enabled")) { t("aqj_stopped") } else { t("aqj_disabled") } }));
             body += "\n            </span>\n        </div>\n    </div>\n\n    <div class=\"ui-card p-5 flex items-center justify-between flex-wrap gap-3\">\n        <div class=\"flex items-center gap-3\">\n            <span class=\"px-3 py-1.5 u-r-ctl text-sm font-bold ";
             body += &(text(get(&hb, "cls")));
             body += "\"><i class=\"fas ";
@@ -464,7 +464,7 @@ pub(crate) fn render(root: &Path, name: &str, l: &Value, lang: &str, stamp: &str
             body += " <b class=\"u-text-2\">";
             body += &((if truthy(get(&h, "lastTickAt")) { fmt_date(get(&h, "lastTickAt")) } else { "-".to_string() }));
             body += "</b></div>\n    </div>\n    ";
-            body += &((if (truthy(get(&h, "issues")) && get(&h, "issues").as_array().map_or(0, |a| a.len()) > 0) { format!("{}{}", "<div class=\"u-bg-warning-soft border u-border-warning u-warning text-sm px-5 py-3 u-r-card space-y-1\">".to_string(), format!("{}{}", get(&h, "issues").as_array().cloned().unwrap_or_default().iter().map(|i| format!("{}{}", "<div><i class=\"fas fa-triangle-exclamation mr-2\"></i>".to_string(), format!("{}{}", esc_html_q(i), "</div>".to_string()))).collect::<String>(), "</div>".to_string())) } else { "".to_string() }));
+            body += &((if truthy(get(&h, "issues")) && get(&h, "issues").as_array().map_or(0, |a| a.len()) > 0 { format!("{}{}", "<div class=\"u-bg-warning-soft border u-border-warning u-warning text-sm px-5 py-3 u-r-card space-y-1\">".to_string(), format!("{}{}", get(&h, "issues").as_array().cloned().unwrap_or_default().iter().map(|i| format!("{}{}", "<div><i class=\"fas fa-triangle-exclamation mr-2\"></i>".to_string(), format!("{}{}", esc_html_q(i), "</div>".to_string()))).collect::<String>(), "</div>".to_string())) } else { "".to_string() }));
             body += "\n\n    <div class=\"grid grid-cols-2 md:grid-cols-5 gap-4\">\n        <div class=\"ui-card p-5\"><div class=\"text-xs u-text-2 uppercase font-medium\">";
             body += &(t("ap5_pending"));
             body += "</div><div class=\"text-2xl font-bold u-text-1 mt-1\">";
@@ -528,7 +528,7 @@ pub(crate) fn render(root: &Path, name: &str, l: &Value, lang: &str, stamp: &str
             body += "\n        </select>\n        <button type=\"submit\" class=\"ui-btn ui-btn--primary\">";
             body += &(t("ash_filter"));
             body += "</button>\n        ";
-            body += &((if (truthy(get(&f, "status")) || truthy(get(&f, "type"))) { format!("{}{}", "<a href=\"/admin/queue-jobs\" class=\"ui-btn ui-btn--secondary\">".to_string(), format!("{}{}", t("ash_reset"), "</a>".to_string())) } else { "".to_string() }));
+            body += &((if truthy(get(&f, "status")) || truthy(get(&f, "type")) { format!("{}{}", "<a href=\"/admin/queue-jobs\" class=\"ui-btn ui-btn--secondary\">".to_string(), format!("{}{}", t("ash_reset"), "</a>".to_string())) } else { "".to_string() }));
             body += "\n        ";
             body += &((if js_num(Some(get(&s, "failed"))) > 0.0 { { let mut _s = String::new(); _s += "\n        <form method=\"POST\" action=\"/admin/queue-jobs/retry-all\" data-confirm=\""; _s += &(t("aqj_retry_all_confirm")); _s += "\" class=\"ml-auto\">\n            "; _s += &((if truthy(get(&f, "type")) { format!("{}{}", "<input type=\"hidden\" name=\"type\" value=\"".to_string(), format!("{}{}", esc_html_q(get(&f, "type")), "\">".to_string())) } else { "".to_string() })); _s += "\n            <button type=\"submit\" class=\"ui-btn ui-btn--soft-danger\"><i class=\"fas fa-rotate-right mr-1\"></i>"; _s += &(t("aqj_retry_all")); _s += "</button>\n        </form>"; _s } } else { "".to_string() }));
             body += "\n    </form>\n\n    <div class=\"ui-card overflow-x-auto\">\n        <table class=\"ui-table ui-table--cards\">\n            <thead class=\"\">\n                <tr>\n                    <th class=\"text-left is-muted\">ID</th>\n                    <th class=\"text-left is-muted\">";
@@ -563,210 +563,7 @@ pub(crate) fn render(root: &Path, name: &str, l: &Value, lang: &str, stamp: &str
 
 // partials.rs-এর helper-এর নকল (ওই ফাইল না ছুঁয়ে); inc/admin_layout super::render ডাকে
 fn admin_layout(root: &Path, l: &Value, lang: &str, stamp: &str, extra: Value) -> String {
-    super::super::render(root, "admin-layout", &merged(l, extra).to_string(), lang, stamp)
-}
-fn merged(l: &Value, extra: Value) -> Value {
-    let mut inner = l.clone();
-    if let (Some(o), Some(e)) = (inner.as_object_mut(), extra.as_object()) {
-        for (k, v) in e { o.insert(k.clone(), v.clone()); }
-    }
-    inner
-}
-fn date_ms(v: Option<&Value>) -> Option<i64> {
-    match v {
-        None => None,
-        Some(Value::Null) => Some(0),
-        Some(Value::Bool(b)) => Some(i64::from(*b)),
-        Some(Value::Number(x)) => x.as_f64().filter(|f| f.is_finite()).map(|f| f as i64),
-        Some(Value::String(s)) => parse_iso_ms(s),
-        Some(_) => None,
-    }
-}
-fn parse_iso_ms(s: &str) -> Option<i64> {
-    let b = s.as_bytes();
-    let num = |a: usize, z: usize| -> Option<i64> {
-        let t = s.get(a..z)?;
-        if t.is_empty() || !t.bytes().all(|c| c.is_ascii_digit()) { return None; }
-        t.parse().ok()
-    };
-    if b.len() < 10 || b.get(4) != Some(&b'-') || b.get(7) != Some(&b'-') { return None; }
-    let (y, mo, d) = (num(0, 4)?, num(5, 7)?, num(8, 10)?);
-    let leap = y % 4 == 0 && (y % 100 != 0 || y % 400 == 0);
-    let last = match mo { 2 => if leap { 29 } else { 28 }, 4 | 6 | 9 | 11 => 30, 1..=12 => 31, _ => return None };
-    if d < 1 || d > last { return None; }
-    let (mut h, mut min, mut sec, mut ms, mut off) = (0i64, 0i64, 0i64, 0i64, 0i64);
-    if b.len() > 10 {
-        if !matches!(b[10], b'T' | b' ') || b.get(13) != Some(&b':') { return None; }
-        h = num(11, 13)?;
-        min = num(14, 16)?;
-        let mut i = 16;
-        if b.get(i) == Some(&b':') { sec = num(17, 19)?; i = 19; }
-        if b.get(i) == Some(&b'.') {
-            let start = i + 1;
-            let mut end = start;
-            while b.get(end).is_some_and(u8::is_ascii_digit) { end += 1; }
-            if end == start { return None; }
-            ms = format!("{:0<3}", &s[start..end.min(start + 3)]).parse().ok()?;
-            i = end;
-        }
-        match b.get(i) {
-            None => {}
-            Some(b'Z') if i + 1 == b.len() => {}
-            Some(&sign @ (b'+' | b'-')) => {
-                let rest = s.get(i + 1..)?.replace(':', "");
-                if rest.len() != 4 || !rest.bytes().all(|c| c.is_ascii_digit()) { return None; }
-                off = rest[..2].parse::<i64>().ok()? * 60 + rest[2..].parse::<i64>().ok()?;
-                if sign == b'-' { off = -off; }
-            }
-            _ => return None,
-        }
-        if h > 23 || min > 59 || sec > 59 { return None; }
-    }
-    let yy = if mo <= 2 { y - 1 } else { y };
-    let era = yy.div_euclid(400);
-    let yoe = yy - era * 400;
-    let doy = (153 * (mo + if mo > 2 { -3 } else { 9 }) + 2) / 5 + d - 1;
-    let days = era * 146_097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719_468;
-    Some((((days * 24 + h) * 60 + min - off) * 60 + sec) * 1000 + ms)
-}
-fn get<'a>(l: &'a Value, k: &str) -> &'a Value { l.get(k).unwrap_or(&Value::Null) }
-fn esc(v: &Value) -> String {
-    text(v).replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&#34;").replace('\'', "&#39;")
-}
-fn text(v: &Value) -> String {
-    match v { Value::Null => String::new(), Value::String(s) => s.clone(), Value::Bool(b) => b.to_string(),
-        Value::Number(n) => { let f = n.as_f64().unwrap_or(0.0); if f == f.trunc() && f.abs() < 1e15 { format!("{}", f as i64) } else { n.to_string() } }
-        Value::Array(a) => a.iter().map(|x| if x.is_null() { String::new() } else { text(x) }).collect::<Vec<_>>().join(","),
-        _ => "[object Object]".into() }
-}
-fn gb_datetime(v: Option<&Value>) -> String {
-    let Some(ms) = date_ms(v) else { return "Invalid Date".into() };
-    let (y, m, d, h, min, sec) = ymd_hms(ms);
-    format!("{d:02}/{m:02}/{y}, {h:02}:{min:02}:{sec:02}")
-}
-fn ymd_hms(ms: i64) -> (i64, i64, i64, i64, i64, i64) {
-    let (days, rest) = (ms.div_euclid(86_400_000), ms.rem_euclid(86_400_000));
-    let z = days + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z.rem_euclid(146_097);
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let (d, m) = (doy - (153 * mp + 2) / 5 + 1, if mp < 10 { mp + 3 } else { mp - 9 });
-    let y = yoe + era * 400 + i64::from(m <= 2);
-    (y, m, d, rest / 3_600_000, rest / 60_000 % 60, rest / 1000 % 60)
-}
-fn locale_date(v: Option<&Value>, en: bool) -> String {
-    let Some(ms) = date_ms(v) else { return "Invalid Date".into() };
-    let (y, m, d, h, min, sec) = ymd_hms(ms);
-    let h12 = if h % 12 == 0 { 12 } else { h % 12 };
-    let date = if en { format!("{m}/{d}/{y}") } else { format!("{d}/{m}/{y}") };
-    let out = format!("{date}, {h12}:{min:02}:{sec:02} {}", if h < 12 { "AM" } else { "PM" });
-    if en { out } else { bangla_digits(&out) }
-}
-fn bangla_digits(s: &str) -> String {
-    s.chars().map(|c| if c.is_ascii_digit() { char::from_u32('০' as u32 + c as u32 - '0' as u32).unwrap() } else { c }).collect()
-}
-fn now_ms() -> f64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
-        .map_or(0.0, |d| d.as_secs_f64() * 1000.0)
-}
-fn or<'a>(v: &'a Value, fallback: &'a str) -> String { if truthy(v) { text(v) } else { fallback.into() } }
-fn truthy(v: &Value) -> bool {
-    match v { Value::Null => false, Value::Bool(b) => *b, Value::Number(n) => n.as_f64().is_some_and(|x| x != 0.0), Value::String(s) => !s.is_empty(), _ => true }
-}
-fn slice_utf16(s: &str, n: usize) -> String {
-    let units: Vec<u16> = s.encode_utf16().take(n).collect();
-    String::from_utf16_lossy(&units)
-}
-fn iso_time(v: &Value) -> String {
-    let Some(ms) = date_ms(Some(v)) else { return String::new() };
-    let (y, m, d, h, min, sec) = ymd_hms(ms);
-    format!("{y:04}-{m:02}-{d:02}T{h:02}:{min:02}:{sec:02}.{:03}Z", ms.rem_euclid(1000))
-}
-fn strict_eq(a: Option<&Value>, b: Option<&Value>) -> bool {
-    match (a, b) {
-        (None, None) => true,
-        (Some(Value::Number(x)), Some(Value::Number(y))) => x.as_f64() == y.as_f64(),
-        (Some(x), Some(y)) => x == y,
-        _ => false,
-    }
-}
-fn esc_html_q(v: &Value) -> String {
-    if v.is_null() { return String::new(); }
-    text(v).replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;").replace('\'', "&#39;")
-}
-fn js_json(v: &Value) -> String {
-    match v {
-        Value::Null => "null".into(),
-        Value::Bool(b) => b.to_string(),
-        Value::Number(n) => num_str(n.as_f64().unwrap_or(f64::NAN)),
-        Value::String(s) => serde_json::to_string(s).unwrap_or_else(|_| "\"\"".into()),
-        Value::Array(a) => format!("[{}]", a.iter().map(js_json).collect::<Vec<_>>().join(",")),
-        Value::Object(o) => format!("{{{}}}", o.iter().map(|(k, x)| format!("{}:{}", js_json(&json!(k)), js_json(x))).collect::<Vec<_>>().join(",")),
-    }
-}
-fn num_str(n: f64) -> String {
-    if n.is_nan() { "NaN".into() }
-    else if n.is_infinite() { if n < 0.0 { "-Infinity".into() } else { "Infinity".into() } }
-    else { text(&json!(n)) }
-}
-fn js_num(v: Option<&Value>) -> f64 {
-    match v {
-        None => f64::NAN,
-        Some(Value::Null) => 0.0,
-        Some(Value::Bool(b)) => f64::from(u8::from(*b)),
-        Some(Value::Number(x)) => x.as_f64().unwrap_or(f64::NAN),
-        Some(Value::String(s)) => js_num_str(s),
-        Some(Value::Array(a)) => js_num_str(&a.iter()
-            .map(|x| if x.is_null() { String::new() } else { text(x) })
-            .collect::<Vec<_>>().join(",")),
-        Some(_) => f64::NAN,
-    }
-}
-fn js_num_str(s: &str) -> f64 {
-    let s = s.trim();
-    if s.is_empty() { return 0.0; }
-    match s {
-        "Infinity" | "+Infinity" => return f64::INFINITY,
-        "-Infinity" => return f64::NEG_INFINITY,
-        _ => {}
-    }
-    for (prefix, radix) in [("0x", 16), ("0X", 16), ("0b", 2), ("0B", 2), ("0o", 8), ("0O", 8)] {
-        if let Some(rest) = s.strip_prefix(prefix) {
-            return i64::from_str_radix(rest, radix).map_or(f64::NAN, |n| n as f64);
-        }
-    }
-    s.parse().unwrap_or(f64::NAN)
-}
-fn js_replace(s: &str, pat: &str, repl: &str) -> String {
-    let Some(i) = s.find(pat) else { return s.into() };
-    let (pre, post) = (&s[..i], &s[i + pat.len()..]);
-    let mut r = String::new();
-    let mut chars = repl.chars();
-    while let Some(c) = chars.next() {
-        if c != '$' { r.push(c); continue; }
-        match chars.next() {
-            Some('$') => r.push('$'),
-            Some('&') => r += pat,
-            Some('`') => r += pre,
-            Some('\'') => r += post,
-            Some(other) => { r.push('$'); r.push(other); }
-            None => r.push('$'),
-        }
-    }
-    format!("{pre}{r}{post}")
-}
-fn status_badge(s: &Value, label: &str) -> String { ui_str("statusBadge", json!([s, label])) }
-fn ui_str(op: &str, args: Value) -> String { text(&ui_call(op, args)) }
-fn ui_call(op: &str, args: Value) -> Value { crate::admin_ui::call(&json!({"op": op, "args": args})) }
-fn us_date(v: Option<&Value>, second: bool) -> String {
-    let Some(ms) = date_ms(v) else { return "Invalid Date".into() };
-    let (y, m, d, h, min, sec) = ymd_hms(ms);
-    const MON: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-    let h12 = if h % 12 == 0 { 12 } else { h % 12 };
-    format!("{} {d}, {y}, {h12}:{min:02}{} {}", MON[(m - 1) as usize],
-        if second { format!(":{sec:02}") } else { String::new() }, if h < 12 { "AM" } else { "PM" })
+    super::super::render_value(root, "admin-layout", &merged(l, extra), lang, stamp)
 }
 
 #[cfg(test)]
@@ -777,15 +574,15 @@ mod tests {
     #[test]
     fn parity_night_batch1_admin() {
         let out = r("admin-announcements", json!({"error":"bad<x>","created":true,"list":[{"id":1,"type":"banner","message_bn":"hi<x>","target_type":"all","starts_at":"2026-01-02T03:04:05.000Z","expires_at":null,"active":true}]}));
-        assert!(out.contains("bad&lt;x&gt;") && out.contains("hi&lt;x&gt;") && out.contains("type-banner") && out.contains("aan_all") && out.contains("৯:০৪:০৫") && out.contains("Disable"), "{out}");
+        assert!(out.contains("bad&lt;x&gt;") && out.contains("hi&lt;x&gt;") && out.contains("type-banner") && out.contains("aan_all") && out.contains("৯:০৪:০৫") && out.contains("Disable"));
         let out = r("admin-game-provider-setup", json!({"success":["ok<x>"],"error":[],"csrfToken":"c","providers":[{"label":"P<x>","note":"n","problems":["prob"],"callbackUrl":"https://cb","healthUrl":"https://h","fields":[{"key":"api_key","label":"Key","source":"admin","secret":true,"masked":"***123","keyStatus":"ok","suggested":"s","hint":"h","value":"v"},{"key":"mode","label":"Mode","source":"env","options":["a","b"],"value":"b","suggested":"a"}]}]}));
-        assert!(out.contains("ok&lt;x&gt;") && out.contains("P&lt;x&gt;") && out.contains("value=\"b\" selected") && out.contains("clear__api_key") && out.contains("data-key-status=\"ok\"") && out.contains("ap5_off"), "{out}");
+        assert!(out.contains("ok&lt;x&gt;") && out.contains("P&lt;x&gt;") && out.contains("value=\"b\" selected") && out.contains("clear__api_key") && out.contains("data-key-status=\"ok\"") && out.contains("ap5_off"));
         let out = r("admin-payment-methods", json!({"methodKeys":["bkash","nagad"],"filterMethod":"bkash","filterStatus":"active","methods":[{"id":2,"method":"bkash","account_number":"01<x>","account_type":"agent","status":"active","updated_at":"2026-01-02T03:04:05.000Z"}]}));
-        assert!(out.contains("01&lt;x&gt;") && out.contains("2026-01-02 03:04") && out.contains("badge-blue") && out.contains("selected"), "{out}");
+        assert!(out.contains("01&lt;x&gt;") && out.contains("2026-01-02 03:04") && out.contains("badge-blue") && out.contains("selected"));
         let out = r("admin-queue-jobs", json!({"jobs":[{"id":1,"type":"mail<x>","payload":{"a":1},"status":"failed","attempts":2,"max_attempts":3,"last_error":"e<x>","created_at":"2026-01-02T03:04:05.000Z"}],"filters":{"status":"failed","type":"mail"},"stats":{"pending":1,"processing":0,"completed":2,"failed":1,"deadLetter":0},"queueStatus":{"enabled":true,"running":true},"health":{"level":"healthy","issues":["i<x>"],"stalledJobs":0,"oldestPendingAgeSec":120,"lastTickAt":"2026-01-02T03:04:05.000Z"},"statsByType":[{"type":"mail","pending":1,"processing":0,"completed":2,"failed":1,"avgDurationMs":50}],"throughput":[{"completed":3,"failed":1}],"types":["mail"],"page":1,"totalPages":2}));
-        assert!(out.contains("mail&lt;x&gt;") && out.contains("Jan 2, 2026") && out.contains("/admin/queue-jobs/1/retry") && out.contains("{&quot;a&quot;:1}") && out.contains("i&lt;x&gt;"), "{out}");
+        assert!(out.contains("mail&lt;x&gt;") && out.contains("Jan 2, 2026") && out.contains("/admin/queue-jobs/1/retry") && out.contains("{&quot;a&quot;:1}") && out.contains("i&lt;x&gt;"));
         for p in ["admin/announcements", "admin/gameProviderSetup", "admin/payment-methods", "admin/queue-jobs"] {
-            assert!(super::super::super::name_for_path(&format!("/app/views/{p}.ejs")).is_some(), "{p}");
+            assert!(crate::partials::name_of(p).is_some());
         }
     }
 }
@@ -793,20 +590,11 @@ mod tests {
 }
 
 pub(crate) mod night2 {
-//! night-batch-2 admin পেজ — native Rust rendering (partials.rs থেকে সরানো, helper এখানে duplicate)।
+use super::super::*;
 use serde_json::{json, Value};
 use std::path::Path;
 
-fn nb_loc_or0(v: Option<&Value>, en: bool) -> String {
-    match v { Some(x) if truthy(x) => locale_num(Some(x), en), _ => locale_num(Some(&json!(0)), en) }
-}
 
-/// night-batch-2 পেজের ছোট হিসাব
-fn nb_obj(pairs: Vec<(&str, Option<Value>)>) -> Value {
-    let mut m = serde_json::Map::new();
-    for (k, v) in pairs { if let Some(v) = v { m.insert(k.into(), v); } }
-    Value::Object(m)
-}
 
 /// admin/games qstr(o)
 fn nb_games_qstr(cat: &str, prov: &str, badge: &str, status: &str, q: &str, over: &Value) -> String {
@@ -915,262 +703,34 @@ fn nb_admin_rows(l: &Value, t: &dyn Fn(&str) -> String) -> String {
     } else { out }
 }
 
-fn truthy(v: &Value) -> bool {
-    match v { Value::Null => false, Value::Bool(b) => *b, Value::Number(n) => n.as_f64().is_some_and(|x| x != 0.0), Value::String(s) => !s.is_empty(), _ => true }
-}
 
-/// EJS <%= %> escape (ejs-utils escapeXML)
-fn esc(v: &Value) -> String {
-    text(v).replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&#34;").replace('\'', "&#39;")
-}
 
-fn get<'a>(l: &'a Value, k: &str) -> &'a Value { l.get(k).unwrap_or(&Value::Null) }
 
-fn or<'a>(v: &'a Value, fallback: &'a str) -> String { if truthy(v) { text(v) } else { fallback.into() } }
 
-/// intl.js Number#toLocaleString('en-US'|'bn-BD') (ভগ্নাংশ সর্বোচ্চ ৩ ঘর)
-fn locale_num(v: Option<&Value>, en: bool) -> String {
-    let n = js_num(v);
-    if n.is_nan() { return "NaN".into(); }
-    if !n.is_finite() { return format!("{}∞", if n < 0.0 { "-" } else { "" }); }
-    let s = format!("{:.3}", n.abs());
-    let (whole, frac) = s.split_once('.').unwrap_or((&s, ""));
-    let frac = frac.trim_end_matches('0');
-    let out = format!("{}{}{}", if n.is_sign_negative() { "-" } else { "" }, group_num(whole, en),
-        if frac.is_empty() { String::new() } else { format!(".{frac}") });
-    if en { out } else { bangla_digits(&out) }
-}
 
-/// JS Number(v); ঘর না থাকলে undefined → NaN
-fn js_num(v: Option<&Value>) -> f64 {
-    match v {
-        None => f64::NAN,
-        Some(Value::Null) => 0.0,
-        Some(Value::Bool(b)) => f64::from(u8::from(*b)),
-        Some(Value::Number(x)) => x.as_f64().unwrap_or(f64::NAN),
-        Some(Value::String(s)) => js_num_str(s),
-        Some(Value::Array(a)) => js_num_str(&a.iter()
-            .map(|x| if x.is_null() { String::new() } else { text(x) })
-            .collect::<Vec<_>>().join(",")),
-        Some(_) => f64::NAN,
-    }
-}
 
-/// intl.js new Date(v).toLocaleDateString('en-US'|'bn-BD') (UTC)
-fn locale_day(v: Option<&Value>, en: bool) -> String {
-    let s = locale_date(v, en);
-    s.split(", ").next().unwrap_or(&s).to_string()
-}
 
-fn encode_uri(s: &str) -> String { s.bytes().map(|b| match b { b'A'..=b'Z'|b'a'..=b'z'|b'0'..=b'9'|b'-'|b'_'|b'.'|b'~'|b'!'|b'*'|b'\''|b'('|b')' => (b as char).to_string(), _ => format!("%{b:02X}") }).collect() }
 
-fn num_str(n: f64) -> String {
-    if n.is_nan() { "NaN".into() }
-    else if n.is_infinite() { if n < 0.0 { "-Infinity".into() } else { "Infinity".into() } }
-    else { text(&json!(n)) }
-}
 
-/// JS String#replace(লেখা, লেখা): প্রথম মিল, $&, $$, $`, $' সহ
-fn js_replace(s: &str, pat: &str, repl: &str) -> String {
-    let Some(i) = s.find(pat) else { return s.into() };
-    let (pre, post) = (&s[..i], &s[i + pat.len()..]);
-    let mut r = String::new();
-    let mut chars = repl.chars();
-    while let Some(c) = chars.next() {
-        if c != '$' { r.push(c); continue; }
-        match chars.next() {
-            Some('$') => r.push('$'),
-            Some('&') => r += pat,
-            Some('`') => r += pre,
-            Some('\'') => r += post,
-            Some(other) => { r.push('$'); r.push(other); }
-            None => r.push('$'),
-        }
-    }
-    format!("{pre}{r}{post}")
-}
 
-/// sms-health hWhen: en-GB, Asia/Dhaka, দিন-মাস-ঘণ্টা-মিনিট
-/// en-GB তারিখ (দিন/মাস/বছর, দুই অঙ্ক)
-fn gb_day(v: Option<&Value>) -> String {
-    let Some(ms) = date_ms(v) else { return "Invalid Date".into() };
-    let (y, m, d, ..) = ymd_hms(ms);
-    format!("{d:02}/{m:02}/{y}")
-}
 
-/// JS JSON.stringify
-fn js_json(v: &Value) -> String {
-    match v {
-        Value::Null => "null".into(),
-        Value::Bool(b) => b.to_string(),
-        Value::Number(n) => num_str(n.as_f64().unwrap_or(f64::NAN)),
-        Value::String(s) => serde_json::to_string(s).unwrap_or_else(|_| "\"\"".into()),
-        Value::Array(a) => format!("[{}]", a.iter().map(js_json).collect::<Vec<_>>().join(",")),
-        Value::Object(o) => format!("{{{}}}", o.iter().map(|(k, x)| format!("{}:{}", js_json(&json!(k)), js_json(x))).collect::<Vec<_>>().join(",")),
-    }
-}
 
-/// JS String(v); ঘর না থাকলে "undefined", null হলে "null"
-fn string_of(v: Option<&Value>) -> String {
-    match v { None => "undefined".into(), Some(Value::Null) => "null".into(), Some(x) => text(x) }
-}
 
 /// admin-layout include
 fn admin_layout(root: &Path, l: &Value, lang: &str, stamp: &str, extra: Value) -> String {
-    crate::partials::render(root, "admin-layout", &merged(l, extra).to_string(), lang, stamp)
+    crate::partials::render_value(root, "admin-layout", &merged(l, extra), lang, stamp)
 }
 
-/// legacy-admins-এর নিজের esc(): " → &quot;, একক উদ্ধৃতি ছোঁয় না
-/// escapeHtml (news-detail/role-edit): " → &quot;, ' → &#39;, null হলে খালি
-fn esc_html_q(v: &Value) -> String {
-    if v.is_null() { return String::new(); }
-    text(v).replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;").replace('\'', "&#39;")
-}
 
-fn json_safe(v: Value) -> String {
-    crate::admin_ui::call(&json!({"op": "jsonScriptSafe", "args": [v]})).as_str().unwrap_or("").to_string()
-}
 
-fn text(v: &Value) -> String {
-    match v { Value::Null => String::new(), Value::String(s) => s.clone(), Value::Bool(b) => b.to_string(),
-        Value::Number(n) => { let f = n.as_f64().unwrap_or(0.0); if f == f.trunc() && f.abs() < 1e15 { format!("{}", f as i64) } else { n.to_string() } }
-        Value::Array(a) => a.iter().map(|x| if x.is_null() { String::new() } else { text(x) }).collect::<Vec<_>>().join(","),
-        _ => "[object Object]".into() }
-}
 
-fn bangla_digits(s: &str) -> String {
-    s.chars().map(|c| if c.is_ascii_digit() { char::from_u32('০' as u32 + c as u32 - '0' as u32).unwrap() } else { c }).collect()
-}
 
-/// সংখ্যার পূর্ণ অংশে কমা: en হলে হাজার, নইলে লাখ (en-IN/bn-BD)
-fn group_num(whole: &str, en: bool) -> String {
-    if en {
-        let mut g = String::new();
-        for (i, c) in whole.chars().enumerate() {
-            if i > 0 && (whole.len() - i) % 3 == 0 { g.push(','); }
-            g.push(c);
-        }
-        g
-    } else if whole.len() > 3 {
-        let (head, tail) = whole.split_at(whole.len() - 3);
-        let mut g = String::new();
-        for (i, c) in head.chars().enumerate() {
-            if i > 0 && (head.len() - i) % 2 == 0 { g.push(','); }
-            g.push(c);
-        }
-        format!("{g},{tail}")
-    } else { whole.to_string() }
-}
 
-/// JS Number(লেখা)
-fn js_num_str(s: &str) -> f64 {
-    let s = s.trim();
-    if s.is_empty() { return 0.0; }
-    match s {
-        "Infinity" | "+Infinity" => return f64::INFINITY,
-        "-Infinity" => return f64::NEG_INFINITY,
-        _ => {}
-    }
-    for (prefix, radix) in [("0x", 16), ("0X", 16), ("0b", 2), ("0B", 2), ("0o", 8), ("0O", 8)] {
-        if let Some(rest) = s.strip_prefix(prefix) {
-            return i64::from_str_radix(rest, radix).map_or(f64::NAN, |n| n as f64);
-        }
-    }
-    s.parse().unwrap_or(f64::NAN)
-}
 
-/// intl.js new Date(v).toLocaleString('en-US'|'bn-BD') (UTC); v JSON-এ ISO লেখা হয়ে আসে
-fn locale_date(v: Option<&Value>, en: bool) -> String {
-    let Some(ms) = date_ms(v) else { return "Invalid Date".into() };
-    let (y, m, d, h, min, sec) = ymd_hms(ms);
-    let h12 = if h % 12 == 0 { 12 } else { h % 12 };
-    let date = if en { format!("{m}/{d}/{y}") } else { format!("{d}/{m}/{y}") };
-    let out = format!("{date}, {h12}:{min:02}:{sec:02} {}", if h < 12 { "AM" } else { "PM" });
-    if en { out } else { bangla_digits(&out) }
-}
 
-/// new Date(v).getTime(); v JSON-এ ISO লেখা হয়ে আসে
-fn date_ms(v: Option<&Value>) -> Option<i64> {
-    match v {
-        None => None,
-        Some(Value::Null) => Some(0),
-        Some(Value::Bool(b)) => Some(i64::from(*b)),
-        Some(Value::Number(x)) => x.as_f64().filter(|f| f.is_finite()).map(|f| f as i64),
-        Some(Value::String(s)) => parse_iso_ms(s),
-        Some(_) => None,
-    }
-}
 
-/// (বছর, মাস, দিন, ঘণ্টা, মিনিট, সেকেন্ড) UTC
-fn ymd_hms(ms: i64) -> (i64, i64, i64, i64, i64, i64) {
-    let (days, rest) = (ms.div_euclid(86_400_000), ms.rem_euclid(86_400_000));
-    let z = days + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z.rem_euclid(146_097);
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let (d, m) = (doy - (153 * mp + 2) / 5 + 1, if mp < 10 { mp + 3 } else { mp - 9 });
-    let y = yoe + era * 400 + i64::from(m <= 2);
-    (y, m, d, rest / 3_600_000, rest / 60_000 % 60, rest / 1000 % 60)
-}
 
-/// মূল locals-এর ওপর include-এর মান বসিয়ে
-fn merged(l: &Value, extra: Value) -> Value {
-    let mut inner = l.clone();
-    if let (Some(o), Some(e)) = (inner.as_object_mut(), extra.as_object()) {
-        for (k, v) in e { o.insert(k.clone(), v.clone()); }
-    }
-    inner
-}
 
-fn parse_iso_ms(s: &str) -> Option<i64> {
-    let b = s.as_bytes();
-    let num = |a: usize, z: usize| -> Option<i64> {
-        let t = s.get(a..z)?;
-        if t.is_empty() || !t.bytes().all(|c| c.is_ascii_digit()) { return None; }
-        t.parse().ok()
-    };
-    if b.len() < 10 || b.get(4) != Some(&b'-') || b.get(7) != Some(&b'-') { return None; }
-    let (y, mo, d) = (num(0, 4)?, num(5, 7)?, num(8, 10)?);
-    let leap = y % 4 == 0 && (y % 100 != 0 || y % 400 == 0);
-    let last = match mo { 2 => if leap { 29 } else { 28 }, 4 | 6 | 9 | 11 => 30, 1..=12 => 31, _ => return None };
-    if d < 1 || d > last { return None; }
-    let (mut h, mut min, mut sec, mut ms, mut off) = (0i64, 0i64, 0i64, 0i64, 0i64);
-    if b.len() > 10 {
-        if !matches!(b[10], b'T' | b' ') || b.get(13) != Some(&b':') { return None; }
-        h = num(11, 13)?;
-        min = num(14, 16)?;
-        let mut i = 16;
-        if b.get(i) == Some(&b':') { sec = num(17, 19)?; i = 19; }
-        if b.get(i) == Some(&b'.') {
-            let start = i + 1;
-            let mut end = start;
-            while b.get(end).is_some_and(u8::is_ascii_digit) { end += 1; }
-            if end == start { return None; }
-            ms = format!("{:0<3}", &s[start..end.min(start + 3)]).parse().ok()?;
-            i = end;
-        }
-        match b.get(i) {
-            None => {}
-            Some(b'Z') if i + 1 == b.len() => {}
-            Some(&sign @ (b'+' | b'-')) => {
-                let rest = s.get(i + 1..)?.replace(':', "");
-                if rest.len() != 4 || !rest.bytes().all(|c| c.is_ascii_digit()) { return None; }
-                off = rest[..2].parse::<i64>().ok()? * 60 + rest[2..].parse::<i64>().ok()?;
-                if sign == b'-' { off = -off; }
-            }
-            _ => return None,
-        }
-        if h > 23 || min > 59 || sec > 59 { return None; }
-    }
-    let yy = if mo <= 2 { y - 1 } else { y };
-    let era = yy.div_euclid(400);
-    let yoe = yy - era * 400;
-    let doy = (153 * (mo + if mo > 2 { -3 } else { 9 }) + 2) / 5 + d - 1;
-    let days = era * 146_097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719_468;
-    Some((((days * 24 + h) * 60 + min - off) * 60 + sec) * 1000 + ms)
-}
 
 
 #[inline(never)]
@@ -1809,27 +1369,27 @@ mod tests {
             "referrals":[{"referrer_username":"<r1>","referrer_code":"C1","referred_username":"u2","referred_joined_at":"2026-01-02T00:00:00.000Z",
                 "signup_bonus_paid":true,"first_deposit_done":true,"commission_earned":1500,"created_at":"2026-01-03T00:00:00.000Z",
                 "reward_status":"pending_review","reward_id":77,"referrer_id":1,"referred_id":2}]}));
-        assert!(out.contains("@&lt;r1&gt;") && out.contains("12,345") && out.contains("1,500"), "{out}");
-        assert!(out.contains("/admin/referrals/77/approve") && out.contains("value=\"tok\""), "{out}");
-        assert!(out.contains("page=1&search=a%20b&status=pending"), "{out}");
+        assert!(out.contains("@&lt;r1&gt;") && out.contains("12,345") && out.contains("1,500"));
+        assert!(out.contains("/admin/referrals/77/approve") && out.contains("value=\"tok\""));
+        assert!(out.contains("page=1&search=a%20b&status=pending"));
         // admin/games
         let out = r("admin-games", json!({"success":["<ok>"],"error":[],"totalGames":10,"activeGames":7,"total":10,"page":2,"totalPages":3,
             "selectedCategory":"hot","selectedStatus":"active","searchQ":"a b",
             "games":[{"id":5,"name":"<G>","slug":"s1","category":"slots","provider":"Jili","badge":"hot","is_active":true,"emoji":"🎲"},
                      {"id":6,"name":"H","slug":"s2","category":"live","provider":"","badge":"","is_active":false,"thumbnail_url":"/t.png"}]}));
-        assert!(out.contains("ui-alert--success mb-4\">&lt;ok&gt;</div>"), "{out}");
-        assert!(out.contains("data-edit-game=\"5\"") && out.contains("&lt;G&gt;") && out.contains("checked class=\"sr-only peer\""), "{out}");
-        assert!(out.contains("/admin/games?category=hot&provider=all&badge=all&status=active&q=a%20b&page=1"), "{out}");
-        assert!(out.contains("\"emoji\":\"🎲\"") && out.contains("id=\"gamesData\""), "{out}");
+        assert!(out.contains("ui-alert--success mb-4\">&lt;ok&gt;</div>"));
+        assert!(out.contains("data-edit-game=\"5\"") && out.contains("&lt;G&gt;") && out.contains("checked class=\"sr-only peer\""));
+        assert!(out.contains("/admin/games?category=hot&provider=all&badge=all&status=active&q=a%20b&page=1"));
+        assert!(out.contains("\"emoji\":\"🎲\"") && out.contains("id=\"gamesData\""));
         let out = r("admin-games", json!({"games":[],"page":1,"totalPages":1,"totalGames":0,"activeGames":0,"total":0}));
-        assert!(out.contains("colspan=\"8\""), "{out}");
+        assert!(out.contains("colspan=\"8\""));
         // admin/notification-template-form
         let out = r("admin-notification-template-form", json!({"tmpl":null,"error":"<bad>"}));
-        assert!(out.contains("&lt;bad&gt;") && out.contains("name=\"channel\"") && out.contains("action=\"/admin/notification-templates\""), "{out}");
+        assert!(out.contains("&lt;bad&gt;") && out.contains("name=\"channel\"") && out.contains("action=\"/admin/notification-templates\""));
         let out = r("admin-notification-template-form", json!({"tmpl":{"id":9,"template_key":"otp","channel":"email","lang":"bn","name":"<N>","subject":"S","body":"B<x>","is_active":false}}));
         assert!(out.contains("action=\"/admin/notification-templates/9\"") && out.contains("value=\"&lt;N&gt;\"")
-            && out.contains("B&lt;x&gt;") && out.contains("you@example.com") && out.contains("\"templateId\":9"), "{out}");
-        assert!(!out.contains("name=\"is_active\" checked"), "{out}");
+            && out.contains("B&lt;x&gt;") && out.contains("you@example.com") && out.contains("\"templateId\":9"));
+        assert!(!out.contains("name=\"is_active\" checked"));
         // admin/settings
         let out = r("admin-settings", json!({"settings":{"site_name":"<Site>","min_deposit":"250","commission_enforcement_enabled":"true",
                 "deposit_commission_percent":"2.5","maintenance_mode":true,"referral_slabs":"<slabs>"},
@@ -1840,21 +1400,21 @@ mod tests {
             "referralSlabs":[{"min":500,"amount":50}],"saved":true,"user":{"id":1},
             "admins":[{"id":1,"username":"boss","email":"b@x","created_at":"2026-01-02T00:00:00.000Z"},
                       {"id":2,"username":"<mod>","email":"","created_at":"2026-01-03T00:00:00.000Z"}]}));
-        assert!(out.contains("value=\"&lt;Site&gt;\"") && out.contains("data-enforce=\"min_deposit\" data-on=\"1\"><td>"), "{out}");
-        assert!(out.contains(">250</td>") && out.contains("data-enforce=\"deposit_commission_percent\" data-on=\"1\""), "{out}");
+        assert!(out.contains("value=\"&lt;Site&gt;\"") && out.contains("data-enforce=\"min_deposit\" data-on=\"1\"><td>"));
+        assert!(out.contains(">250</td>") && out.contains("data-enforce=\"deposit_commission_percent\" data-on=\"1\""));
         assert!(out.contains("data-slab-min>500</td>") && out.contains("&lt;slabs&gt;") && out.contains("&lt;mod&gt;")
-            && out.contains("/admin/settings/admins/2/demote"), "{out}");
-        assert_eq!(crate::partials::name_for_path("/app/views/admin/referrals.ejs"), Some("admin-referrals"));
-        assert_eq!(crate::partials::name_for_path("/app/views/admin/games.ejs"), Some("admin-games"));
-        assert_eq!(crate::partials::name_for_path("/app/views/admin/notification-template-form.ejs"), Some("admin-notification-template-form"));
-        assert_eq!(crate::partials::name_for_path("/app/views/admin/settings.ejs"), Some("admin-settings"));
+            && out.contains("/admin/settings/admins/2/demote"));
+        assert_eq!(crate::partials::name_of("admin/referrals"), Some("admin-referrals"));
+        assert_eq!(crate::partials::name_of("admin/games"), Some("admin-games"));
+        assert_eq!(crate::partials::name_of("admin/notification-template-form"), Some("admin-notification-template-form"));
+        assert_eq!(crate::partials::name_of("admin/settings"), Some("admin-settings"));
     }
 }
 
 }
 
 pub(crate) mod night3 {
-//! night-batch-3 views_admin পেজ — native Rust rendering (partials.rs থেকে সরানো; helper duplicate, existing function অপরিবর্তিত)।
+use super::super::*;
 use serde_json::{json, Value};
 use std::path::Path;
 
@@ -1874,7 +1434,7 @@ let fmt_size = |v: &Value| -> String {
     const UNITS: [&str; 4] = ["B", "KB", "MB", "GB"];
     let (mut i, mut n) = (0usize, total);
     while n >= 1024.0 && i < UNITS.len() - 1 { n /= 1024.0; i += 1; }
-    format!("{n:.1} {}", UNITS[i])
+    format!("{} {}", to_fixed(n, 1), UNITS[i])
 };
 let type_label = |kind: &Value| -> String {
     match kind.as_str() {
@@ -2811,218 +2371,34 @@ format!("\n{out}\n")
     }
 }
 
-fn truthy(v: &Value) -> bool {
-    match v { Value::Null => false, Value::Bool(b) => *b, Value::Number(n) => n.as_f64().is_some_and(|x| x != 0.0), Value::String(s) => !s.is_empty(), _ => true }
-}
 
-fn text(v: &Value) -> String {
-    match v { Value::Null => String::new(), Value::String(s) => s.clone(), Value::Bool(b) => b.to_string(),
-        Value::Number(n) => { let f = n.as_f64().unwrap_or(0.0); if f == f.trunc() && f.abs() < 1e15 { format!("{}", f as i64) } else { n.to_string() } }
-        Value::Array(a) => a.iter().map(|x| if x.is_null() { String::new() } else { text(x) }).collect::<Vec<_>>().join(","),
-        _ => "[object Object]".into() }
-}
 
-fn esc(v: &Value) -> String {
-    text(v).replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&#34;").replace('\'', "&#39;")
-}
 
-fn get<'a>(l: &'a Value, k: &str) -> &'a Value { l.get(k).unwrap_or(&Value::Null) }
 
-fn or<'a>(v: &'a Value, fallback: &'a str) -> String { if truthy(v) { text(v) } else { fallback.into() } }
 
-fn ui_call(op: &str, args: Value) -> Value { crate::admin_ui::call(&json!({"op": op, "args": args})) }
 
-fn ui_str(op: &str, args: Value) -> String { text(&ui_call(op, args)) }
 
-fn status_badge(s: &Value, label: &str) -> String { ui_str("statusBadge", json!([s, label])) }
 
-fn iso_time(v: &Value) -> String {
-    let Some(ms) = date_ms(Some(v)) else { return String::new() };
-    let (y, m, d, h, min, sec) = ymd_hms(ms);
-    format!("{y:04}-{m:02}-{d:02}T{h:02}:{min:02}:{sec:02}.{:03}Z", ms.rem_euclid(1000))
-}
 
-fn us_date(v: Option<&Value>, second: bool) -> String {
-    let Some(ms) = date_ms(v) else { return "Invalid Date".into() };
-    let (y, m, d, h, min, sec) = ymd_hms(ms);
-    const MON: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-    let h12 = if h % 12 == 0 { 12 } else { h % 12 };
-    format!("{} {d}, {y}, {h12}:{min:02}{} {}", MON[(m - 1) as usize],
-        if second { format!(":{sec:02}") } else { String::new() }, if h < 12 { "AM" } else { "PM" })
-}
 
-fn bangla_digits(s: &str) -> String {
-    s.chars().map(|c| if c.is_ascii_digit() { char::from_u32('০' as u32 + c as u32 - '0' as u32).unwrap() } else { c }).collect()
-}
 
-fn locale_date(v: Option<&Value>, en: bool) -> String {
-    let Some(ms) = date_ms(v) else { return "Invalid Date".into() };
-    let (y, m, d, h, min, sec) = ymd_hms(ms);
-    let h12 = if h % 12 == 0 { 12 } else { h % 12 };
-    let date = if en { format!("{m}/{d}/{y}") } else { format!("{d}/{m}/{y}") };
-    let out = format!("{date}, {h12}:{min:02}:{sec:02} {}", if h < 12 { "AM" } else { "PM" });
-    if en { out } else { bangla_digits(&out) }
-}
 
-fn parse_iso_ms(s: &str) -> Option<i64> {
-    let b = s.as_bytes();
-    let num = |a: usize, z: usize| -> Option<i64> {
-        let t = s.get(a..z)?;
-        if t.is_empty() || !t.bytes().all(|c| c.is_ascii_digit()) { return None; }
-        t.parse().ok()
-    };
-    if b.len() < 10 || b.get(4) != Some(&b'-') || b.get(7) != Some(&b'-') { return None; }
-    let (y, mo, d) = (num(0, 4)?, num(5, 7)?, num(8, 10)?);
-    let leap = y % 4 == 0 && (y % 100 != 0 || y % 400 == 0);
-    let last = match mo { 2 => if leap { 29 } else { 28 }, 4 | 6 | 9 | 11 => 30, 1..=12 => 31, _ => return None };
-    if d < 1 || d > last { return None; }
-    let (mut h, mut min, mut sec, mut ms, mut off) = (0i64, 0i64, 0i64, 0i64, 0i64);
-    if b.len() > 10 {
-        if !matches!(b[10], b'T' | b' ') || b.get(13) != Some(&b':') { return None; }
-        h = num(11, 13)?;
-        min = num(14, 16)?;
-        let mut i = 16;
-        if b.get(i) == Some(&b':') { sec = num(17, 19)?; i = 19; }
-        if b.get(i) == Some(&b'.') {
-            let start = i + 1;
-            let mut end = start;
-            while b.get(end).is_some_and(u8::is_ascii_digit) { end += 1; }
-            if end == start { return None; }
-            ms = format!("{:0<3}", &s[start..end.min(start + 3)]).parse().ok()?;
-            i = end;
-        }
-        match b.get(i) {
-            None => {}
-            Some(b'Z') if i + 1 == b.len() => {}
-            Some(&sign @ (b'+' | b'-')) => {
-                let rest = s.get(i + 1..)?.replace(':', "");
-                if rest.len() != 4 || !rest.bytes().all(|c| c.is_ascii_digit()) { return None; }
-                off = rest[..2].parse::<i64>().ok()? * 60 + rest[2..].parse::<i64>().ok()?;
-                if sign == b'-' { off = -off; }
-            }
-            _ => return None,
-        }
-        if h > 23 || min > 59 || sec > 59 { return None; }
-    }
-    let yy = if mo <= 2 { y - 1 } else { y };
-    let era = yy.div_euclid(400);
-    let yoe = yy - era * 400;
-    let doy = (153 * (mo + if mo > 2 { -3 } else { 9 }) + 2) / 5 + d - 1;
-    let days = era * 146_097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719_468;
-    Some((((days * 24 + h) * 60 + min - off) * 60 + sec) * 1000 + ms)
-}
 
-fn js_num(v: Option<&Value>) -> f64 {
-    match v {
-        None => f64::NAN,
-        Some(Value::Null) => 0.0,
-        Some(Value::Bool(b)) => f64::from(u8::from(*b)),
-        Some(Value::Number(x)) => x.as_f64().unwrap_or(f64::NAN),
-        Some(Value::String(s)) => js_num_str(s),
-        Some(Value::Array(a)) => js_num_str(&a.iter()
-            .map(|x| if x.is_null() { String::new() } else { text(x) })
-            .collect::<Vec<_>>().join(",")),
-        Some(_) => f64::NAN,
-    }
-}
 
-fn js_num_str(s: &str) -> f64 {
-    let s = s.trim();
-    if s.is_empty() { return 0.0; }
-    match s {
-        "Infinity" | "+Infinity" => return f64::INFINITY,
-        "-Infinity" => return f64::NEG_INFINITY,
-        _ => {}
-    }
-    for (prefix, radix) in [("0x", 16), ("0X", 16), ("0b", 2), ("0B", 2), ("0o", 8), ("0O", 8)] {
-        if let Some(rest) = s.strip_prefix(prefix) {
-            return i64::from_str_radix(rest, radix).map_or(f64::NAN, |n| n as f64);
-        }
-    }
-    s.parse().unwrap_or(f64::NAN)
-}
 
-fn js_str(obj: &Value, k: &str) -> String {
-    match obj.get(k) { None => "undefined".into(), Some(Value::Null) => "null".into(), Some(v) => text(v) }
-}
 
-fn encode_uri(s: &str) -> String { s.bytes().map(|b| match b { b'A'..=b'Z'|b'a'..=b'z'|b'0'..=b'9'|b'-'|b'_'|b'.'|b'~'|b'!'|b'*'|b'\''|b'('|b')' => (b as char).to_string(), _ => format!("%{b:02X}") }).collect() }
 
-fn num_str(n: f64) -> String {
-    if n.is_nan() { "NaN".into() }
-    else if n.is_infinite() { if n < 0.0 { "-Infinity".into() } else { "Infinity".into() } }
-    else { text(&json!(n)) }
-}
 
-fn js_replace(s: &str, pat: &str, repl: &str) -> String {
-    let Some(i) = s.find(pat) else { return s.into() };
-    let (pre, post) = (&s[..i], &s[i + pat.len()..]);
-    let mut r = String::new();
-    let mut chars = repl.chars();
-    while let Some(c) = chars.next() {
-        if c != '$' { r.push(c); continue; }
-        match chars.next() {
-            Some('$') => r.push('$'),
-            Some('&') => r += pat,
-            Some('`') => r += pre,
-            Some('\'') => r += post,
-            Some(other) => { r.push('$'); r.push(other); }
-            None => r.push('$'),
-        }
-    }
-    format!("{pre}{r}{post}")
-}
 
-fn date_ms(v: Option<&Value>) -> Option<i64> {
-    match v {
-        None => None,
-        Some(Value::Null) => Some(0),
-        Some(Value::Bool(b)) => Some(i64::from(*b)),
-        Some(Value::Number(x)) => x.as_f64().filter(|f| f.is_finite()).map(|f| f as i64),
-        Some(Value::String(s)) => parse_iso_ms(s),
-        Some(_) => None,
-    }
-}
 
-fn ymd_hms(ms: i64) -> (i64, i64, i64, i64, i64, i64) {
-    let (days, rest) = (ms.div_euclid(86_400_000), ms.rem_euclid(86_400_000));
-    let z = days + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z.rem_euclid(146_097);
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let (d, m) = (doy - (153 * mp + 2) / 5 + 1, if mp < 10 { mp + 3 } else { mp - 9 });
-    let y = yoe + era * 400 + i64::from(m <= 2);
-    (y, m, d, rest / 3_600_000, rest / 60_000 % 60, rest / 1000 % 60)
-}
 
-fn gb_datetime(v: Option<&Value>) -> String {
-    let Some(ms) = date_ms(v) else { return "Invalid Date".into() };
-    let (y, m, d, h, min, sec) = ymd_hms(ms);
-    format!("{d:02}/{m:02}/{y}, {h:02}:{min:02}:{sec:02}")
-}
 
-fn string_of(v: Option<&Value>) -> String {
-    match v { None => "undefined".into(), Some(Value::Null) => "null".into(), Some(x) => text(x) }
-}
 
-fn merged(l: &Value, extra: Value) -> Value {
-    let mut inner = l.clone();
-    if let (Some(o), Some(e)) = (inner.as_object_mut(), extra.as_object()) {
-        for (k, v) in e { o.insert(k.clone(), v.clone()); }
-    }
-    inner
-}
 
 fn admin_layout(root: &Path, l: &Value, lang: &str, stamp: &str, extra: Value) -> String {
-    super::super::render(root, "admin-layout", &merged(l, extra).to_string(), lang, stamp)
+    super::super::render_value(root, "admin-layout", &merged(l, extra), lang, stamp)
 }
 
-fn esc_html_q(v: &Value) -> String {
-    if v.is_null() { return String::new(); }
-    text(v).replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;").replace('\'', "&#39;")
-}
 
 
 #[cfg(test)]
@@ -3037,9 +2413,9 @@ mod tests {
             "backups": [{"id": 3, "type": "database", "filename": "b<x>.sql", "size_bytes": "5242880",
                 "encrypted": true, "compressed": true, "source": "manual", "status": "completed",
                 "created_at": "2026-01-02T15:04:05.000Z"}]}));
-        assert!(out.starts_with("\n<!DOCTYPE html>"), "{out}");
+        assert!(out.starts_with("\n<!DOCTYPE html>"));
         assert!(out.contains("/admin/backups/3/download") && out.contains("b&lt;x&gt;.sql")
-            && out.contains("5.0 MB") && out.contains("Jan 2, 2026, 3:04 PM"), "{out}");
+            && out.contains("5.0 MB") && out.contains("Jan 2, 2026, 3:04 PM"));
         let out = r("admin-cron-jobs", json!({"success": ["hi<x>"],
             "jobs": [{"key": "k1", "label": "Job<x>", "description": "d", "enabled": true, "isDead": false,
                 "last_status": "error", "interval_ms": 3600000, "max_retries": 3,
@@ -3047,7 +2423,7 @@ mod tests {
             "recentLogs": [{"job_key": "k1", "status": "success", "attempts": 1, "duration_ms": 42,
                 "triggered_by": "cron", "message": "ok", "started_at": "2026-01-02T03:04:05.000Z"}]}));
         assert!(out.contains("Job&lt;x&gt;") && out.contains("hi&lt;x&gt;")
-            && out.contains("/admin/cron-jobs/k1/run") && out.contains("২/১/২০২৬, ৩:০৪:০৫ AM"), "{out}");
+            && out.contains("/admin/cron-jobs/k1/run") && out.contains("২/১/২০২৬, ৩:০৪:০৫ AM"));
         let out = r("admin-duplicate-accounts", json!({"total": 1, "page": 2, "totalPages": 3,
             "filters": {"status": "open", "min_score": "70", "user_id": "7"},
             "logs": [{"id": 9, "user_id": 7, "username": "u<x>", "risk_score": 85,
@@ -3055,13 +2431,13 @@ mod tests {
                 "reason": "r<x>", "status": "open", "created_at": "2026-01-02T15:04:05.000Z"}]}));
         assert!(out.contains("u&lt;x&gt;") && out.contains("85 / 100")
             && out.contains("/admin/duplicate-accounts/9/review")
-            && out.contains("page=1&status=open&min_score=70&user_id=7"), "{out}");
+            && out.contains("page=1&status=open&min_score=70&user_id=7"));
         let out = r("admin-fraud-logs", json!({"total": 1, "page": 1, "totalPages": 1,
             "filters": {"risk_level": "high"},
             "logs": [{"id": 4, "user_id": 7, "username": "u<x>", "risk_level": "high",
                 "reason": "bad<x>", "status": "open", "created_at": "2026-01-02T15:04:05.000Z"}]}));
         assert!(out.contains("HIGH") && out.contains("bad&lt;x&gt;")
-            && out.contains("/admin/fraud-logs/4/review"), "{out}");
+            && out.contains("/admin/fraud-logs/4/review"));
         let out = r("admin-integrations", json!({"canManage": true, "csrfToken": "tok",
             "report": {"integrations": [{"id": "sms<x>", "label": "SMS<x>", "group": "messaging",
                 "configured": {"web": true, "worker": null},
@@ -3073,20 +2449,20 @@ mod tests {
                     "bootedAt": "2026-01-02T03:04:05.000Z", "lastSeen": "2026-01-02T03:04:05.000Z"}]}}));
         assert!(out.contains("SMS&lt;x&gt;") && out.contains("2026-01-02 03:04:05 UTC")
             && out.contains("aci_breaker_open") && out.contains("/admin/integrations/sms%3Cx%3E/suspend")
-            && out.contains("value=\"tok\""), "{out}");
+            && out.contains("value=\"tok\""));
         let out = r("admin-matches", json!({"businessTz": "Asia/Dhaka",
             "matches": [{"id": 5, "team_a": "A<x>", "team_b": "B", "title": "T", "sport": "Football",
                 "status": "live", "start_time": "2026-09-02T03:04:05.000Z"}]}));
         assert!(out.contains("A&lt;x&gt; vs B") && out.contains("2 Sept 2026, 09:04")
-            && out.contains("/admin/markets/5") && out.contains("data-team=\"a&lt;x&gt; b\""), "{out}");
+            && out.contains("/admin/markets/5") && out.contains("data-team=\"a&lt;x&gt; b\""));
         let out = r("admin-system-settings", json!({"redisConnected": true, "saved": true,
             "settings": {"site_name": "Bet<x>", "smtp_secure": true, "max_win": 0,
                 "payment_deposit_enabled": true}}));
         assert!(out.contains("value=\"Bet&lt;x&gt;\"") && out.contains("value=\"1000000\"")
             && out.contains("data-show-tab=\"general\"") && out.contains("Connected")
-            && out.contains("name=\"smtp_secure\" value=\"true\" checked"), "{out}");
+            && out.contains("name=\"smtp_secure\" value=\"true\" checked"));
         for p in ["admin/backups", "admin/cron-jobs", "admin/duplicate-accounts", "admin/fraud-logs", "admin/integrations", "admin/matches", "admin/system-settings"] {
-            assert!(super::super::super::name_for_path(&format!("/app/views/{p}.ejs")).is_some(), "{p}");
+            assert!(crate::partials::name_of(p).is_some());
         }
     }
 }
@@ -3094,7 +2470,7 @@ mod tests {
 }
 
 pub(crate) mod night4 {
-//! night-batch-4 পেজ — native Rust rendering (partials.rs থেকে সরানো; helper duplicate, যাতে partials-এ শুধু registration থাকে)।
+use super::super::*;
 use serde_json::{json, Value};
 use std::path::Path;
 
@@ -3106,8 +2482,8 @@ pub(crate) fn render(root: &Path, name: &str, l: &Value, lang: &str, stamp: &str
     match name {
         "admin-agent-detail" => {
             let en = get(&l, "lang").as_str() == Some("en");
-            let mut base = Value::Null;
-            let mut v = Value::Null;
+            let base: Value;
+            let v: Value;
             let mut out = String::new();
             v = { let a = get(&l, "view").clone(); if truthy(&a) { a } else { json!("users") } };
             base = json!(format!("/admin/agents/{}", text(get(get(&l, "agent"), "id"))));
@@ -3302,7 +2678,7 @@ pub(crate) fn render(root: &Path, name: &str, l: &Value, lang: &str, stamp: &str
             out += "\">\n          <button class=\"ui-btn--sm dz28-2\">";
             out += &esc(&json!(t("admin_btn_filter")));
             out += "</button>\n        </form>\n        <a href=\"/admin/analytics/export";
-            out += &esc(&(if truthy(&jget(get(&l, "query").clone(), "from")) { jadd(jadd(jadd(json!("?from="), jget(get(&l, "query").clone(), "from")), json!("&to=")), ({ let a = jget(get(&l, "query").clone(), "to"); if truthy(&a) { a } else { json!("") } })) } else { json!("") }));
+            out += &esc(&(if truthy(&jget(get(&l, "query").clone(), "from")) { jadd(jadd(jadd(json!("?from="), jget(get(&l, "query").clone(), "from")), json!("&to=")), { let a = jget(get(&l, "query").clone(), "to"); if truthy(&a) { a } else { json!("") } }) } else { json!("") }));
             out += "\" class=\"ui-btn--sm dz28-3\"><i class=\"fas fa-download\"></i> ";
             out += &esc(&json!(t("admin_btn_export_csv")));
             out += "</a>\n        <label class=\"dz28-4\">\n          <input type=\"checkbox\" id=\"autoRefreshToggle\" checked> ";
@@ -3426,12 +2802,12 @@ pub(crate) fn render(root: &Path, name: &str, l: &Value, lang: &str, stamp: &str
         }
         "admin-bot-logs" => {
             let en = get(&l, "lang").as_str() == Some("en");
-            let mut f = Value::Null;
+            let f: Value;
             let mut map = Value::Null;
             let mut merged = Value::Null;
-            let mut qs_val = Value::Null;
-            let mut rows = Value::Null;
-            let mut s = Value::Null;
+            let qs_val: Value;
+            let rows: Value;
+            let s: Value;
             let mut userLabel = Value::Null;
             let mut out = String::new();
 
@@ -3462,15 +2838,15 @@ pub(crate) fn render(root: &Path, name: &str, l: &Value, lang: &str, stamp: &str
             qs_val = json!(["risk_level", "endpoint", "ip", "from", "to"].iter()
                 .map(|k| format!("{}={}", k, encode_uri(&or(get(&f, k), "")))).collect::<Vec<_>>().join("&"));
             out += "\n";
-            out += &text(&json!(admin_layout(root, &l, lang, stamp, json!({"pageId": json!("bot-logs"), "title": json!(t("ap5_bot_activity")), "active": json!("bot-logs"), "body": json!(({ let mut __tpl = String::new(); __tpl += "\n<div class=\"max-w-7xl mx-auto\">\n    <div class=\"flex items-center justify-between mb-6\">\n        <div>\n            <p class=\"u-text-2 mt-1 text-sm\">"; __tpl += &text(&json!(t("abl_subtitle"))); __tpl += "</p>\n        </div>\n    </div>\n\n    <div class=\"grid grid-cols-3 gap-4 mb-6\">\n        <div class=\"ui-card p-5\">\n            <p class=\"text-xs u-text-2\">"; __tpl += &text(&json!(t("abl_total_24h"))); __tpl += "</p>\n            <p class=\"text-2xl font-bold u-text-1 mt-1\">"; __tpl += &text(&({ let a = jget(s.clone(), "last24h"); if truthy(&a) { a } else { json!(0) } })); __tpl += "</p>\n        </div>\n        <div class=\"ui-card p-5\">\n            <p class=\"text-xs u-text-2\">"; __tpl += &text(&json!(t("abl_high_risk_24h"))); __tpl += "</p>\n            <p class=\"text-2xl font-bold "; __tpl += &text(&(if truthy(&json!(jcmp(&jget(s.clone(), "high24h"), &json!(0), ">"))) { json!("u-danger") } else { json!("u-text-1") })); __tpl += " mt-1\">"; __tpl += &text(&({ let a = jget(s.clone(), "high24h"); if truthy(&a) { a } else { json!(0) } })); __tpl += "</p>\n        </div>\n        <div class=\"ui-card p-5\">\n            <p class=\"text-xs u-text-2\">"; __tpl += &text(&json!(t("abl_captcha_24h"))); __tpl += "</p>\n            <p class=\"text-2xl font-bold u-text-1 mt-1\">"; __tpl += &text(&({ let a = jget(s.clone(), "blocked24h"); if truthy(&a) { a } else { json!(0) } })); __tpl += "</p>\n        </div>\n    </div>\n\n    <form method=\"GET\" action=\"/admin/bot-logs\" class=\"flex flex-wrap gap-3 mb-6\">\n        <select name=\"risk_level\" class=\"ui-select\">\n            <option value=\"\">"; __tpl += &text(&json!(t("abl_all_risk"))); __tpl += "</option>\n            <option value=\"high\" "; __tpl += &text(&(if truthy(&json!(strict_eq(Some(&jget(f.clone(), "risk_level")), Some(&json!("high"))))) { json!("selected") } else { json!("") })); __tpl += ">"; __tpl += &text(&json!(t("ap5_high"))); __tpl += "</option>\n            <option value=\"medium\" "; __tpl += &text(&(if truthy(&json!(strict_eq(Some(&jget(f.clone(), "risk_level")), Some(&json!("medium"))))) { json!("selected") } else { json!("") })); __tpl += ">"; __tpl += &text(&json!(t("ap5_medium"))); __tpl += "</option>\n            <option value=\"low\" "; __tpl += &text(&(if truthy(&json!(strict_eq(Some(&jget(f.clone(), "risk_level")), Some(&json!("low"))))) { json!("selected") } else { json!("") })); __tpl += ">"; __tpl += &text(&json!(t("ap5_low"))); __tpl += "</option>\n        </select>\n        <select name=\"endpoint\" class=\"ui-select\">\n            <option value=\"\">"; __tpl += &text(&json!(t("abl_all_endpoints"))); __tpl += "</option>\n            <option value=\"/login\" "; __tpl += &text(&(if truthy(&json!(strict_eq(Some(&jget(f.clone(), "endpoint")), Some(&json!("/login"))))) { json!("selected") } else { json!("") })); __tpl += ">/login</option>\n            <option value=\"/register\" "; __tpl += &text(&(if truthy(&json!(strict_eq(Some(&jget(f.clone(), "endpoint")), Some(&json!("/register"))))) { json!("selected") } else { json!("") })); __tpl += ">/register</option>\n        </select>\n        <input type=\"text\" name=\"ip\" value=\""; __tpl += &text(&json!(esc_html_q(&({ let a = jget(f.clone(), "ip"); if truthy(&a) { a } else { json!("") } })))); __tpl += "\" placeholder=\""; __tpl += &text(&json!(t("abl_ip_placeholder"))); __tpl += "\"\n               class=\"ui-input w-40\">\n        <input type=\"date\" name=\"from\" value=\""; __tpl += &text(&json!(esc_html_q(&({ let a = jget(f.clone(), "from"); if truthy(&a) { a } else { json!("") } })))); __tpl += "\" class=\"ui-input\">\n        <input type=\"date\" name=\"to\" value=\""; __tpl += &text(&json!(esc_html_q(&({ let a = jget(f.clone(), "to"); if truthy(&a) { a } else { json!("") } })))); __tpl += "\" class=\"ui-input\">\n        <button type=\"submit\" class=\"ui-btn ui-btn--primary\">"; __tpl += &text(&json!(t("ash_filter"))); __tpl += "</button>\n        "; __tpl += &text(&(if truthy(&({ let a = ({ let a = ({ let a = ({ let a = jget(f.clone(), "risk_level"); if truthy(&a) { a } else { jget(f.clone(), "endpoint") } }); if truthy(&a) { a } else { jget(f.clone(), "ip") } }); if truthy(&a) { a } else { jget(f.clone(), "from") } }); if truthy(&a) { a } else { jget(f.clone(), "to") } })) { jadd(jadd(json!("<a href=\"/admin/bot-logs\" class=\"ui-btn ui-btn--secondary\">"), json!(t("ash_reset"))), json!("</a>")) } else { json!("") })); __tpl += "\n    </form>\n\n    <div class=\"ui-card overflow-x-auto\">\n        <table class=\"ui-table ui-table--cards\">\n            <thead class=\"\">\n                <tr>\n                    <th class=\"text-left is-muted\">IP</th>\n                    <th class=\"text-left is-muted\">"; __tpl += &text(&json!(t("ap5_user"))); __tpl += "</th>\n                    <th class=\"text-left is-muted\">"; __tpl += &text(&json!(t("ap5_endpoint"))); __tpl += "</th>\n                    <th class=\"text-left is-muted\">"; __tpl += &text(&json!(t("ap5_risk"))); __tpl += "</th>\n                    <th class=\"text-left is-muted\">"; __tpl += &text(&json!(t("ap5_signals"))); __tpl += "</th>\n                    <th class=\"text-center is-center is-muted\">"; __tpl += &text(&json!(t("ap5_result"))); __tpl += "</th>\n                    <th class=\"text-left is-muted\">"; __tpl += &text(&json!(t("ap5_date"))); __tpl += "</th>\n                </tr>\n            </thead>\n            <tbody class=\"divide-y u-divide\">"; __tpl += &text(&rows.clone()); __tpl += "</tbody>\n        </table>\n    </div>\n\n    <div class=\"flex justify-center gap-3 mt-6\">\n        "; __tpl += &text(&(if truthy(&json!(jcmp(&get(&l, "page").clone(), &json!(1), ">"))) { jadd(jadd(jadd(jadd(jadd(jadd(json!("<a href=\"/admin/bot-logs?page="), json!(js_num_value(js_num(Some(&get(&l, "page").clone())) - js_num(Some(&json!(1)))))), json!("&")), qs_val.clone()), json!("\" class=\"ui-btn ui-btn--secondary\">← ")), json!(t("ash_prev_page"))), json!("</a>")) } else { json!("") })); __tpl += "\n        <span class=\"px-4 py-2 text-sm u-text-2\">"; __tpl += &text(&json!(js_replace(&text(&json!(js_replace(&text(&json!(t("ash_page_x_y"))), "{page}", &text(&get(&l, "page").clone())))), "{pages}", &text(&get(&l, "totalPages").clone())))); __tpl += "</span>\n        "; __tpl += &text(&(if truthy(&json!(jcmp(&get(&l, "page").clone(), &get(&l, "totalPages").clone(), "<"))) { jadd(jadd(jadd(jadd(jadd(jadd(json!("<a href=\"/admin/bot-logs?page="), jadd(get(&l, "page").clone(), json!(1))), json!("&")), qs_val.clone()), json!("\" class=\"ui-btn ui-btn--secondary\">")), json!(t("ash_next_page"))), json!(" →</a>")) } else { json!("") })); __tpl += "\n    </div>\n</div>\n"; __tpl }))}))));
+            out += &text(&json!(admin_layout(root, &l, lang, stamp, json!({"pageId": json!("bot-logs"), "title": json!(t("ap5_bot_activity")), "active": json!("bot-logs"), "body": json!(({ let mut __tpl = String::new(); __tpl += "\n<div class=\"max-w-7xl mx-auto\">\n    <div class=\"flex items-center justify-between mb-6\">\n        <div>\n            <p class=\"u-text-2 mt-1 text-sm\">"; __tpl += &text(&json!(t("abl_subtitle"))); __tpl += "</p>\n        </div>\n    </div>\n\n    <div class=\"grid grid-cols-3 gap-4 mb-6\">\n        <div class=\"ui-card p-5\">\n            <p class=\"text-xs u-text-2\">"; __tpl += &text(&json!(t("abl_total_24h"))); __tpl += "</p>\n            <p class=\"text-2xl font-bold u-text-1 mt-1\">"; __tpl += &text(&({ let a = jget(s.clone(), "last24h"); if truthy(&a) { a } else { json!(0) } })); __tpl += "</p>\n        </div>\n        <div class=\"ui-card p-5\">\n            <p class=\"text-xs u-text-2\">"; __tpl += &text(&json!(t("abl_high_risk_24h"))); __tpl += "</p>\n            <p class=\"text-2xl font-bold "; __tpl += &text(&(if truthy(&json!(jcmp(&jget(s.clone(), "high24h"), &json!(0), ">"))) { json!("u-danger") } else { json!("u-text-1") })); __tpl += " mt-1\">"; __tpl += &text(&({ let a = jget(s.clone(), "high24h"); if truthy(&a) { a } else { json!(0) } })); __tpl += "</p>\n        </div>\n        <div class=\"ui-card p-5\">\n            <p class=\"text-xs u-text-2\">"; __tpl += &text(&json!(t("abl_captcha_24h"))); __tpl += "</p>\n            <p class=\"text-2xl font-bold u-text-1 mt-1\">"; __tpl += &text(&({ let a = jget(s.clone(), "blocked24h"); if truthy(&a) { a } else { json!(0) } })); __tpl += "</p>\n        </div>\n    </div>\n\n    <form method=\"GET\" action=\"/admin/bot-logs\" class=\"flex flex-wrap gap-3 mb-6\">\n        <select name=\"risk_level\" class=\"ui-select\">\n            <option value=\"\">"; __tpl += &text(&json!(t("abl_all_risk"))); __tpl += "</option>\n            <option value=\"high\" "; __tpl += &text(&(if truthy(&json!(strict_eq(Some(&jget(f.clone(), "risk_level")), Some(&json!("high"))))) { json!("selected") } else { json!("") })); __tpl += ">"; __tpl += &text(&json!(t("ap5_high"))); __tpl += "</option>\n            <option value=\"medium\" "; __tpl += &text(&(if truthy(&json!(strict_eq(Some(&jget(f.clone(), "risk_level")), Some(&json!("medium"))))) { json!("selected") } else { json!("") })); __tpl += ">"; __tpl += &text(&json!(t("ap5_medium"))); __tpl += "</option>\n            <option value=\"low\" "; __tpl += &text(&(if truthy(&json!(strict_eq(Some(&jget(f.clone(), "risk_level")), Some(&json!("low"))))) { json!("selected") } else { json!("") })); __tpl += ">"; __tpl += &text(&json!(t("ap5_low"))); __tpl += "</option>\n        </select>\n        <select name=\"endpoint\" class=\"ui-select\">\n            <option value=\"\">"; __tpl += &text(&json!(t("abl_all_endpoints"))); __tpl += "</option>\n            <option value=\"/login\" "; __tpl += &text(&(if truthy(&json!(strict_eq(Some(&jget(f.clone(), "endpoint")), Some(&json!("/login"))))) { json!("selected") } else { json!("") })); __tpl += ">/login</option>\n            <option value=\"/register\" "; __tpl += &text(&(if truthy(&json!(strict_eq(Some(&jget(f.clone(), "endpoint")), Some(&json!("/register"))))) { json!("selected") } else { json!("") })); __tpl += ">/register</option>\n        </select>\n        <input type=\"text\" name=\"ip\" value=\""; __tpl += &text(&json!(esc_html_q(&({ let a = jget(f.clone(), "ip"); if truthy(&a) { a } else { json!("") } })))); __tpl += "\" placeholder=\""; __tpl += &text(&json!(t("abl_ip_placeholder"))); __tpl += "\"\n               class=\"ui-input w-40\">\n        <input type=\"date\" name=\"from\" value=\""; __tpl += &text(&json!(esc_html_q(&({ let a = jget(f.clone(), "from"); if truthy(&a) { a } else { json!("") } })))); __tpl += "\" class=\"ui-input\">\n        <input type=\"date\" name=\"to\" value=\""; __tpl += &text(&json!(esc_html_q(&({ let a = jget(f.clone(), "to"); if truthy(&a) { a } else { json!("") } })))); __tpl += "\" class=\"ui-input\">\n        <button type=\"submit\" class=\"ui-btn ui-btn--primary\">"; __tpl += &text(&json!(t("ash_filter"))); __tpl += "</button>\n        "; __tpl += &text(&(if truthy(&({ let a = { let a = { let a = { let a = jget(f.clone(), "risk_level"); if truthy(&a) { a } else { jget(f.clone(), "endpoint") } }; if truthy(&a) { a } else { jget(f.clone(), "ip") } }; if truthy(&a) { a } else { jget(f.clone(), "from") } }; if truthy(&a) { a } else { jget(f.clone(), "to") } })) { jadd(jadd(json!("<a href=\"/admin/bot-logs\" class=\"ui-btn ui-btn--secondary\">"), json!(t("ash_reset"))), json!("</a>")) } else { json!("") })); __tpl += "\n    </form>\n\n    <div class=\"ui-card overflow-x-auto\">\n        <table class=\"ui-table ui-table--cards\">\n            <thead class=\"\">\n                <tr>\n                    <th class=\"text-left is-muted\">IP</th>\n                    <th class=\"text-left is-muted\">"; __tpl += &text(&json!(t("ap5_user"))); __tpl += "</th>\n                    <th class=\"text-left is-muted\">"; __tpl += &text(&json!(t("ap5_endpoint"))); __tpl += "</th>\n                    <th class=\"text-left is-muted\">"; __tpl += &text(&json!(t("ap5_risk"))); __tpl += "</th>\n                    <th class=\"text-left is-muted\">"; __tpl += &text(&json!(t("ap5_signals"))); __tpl += "</th>\n                    <th class=\"text-center is-center is-muted\">"; __tpl += &text(&json!(t("ap5_result"))); __tpl += "</th>\n                    <th class=\"text-left is-muted\">"; __tpl += &text(&json!(t("ap5_date"))); __tpl += "</th>\n                </tr>\n            </thead>\n            <tbody class=\"divide-y u-divide\">"; __tpl += &text(&rows.clone()); __tpl += "</tbody>\n        </table>\n    </div>\n\n    <div class=\"flex justify-center gap-3 mt-6\">\n        "; __tpl += &text(&(if truthy(&json!(jcmp(&get(&l, "page").clone(), &json!(1), ">"))) { jadd(jadd(jadd(jadd(jadd(jadd(json!("<a href=\"/admin/bot-logs?page="), json!(js_num_value(js_num(Some(&get(&l, "page").clone())) - js_num(Some(&json!(1)))))), json!("&")), qs_val.clone()), json!("\" class=\"ui-btn ui-btn--secondary\">← ")), json!(t("ash_prev_page"))), json!("</a>")) } else { json!("") })); __tpl += "\n        <span class=\"px-4 py-2 text-sm u-text-2\">"; __tpl += &text(&json!(js_replace(&text(&json!(js_replace(&text(&json!(t("ash_page_x_y"))), "{page}", &text(&get(&l, "page").clone())))), "{pages}", &text(&get(&l, "totalPages").clone())))); __tpl += "</span>\n        "; __tpl += &text(&(if truthy(&json!(jcmp(&get(&l, "page").clone(), &get(&l, "totalPages").clone(), "<"))) { jadd(jadd(jadd(jadd(jadd(jadd(json!("<a href=\"/admin/bot-logs?page="), jadd(get(&l, "page").clone(), json!(1))), json!("&")), qs_val.clone()), json!("\" class=\"ui-btn ui-btn--secondary\">")), json!(t("ash_next_page"))), json!(" →</a>")) } else { json!("") })); __tpl += "\n    </div>\n</div>\n"; __tpl }))}))));
             out += "\n";
             out
         }
         "admin-deposits" => {
             let en = get(&l, "lang").as_str() == Some("en");
             let mut actions = Value::Null;
-            let mut pendingRows = Value::Null;
-            let mut recentRows = Value::Null;
+            let pendingRows: Value;
+            let recentRows: Value;
             let mut safeMethod = Value::Null;
             let mut safeTrxId = Value::Null;
             let mut safeUsername = Value::Null;
@@ -3676,7 +3052,7 @@ pub(crate) fn render(root: &Path, name: &str, l: &Value, lang: &str, stamp: &str
             out += "\" alt=\"\">\n                <div>\n                  <div class=\"pop-slide-title\">#";
             out += &esc(&jadd(idx.clone(), json!(1)));
             out += " · ";
-            out += &esc(&({ let a = ({ let a = jget((*s).clone(), "title_bn"); if truthy(&a) { a } else { jget((*s).clone(), "title_en") } }); if truthy(&a) { a } else { json!("—") } }));
+            out += &esc(&({ let a = { let a = jget((*s).clone(), "title_bn"); if truthy(&a) { a } else { jget((*s).clone(), "title_en") } }; if truthy(&a) { a } else { json!("—") } }));
             out += "\n                    ";
             if truthy(&jget((*s).clone(), "active")) {
             out += "<span class=\"pop-badge-on\">● ";
@@ -3760,11 +3136,11 @@ pub(crate) fn render(root: &Path, name: &str, l: &Value, lang: &str, stamp: &str
             out += "</h3>\n          <p class=\"pop-sub\">";
             out += &esc(&json!(t("admin_popup_preview_hint")));
             out += "</p>\n          <div class=\"pop-preview-stage\" id=\"popPvStage\">\n            <div class=\"pop-pv-box\" id=\"popPvBox\">\n              <div class=\"pop-pv-media\" id=\"popPvMedia\"><img class=\"pop-pv-img\" id=\"popPvImg\" alt=\"\" src=\"";
-            out += &esc(&({ let a = jget(({ let a = ({ let a = jarr(get(&l, "slides").clone()).into_iter().find(|s| truthy(&{ jget((*s).clone(), "active") })).unwrap_or(Value::Null); if truthy(&a) { a } else { jidx(get(&l, "slides").clone(), &json!(0)) } }); if truthy(&a) { a } else { json!({}) } }), "image_url"); if truthy(&a) { a } else { json!("") } }));
+            out += &esc(&({ let a = jget({ let a = { let a = jarr(get(&l, "slides").clone()).into_iter().find(|s| truthy(&{ jget((*s).clone(), "active") })).unwrap_or(Value::Null); if truthy(&a) { a } else { jidx(get(&l, "slides").clone(), &json!(0)) } }; if truthy(&a) { a } else { json!({}) } }, "image_url"); if truthy(&a) { a } else { json!("") } }));
             out += "\"></div>\n              <div class=\"pop-pv-cap\" id=\"popPvCap\"><b>";
-            out += &esc(&({ let a = jget(({ let a = ({ let a = jarr(get(&l, "slides").clone()).into_iter().find(|s| truthy(&{ jget((*s).clone(), "active") })).unwrap_or(Value::Null); if truthy(&a) { a } else { jidx(get(&l, "slides").clone(), &json!(0)) } }); if truthy(&a) { a } else { json!({}) } }), "title_bn"); if truthy(&a) { a } else { json!("") } }));
+            out += &esc(&({ let a = jget({ let a = { let a = jarr(get(&l, "slides").clone()).into_iter().find(|s| truthy(&{ jget((*s).clone(), "active") })).unwrap_or(Value::Null); if truthy(&a) { a } else { jidx(get(&l, "slides").clone(), &json!(0)) } }; if truthy(&a) { a } else { json!({}) } }, "title_bn"); if truthy(&a) { a } else { json!("") } }));
             out += "</b><span>";
-            out += &esc(&({ let a = jget(({ let a = ({ let a = jarr(get(&l, "slides").clone()).into_iter().find(|s| truthy(&{ jget((*s).clone(), "active") })).unwrap_or(Value::Null); if truthy(&a) { a } else { jidx(get(&l, "slides").clone(), &json!(0)) } }); if truthy(&a) { a } else { json!({}) } }), "text_bn"); if truthy(&a) { a } else { json!("") } }));
+            out += &esc(&({ let a = jget({ let a = { let a = jarr(get(&l, "slides").clone()).into_iter().find(|s| truthy(&{ jget((*s).clone(), "active") })).unwrap_or(Value::Null); if truthy(&a) { a } else { jidx(get(&l, "slides").clone(), &json!(0)) } }; if truthy(&a) { a } else { json!({}) } }, "text_bn"); if truthy(&a) { a } else { json!("") } }));
             out += "</span></div>\n              <div class=\"pop-pv-dots\" id=\"popPvDots\"><i class=\"on\"></i><i></i><i></i></div>\n              <div class=\"pop-pv-nav\" id=\"popPvNav\"><span>";
             out += &esc(&json!(t("admin_popup_prev")));
             out += "</span><span class=\"next\">";
@@ -3780,210 +3156,13 @@ pub(crate) fn render(root: &Path, name: &str, l: &Value, lang: &str, stamp: &str
     }
 }
 
-fn truthy(v: &Value) -> bool {
-    match v { Value::Null => false, Value::Bool(b) => *b, Value::Number(n) => n.as_f64().is_some_and(|x| x != 0.0), Value::String(s) => !s.is_empty(), _ => true }
-}
-fn text(v: &Value) -> String {
-    match v { Value::Null => String::new(), Value::String(s) => s.clone(), Value::Bool(b) => b.to_string(),
-        Value::Number(n) => { let f = n.as_f64().unwrap_or(0.0); if f == f.trunc() && f.abs() < 1e15 { format!("{}", f as i64) } else { n.to_string() } }
-        Value::Array(a) => a.iter().map(|x| if x.is_null() { String::new() } else { text(x) }).collect::<Vec<_>>().join(","),
-        _ => "[object Object]".into() }
-}
-/// EJS <%= %> escape (ejs-utils escapeXML)
-fn esc(v: &Value) -> String {
-    text(v).replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&#34;").replace('\'', "&#39;")
-}
-fn get<'a>(l: &'a Value, k: &str) -> &'a Value { l.get(k).unwrap_or(&Value::Null) }
-fn or<'a>(v: &'a Value, fallback: &'a str) -> String { if truthy(v) { text(v) } else { fallback.into() } }
-/// en-US তারিখ: "Nov 14, 2023, 10:13 PM" (second থাকলে সেকেন্ডসহ)
-fn us_date(v: Option<&Value>, second: bool) -> String {
-    let Some(ms) = date_ms(v) else { return "Invalid Date".into() };
-    let (y, m, d, h, min, sec) = ymd_hms(ms);
-    const MON: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-    let h12 = if h % 12 == 0 { 12 } else { h % 12 };
-    format!("{} {d}, {y}, {h12}:{min:02}{} {}", MON[(m - 1) as usize],
-        if second { format!(":{sec:02}") } else { String::new() }, if h < 12 { "AM" } else { "PM" })
-}
 /// include() — মূল locals-এর ওপর মান বসিয়ে
 fn inc(root: &Path, l: &Value, lang: &str, stamp: &str, name: &str, extra: Value) -> String {
-    crate::partials::render(root, name, &merged(l, extra).to_string(), lang, stamp)
-}
-/// intl.js Number#toLocaleString('en-US'|'bn-BD') (ভগ্নাংশ সর্বোচ্চ ৩ ঘর)
-fn locale_num(v: Option<&Value>, en: bool) -> String {
-    let n = js_num(v);
-    if n.is_nan() { return "NaN".into(); }
-    if !n.is_finite() { return format!("{}∞", if n < 0.0 { "-" } else { "" }); }
-    let s = format!("{:.3}", n.abs());
-    let (whole, frac) = s.split_once('.').unwrap_or((&s, ""));
-    let frac = frac.trim_end_matches('0');
-    let out = format!("{}{}{}", if n.is_sign_negative() { "-" } else { "" }, group_num(whole, en),
-        if frac.is_empty() { String::new() } else { format!(".{frac}") });
-    if en { out } else { bangla_digits(&out) }
-}
-/// intl.js new Date(v).toLocaleString('en-US'|'bn-BD') (UTC); v JSON-এ ISO লেখা হয়ে আসে
-fn locale_date(v: Option<&Value>, en: bool) -> String {
-    let Some(ms) = date_ms(v) else { return "Invalid Date".into() };
-    let (y, m, d, h, min, sec) = ymd_hms(ms);
-    let h12 = if h % 12 == 0 { 12 } else { h % 12 };
-    let date = if en { format!("{m}/{d}/{y}") } else { format!("{d}/{m}/{y}") };
-    let out = format!("{date}, {h12}:{min:02}:{sec:02} {}", if h < 12 { "AM" } else { "PM" });
-    if en { out } else { bangla_digits(&out) }
-}
-/// JS Number(v); ঘর না থাকলে undefined → NaN
-fn js_num(v: Option<&Value>) -> f64 {
-    match v {
-        None => f64::NAN,
-        Some(Value::Null) => 0.0,
-        Some(Value::Bool(b)) => f64::from(u8::from(*b)),
-        Some(Value::Number(x)) => x.as_f64().unwrap_or(f64::NAN),
-        Some(Value::String(s)) => js_num_str(s),
-        Some(Value::Array(a)) => js_num_str(&a.iter()
-            .map(|x| if x.is_null() { String::new() } else { text(x) })
-            .collect::<Vec<_>>().join(",")),
-        Some(_) => f64::NAN,
-    }
-}
-fn encode_uri(s: &str) -> String { s.bytes().map(|b| match b { b'A'..=b'Z'|b'a'..=b'z'|b'0'..=b'9'|b'-'|b'_'|b'.'|b'~'|b'!'|b'*'|b'\''|b'('|b')' => (b as char).to_string(), _ => format!("%{b:02X}") }).collect() }
-fn button(l: &Value) -> String {
-    let variant = or(get(l, "btnVariant"), "secondary");
-    let icon_only = !truthy(get(l, "btnLabel")) && truthy(get(l, "btnIcon"));
-    let mut cls = vec!["ui-btn".to_string(), format!("ui-btn--{variant}")];
-    if truthy(get(l, "btnSize")) { cls.push(format!("ui-btn--{}", text(get(l, "btnSize")))); }
-    if icon_only { cls.push("ui-btn--icon".into()); }
-    if truthy(get(l, "btnBlock")) { cls.push("ui-btn--block".into()); }
-    if truthy(get(l, "btnClass")) { cls.push(text(get(l, "btnClass"))); }
-    let mut attrs_obj = get(l, "btnAttrs").as_object().cloned().unwrap_or_default();
-    let aria = if truthy(get(l, "btnAria")) { get(l, "btnAria").clone() }
-        else if icon_only { get(l, "btnLabel").clone() } else { Value::Null };
-    attrs_obj.insert("aria-label".into(), aria);
-    let attrs = crate::admin_ui::call(&json!({"op":"attrs","args":[Value::Object(attrs_obj)]}));
-    let attrs = attrs.as_str().unwrap_or("");
-    let mut inner = String::new();
-    if truthy(get(l, "btnIcon")) { inner += &format!("<i class=\"fas {}\" aria-hidden=\"true\"></i>", esc(get(l, "btnIcon"))); }
-    if truthy(get(l, "btnLabel")) { inner += &format!("<span>{}</span>", esc(get(l, "btnLabel"))); }
-    if truthy(get(l, "btnHref")) {
-        format!("<a href=\"{}\" class=\"{}\"{}{}>{}</a>\n", esc(get(l, "btnHref")), esc(&json!(cls.join(" "))), attrs,
-            if truthy(get(l,"btnDisabled")) { " aria-disabled=\"true\" tabindex=\"-1\"" } else { "" }, inner)
-    } else {
-        format!("<button type=\"{}\" class=\"{}\"{}{}>{}</button>\n", esc(&json!(or(get(l, "btnType"), "button"))), esc(&json!(cls.join(" "))), attrs,
-            if truthy(get(l,"btnDisabled")) { " disabled" } else { "" }, inner)
-    }
-}
-/// JS String#replace(লেখা, লেখা): প্রথম মিল, $&, $$, $`, $' সহ
-fn js_replace(s: &str, pat: &str, repl: &str) -> String {
-    let Some(i) = s.find(pat) else { return s.into() };
-    let (pre, post) = (&s[..i], &s[i + pat.len()..]);
-    let mut r = String::new();
-    let mut chars = repl.chars();
-    while let Some(c) = chars.next() {
-        if c != '$' { r.push(c); continue; }
-        match chars.next() {
-            Some('$') => r.push('$'),
-            Some('&') => r += pat,
-            Some('`') => r += pre,
-            Some('\'') => r += post,
-            Some(other) => { r.push('$'); r.push(other); }
-            None => r.push('$'),
-        }
-    }
-    format!("{pre}{r}{post}")
-}
-/// intl.js en-IN ২ ঘর দশমিক (Number(n || 0).toLocaleString('en-IN', {min:2,max:2}))
-fn money2(v: &Value) -> String {
-    let n = if truthy(v) { js_num(Some(v)) } else { 0.0 };
-    if n.is_nan() { return "NaN".into(); }
-    if !n.is_finite() { return format!("{}∞", if n < 0.0 { "-" } else { "" }); }
-    let s = format!("{:.2}", n.abs());
-    let (whole, frac) = s.split_once('.').unwrap_or((&s, "00"));
-    format!("{}{}.{frac}", if n < 0.0 { "-" } else { "" }, group_num(whole, false))
-}
-/// intl.js new Date(v).toLocaleString('en-GB') (UTC)
-fn gb_datetime(v: Option<&Value>) -> String {
-    let Some(ms) = date_ms(v) else { return "Invalid Date".into() };
-    let (y, m, d, h, min, sec) = ymd_hms(ms);
-    format!("{d:02}/{m:02}/{y}, {h:02}:{min:02}:{sec:02}")
-}
-/// JS slice(0, 120)
-/// JS slice(0, n) UTF-16 এককে
-fn slice_utf16(s: &str, n: usize) -> String {
-    let units: Vec<u16> = s.encode_utf16().take(n).collect();
-    String::from_utf16_lossy(&units)
-}
-/// JS JSON.stringify-এর সংখ্যা: NaN/Infinity হলে null, পূর্ণ হলে দশমিক ছাড়া
-fn js_num_value(n: f64) -> Value {
-    if !n.is_finite() { Value::Null }
-    else if n == n.trunc() && n.abs() < 9.007_199_254_740_992e15 { json!(n as i64) }
-    else { json!(n) }
-}
-/// JS === (ঘর না থাকলে undefined, null থেকে আলাদা)
-fn strict_eq(a: Option<&Value>, b: Option<&Value>) -> bool {
-    match (a, b) {
-        (None, None) => true,
-        (Some(Value::Number(x)), Some(Value::Number(y))) => x.as_f64() == y.as_f64(),
-        (Some(x), Some(y)) => x == y,
-        _ => false,
-    }
-}
-/// মূল locals-এর ওপর include-এর মান বসিয়ে
-fn merged(l: &Value, extra: Value) -> Value {
-    let mut inner = l.clone();
-    if let (Some(o), Some(e)) = (inner.as_object_mut(), extra.as_object()) {
-        for (k, v) in e { o.insert(k.clone(), v.clone()); }
-    }
-    inner
+    crate::partials::render_value(root, name, &merged(l, extra), lang, stamp)
 }
 /// admin-layout include
 fn admin_layout(root: &Path, l: &Value, lang: &str, stamp: &str, extra: Value) -> String {
-    crate::partials::render(root, "admin-layout", &merged(l, extra).to_string(), lang, stamp)
-}
-/// legacy-admins-এর নিজের esc(): " → &quot;, একক উদ্ধৃতি ছোঁয় না
-/// escapeHtml (news-detail/role-edit): " → &quot;, ' → &#39;, null হলে খালি
-fn esc_html_q(v: &Value) -> String {
-    if v.is_null() { return String::new(); }
-    text(v).replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;").replace('\'', "&#39;")
-}
-fn json_safe(v: Value) -> String {
-    crate::admin_ui::call(&json!({"op": "jsonScriptSafe", "args": [v]})).as_str().unwrap_or("").to_string()
-}
-/// JS মানের ঘর পড়া (না থাকলে undefined-এর বদলে Null)
-fn jget(v: Value, k: &str) -> Value { v.get(k).cloned().unwrap_or(Value::Null) }
-fn jidx(v: Value, idx: &Value) -> Value {
-    match &v {
-        Value::Array(a) => {
-            let i = js_num(Some(idx));
-            if i >= 0.0 && i == i.trunc() { a.get(i as usize).cloned().unwrap_or(Value::Null) } else { Value::Null }
-        }
-        Value::Object(_) => v.get(&text(idx)).cloned().unwrap_or(Value::Null),
-        Value::String(s) => {
-            let i = js_num(Some(idx));
-            if i >= 0.0 { json!(nb4_char_at(s, i as usize)) } else { Value::Null }
-        }
-        _ => Value::Null,
-    }
-}
-fn jarr(v: Value) -> Vec<Value> { v.as_array().cloned().unwrap_or_default() }
-fn jlen(v: &Value) -> usize {
-    match v {
-        Value::Array(a) => a.len(),
-        Value::String(s) => utf16_len(s),
-        Value::Object(o) => o.len(),
-        _ => 0,
-    }
-}
-/// JS a + b: লেখা থাকলে জোড়া, নইলে যোগ
-fn jadd(a: Value, b: Value) -> Value {
-    if a.is_string() || b.is_string() || a.is_array() || b.is_array() || a.is_object() || b.is_object() {
-        json!(format!("{}{}", string_of(Some(&a)), string_of(Some(&b))))
-    } else {
-        json!(js_num_value(js_num(Some(&a)) + js_num(Some(&b))))
-    }
-}
-fn jcmp(a: &Value, b: &Value, op: &str) -> bool {
-    if let (Value::String(x), Value::String(y)) = (a, b) {
-        return match op { ">" => x > y, "<" => x < y, ">=" => x >= y, _ => x <= y };
-    }
-    let (x, y) = (js_num(Some(a)), js_num(Some(b)));
-    match op { ">" => x > y, "<" => x < y, ">=" => x >= y, _ => x <= y }
+    crate::partials::render_value(root, "admin-layout", &merged(l, extra), lang, stamp)
 }
 /// popups dhaka(): ঢাকা সময়ে datetime-local মান
 fn nb4_dhaka_input(v: &Value) -> String {
@@ -4016,11 +3195,6 @@ fn nb4_dep_row(d: &Value, is_pending: bool, t: &dyn Fn(&str) -> String) -> Strin
         esc_html_q(&json!(or(get(d, "method"), "-"))), trx,
         nb4_dep_date(d.get("created_at")), color, label, actions)
 }
-fn num_str(n: f64) -> String {
-    if n.is_nan() { "NaN".into() }
-    else if n.is_infinite() { if n < 0.0 { "-Infinity".into() } else { "Infinity".into() } }
-    else { text(&json!(n)) }
-}
 /// deposits fmtDate: "Jan 2, 2026 3:04 AM"
 fn nb4_dep_date(v: Option<&Value>) -> String {
     let Some(ms) = date_ms(v) else { return "Invalid Date Invalid Date".into() };
@@ -4028,125 +3202,6 @@ fn nb4_dep_date(v: Option<&Value>) -> String {
     const MON: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
     let h12 = if h % 12 == 0 { 12 } else { h % 12 };
     format!("{} {d}, {y} {h12}:{min:02} {}", MON[(m - 1) as usize], if h < 12 { "AM" } else { "PM" })
-}
-/// new Date(v).getTime(); v JSON-এ ISO লেখা হয়ে আসে
-fn date_ms(v: Option<&Value>) -> Option<i64> {
-    match v {
-        None => None,
-        Some(Value::Null) => Some(0),
-        Some(Value::Bool(b)) => Some(i64::from(*b)),
-        Some(Value::Number(x)) => x.as_f64().filter(|f| f.is_finite()).map(|f| f as i64),
-        Some(Value::String(s)) => parse_iso_ms(s),
-        Some(_) => None,
-    }
-}
-/// (বছর, মাস, দিন, ঘণ্টা, মিনিট, সেকেন্ড) UTC
-fn ymd_hms(ms: i64) -> (i64, i64, i64, i64, i64, i64) {
-    let (days, rest) = (ms.div_euclid(86_400_000), ms.rem_euclid(86_400_000));
-    let z = days + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z.rem_euclid(146_097);
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let (d, m) = (doy - (153 * mp + 2) / 5 + 1, if mp < 10 { mp + 3 } else { mp - 9 });
-    let y = yoe + era * 400 + i64::from(m <= 2);
-    (y, m, d, rest / 3_600_000, rest / 60_000 % 60, rest / 1000 % 60)
-}
-fn parse_iso_ms(s: &str) -> Option<i64> {
-    let b = s.as_bytes();
-    let num = |a: usize, z: usize| -> Option<i64> {
-        let t = s.get(a..z)?;
-        if t.is_empty() || !t.bytes().all(|c| c.is_ascii_digit()) { return None; }
-        t.parse().ok()
-    };
-    if b.len() < 10 || b.get(4) != Some(&b'-') || b.get(7) != Some(&b'-') { return None; }
-    let (y, mo, d) = (num(0, 4)?, num(5, 7)?, num(8, 10)?);
-    let leap = y % 4 == 0 && (y % 100 != 0 || y % 400 == 0);
-    let last = match mo { 2 => if leap { 29 } else { 28 }, 4 | 6 | 9 | 11 => 30, 1..=12 => 31, _ => return None };
-    if d < 1 || d > last { return None; }
-    let (mut h, mut min, mut sec, mut ms, mut off) = (0i64, 0i64, 0i64, 0i64, 0i64);
-    if b.len() > 10 {
-        if !matches!(b[10], b'T' | b' ') || b.get(13) != Some(&b':') { return None; }
-        h = num(11, 13)?;
-        min = num(14, 16)?;
-        let mut i = 16;
-        if b.get(i) == Some(&b':') { sec = num(17, 19)?; i = 19; }
-        if b.get(i) == Some(&b'.') {
-            let start = i + 1;
-            let mut end = start;
-            while b.get(end).is_some_and(u8::is_ascii_digit) { end += 1; }
-            if end == start { return None; }
-            ms = format!("{:0<3}", &s[start..end.min(start + 3)]).parse().ok()?;
-            i = end;
-        }
-        match b.get(i) {
-            None => {}
-            Some(b'Z') if i + 1 == b.len() => {}
-            Some(&sign @ (b'+' | b'-')) => {
-                let rest = s.get(i + 1..)?.replace(':', "");
-                if rest.len() != 4 || !rest.bytes().all(|c| c.is_ascii_digit()) { return None; }
-                off = rest[..2].parse::<i64>().ok()? * 60 + rest[2..].parse::<i64>().ok()?;
-                if sign == b'-' { off = -off; }
-            }
-            _ => return None,
-        }
-        if h > 23 || min > 59 || sec > 59 { return None; }
-    }
-    let yy = if mo <= 2 { y - 1 } else { y };
-    let era = yy.div_euclid(400);
-    let yoe = yy - era * 400;
-    let doy = (153 * (mo + if mo > 2 { -3 } else { 9 }) + 2) / 5 + d - 1;
-    let days = era * 146_097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719_468;
-    Some((((days * 24 + h) * 60 + min - off) * 60 + sec) * 1000 + ms)
-}
-/// JS String(v); ঘর না থাকলে "undefined", null হলে "null"
-fn string_of(v: Option<&Value>) -> String {
-    match v { None => "undefined".into(), Some(Value::Null) => "null".into(), Some(x) => text(x) }
-}
-/// JS লেখার দৈর্ঘ্য (UTF-16 একক)
-fn utf16_len(s: &str) -> usize { s.encode_utf16().count() }
-fn nb4_char_at(s: &str, n: usize) -> String {
-    let units: Vec<u16> = s.encode_utf16().collect();
-    units.get(n).map(|u| String::from_utf16_lossy(&[*u])).unwrap_or_default()
-}
-/// সংখ্যার পূর্ণ অংশে কমা: en হলে হাজার, নইলে লাখ (en-IN/bn-BD)
-fn group_num(whole: &str, en: bool) -> String {
-    if en {
-        let mut g = String::new();
-        for (i, c) in whole.chars().enumerate() {
-            if i > 0 && (whole.len() - i) % 3 == 0 { g.push(','); }
-            g.push(c);
-        }
-        g
-    } else if whole.len() > 3 {
-        let (head, tail) = whole.split_at(whole.len() - 3);
-        let mut g = String::new();
-        for (i, c) in head.chars().enumerate() {
-            if i > 0 && (head.len() - i) % 2 == 0 { g.push(','); }
-            g.push(c);
-        }
-        format!("{g},{tail}")
-    } else { whole.to_string() }
-}
-/// JS Number(লেখা)
-fn js_num_str(s: &str) -> f64 {
-    let s = s.trim();
-    if s.is_empty() { return 0.0; }
-    match s {
-        "Infinity" | "+Infinity" => return f64::INFINITY,
-        "-Infinity" => return f64::NEG_INFINITY,
-        _ => {}
-    }
-    for (prefix, radix) in [("0x", 16), ("0X", 16), ("0b", 2), ("0B", 2), ("0o", 8), ("0O", 8)] {
-        if let Some(rest) = s.strip_prefix(prefix) {
-            return i64::from_str_radix(rest, radix).map_or(f64::NAN, |n| n as f64);
-        }
-    }
-    s.parse().unwrap_or(f64::NAN)
-}
-fn bangla_digits(s: &str) -> String {
-    s.chars().map(|c| if c.is_ascii_digit() { char::from_u32('০' as u32 + c as u32 - '0' as u32).unwrap() } else { c }).collect()
 }
 
 #[cfg(test)]
@@ -4156,19 +3211,19 @@ mod tests {
     #[test]
     fn parity_night4_admin() {
         let out = r("admin-agent-detail", json!({"agent":{"id":3,"username":"a<x>","balance":1500.5,"is_blocked":false,"link":"L","userLink":"U"},"totals":{"fromAdmin":100,"toAdmin":50},"users":[{"id":7,"username":"u<x>","coins":10,"given":5,"taken":2,"is_banned":false}]}));
-        assert!(out.contains("u&lt;x&gt;") && out.contains("৳10.00") && out.contains("/admin/users/7") && out.contains("৳1,500.50"), "{out}");
+        assert!(out.contains("u&lt;x&gt;") && out.contains("৳10.00") && out.contains("/admin/users/7") && out.contains("৳1,500.50"));
         let out = r("admin-agent-detail", json!({"view":"balance","agent":{"id":3,"username":"a","balance":0,"is_blocked":true},"totals":{"fromAdmin":0,"toAdmin":0},"users":[]}));
-        assert!(out.contains("/admin/agents/3/credit") && out.contains("/admin/agents/3/debit"), "{out}");
+        assert!(out.contains("/admin/agents/3/credit") && out.contains("/admin/agents/3/debit"));
         let out = r("admin-analytics", json!({"query":{"from":"2026-01-01","to":"2026-01-31"},"data":{"realtime":{"active_now":4,"total_users":90,"bets_last_hour":7,"deposit_last_hour":1500},"depositWithdraw":{"total_deposit":9000,"deposit_count":9,"total_withdraw":3000,"withdraw_count":3,"pending_count":1},"betStats":{"total_staked":5000,"total_bets":20},"health":{"checks":{"queue":{"status":"ok"},"redis":{"status":"ok"},"database":{"status":"ok"},"uptime":{"message":"1d"}}},"apiUsage":{"total_requests":100,"error_requests":2,"avg_response_ms":12.6},"fraudStats":{"riskByLevel":{"high":1,"medium":2,"low":3},"avgOpenRiskScore":9},"recentActivity":[{"admin_username":"b<x>","action_type":"login","details":"d","created_at":"2026-01-02T03:04:05.000Z"}],"revenueTrend":[{"day":"2026-01-01","deposit":10,"withdraw":5}],"userGrowth":[{"day":"2026-01-01","new_users":2}]}}));
-        assert!(out.contains("b&lt;x&gt;") && out.contains("status-ok") && out.contains("\"revenueLabels\"") && out.contains("13ms"), "{out}");
+        assert!(out.contains("b&lt;x&gt;") && out.contains("status-ok") && out.contains("\"revenueLabels\"") && out.contains("13ms"));
         let out = r("admin-bot-logs", json!({"logs":[{"ip":"1.2.3.4","username":"u<x>","user_id":7,"endpoint":"/login","risk_level":"high","signal_types":["bot"],"reason":"r<x>","blocked":true,"created_at":"2026-01-02T03:04:05.000Z"}],"filters":{"risk_level":"high"},"summary":{"last24h":5,"high24h":2,"blocked24h":1},"page":2,"totalPages":3}));
-        assert!(out.contains("u&lt;x&gt;") && out.contains("r&lt;x&gt;") && out.contains(">HIGH<") && out.contains("page=1&risk_level=high") && out.contains("Jan 2, 2026"), "{out}");
+        assert!(out.contains("u&lt;x&gt;") && out.contains("r&lt;x&gt;") && out.contains(">HIGH<") && out.contains("page=1&risk_level=high") && out.contains("Jan 2, 2026"));
         let out = r("admin-deposits", json!({"pendingDeposits":[{"id":9,"user_id":7,"username":"u<x>","amount":1500,"method":"bkash","transaction_id":"T<x>","status":"pending","created_at":"2026-01-02T03:04:05.000Z"}],"recentDeposits":[{"id":8,"user_id":7,"username":"u","amount":500,"method":"nagad","transaction_id":"","status":"approved","created_at":"2026-01-02T03:04:05.000Z"}],"pendingCount":1,"pendingTotal":1500,"filterFrom":"","filterTo":""}));
-        assert!(out.contains("data-deposit-approve=\"9\"") && out.contains("u&lt;x&gt;") && out.contains("T&lt;x&gt;") && out.contains("৳ 1,500") && out.contains("Jan 2, 2026 3:04 AM"), "{out}");
+        assert!(out.contains("data-deposit-approve=\"9\"") && out.contains("u&lt;x&gt;") && out.contains("T&lt;x&gt;") && out.contains("৳ 1,500") && out.contains("Jan 2, 2026 3:04 AM"));
         let out = r("admin-popups", json!({"error":"e<x>","saved":false,"settings":{"enabled":true,"delaySeconds":1,"slideSeconds":5,"showIntervalHours":24,"autoAdvance":true,"autoClose":false,"shape":"auto","imageFit":"cover","position":"center","animation":"fade","maxWidthPx":400,"radiusPx":12,"borderWidthPx":1,"borderColor":"#fff","frameBg":"#000","overlayOpacity":0.5,"blurPx":2,"showCaption":true,"showDots":true,"showNav":true},"slides":[{"id":4,"active":true,"image_url":"/i.png","title_bn":"T<x>","title_en":"E","text_bn":"x","text_en":"y","link_url":"/go","duration_seconds":5,"starts_at":"2026-01-02T03:04:05.000Z","expires_at":null}],"ratios":{}}));
-        assert!(out.contains("e&lt;x&gt;") && out.contains("T&lt;x&gt;") && out.contains("2026-01-02T09:04") && out.contains("selected"), "{out}");
+        assert!(out.contains("e&lt;x&gt;") && out.contains("T&lt;x&gt;") && out.contains("2026-01-02T09:04") && out.contains("selected"));
         for p in ["admin/agent-detail", "admin/analytics", "admin/bot-logs", "admin/deposits", "admin/popups"] {
-            assert!(crate::partials::name_for_path(&format!("/app/views/{p}.ejs")).is_some(), "{p}");
+            assert!(crate::partials::name_of(p).is_some());
         }
     }
 }
@@ -4176,14 +3231,14 @@ mod tests {
 }
 
 pub(crate) mod night5 {
-//! views_admin পেজ — native Rust rendering (আগে views/*.ejs ছিল)। partials::render থেকে ডাকা হয়।
+// views_admin পেজ — native Rust rendering (আগে views/*.ejs ছিল)। partials::render থেকে ডাকা হয়।
 use super::super::*;
 use serde_json::{json, Value};
 use std::path::Path;
 
 #[inline(never)]
 #[allow(unused_variables)]
-pub(crate) fn page(root: &Path, name: &str, l: &Value, locals_json: &str, lang: &str, stamp: &str,
+pub(crate) fn page(root: &Path, name: &str, l: &Value, lang: &str, stamp: &str,
                      table: &Value, t: &dyn Fn(&str) -> String, te: &dyn Fn(&str) -> String) -> Option<String> {
     let l = l.clone();
     Some(match name {
@@ -5095,7 +4150,7 @@ pub(crate) fn page(root: &Path, name: &str, l: &Value, locals_json: &str, lang: 
             out += "\">\n      <label class=\"ui-field\"><span class=\"ui-label\">";
             out += &(te("smsd_phone_name"));
             out += "</span><input class=\"ui-input\" type=\"text\" name=\"device_name\" maxlength=\"60\" autocomplete=\"off\" required></label>\n      ";
-            out += &(render(root, "sms-2fa", locals_json, lang, stamp));
+            out += &(render_value(root, "sms-2fa", &l, lang, stamp));
             out += "\n      <button type=\"submit\" class=\"ui-btn ui-btn--primary\">";
             out += &(te("smsd_pair_btn"));
             out += "</button>\n    </form>\n  </section>\n  </div>\n  <div class=\"smsd-panel\" data-tab-panel=\"numbers\" hidden>\n  <section class=\"ui-card smsd-card\">\n    <h2>";
@@ -5205,7 +4260,7 @@ pub(crate) fn page(root: &Path, name: &str, l: &Value, locals_json: &str, lang: 
             out += ">";
             out += &(te("smsd_mode_on"));
             out += "</option>\n            </select></label>\n          ";
-            out += &(render(root, "sms-2fa", locals_json, lang, stamp));
+            out += &(render_value(root, "sms-2fa", &l, lang, stamp));
             out += "\n          <button type=\"submit\" class=\"ui-btn ui-btn--primary\">";
             out += &(te("smsd_save"));
             out += "</button>\n        </form>\n        <form method=\"POST\" action=\"";
@@ -5217,7 +4272,7 @@ pub(crate) fn page(root: &Path, name: &str, l: &Value, locals_json: &str, lang: 
             out += "\">\n          <label class=\"ui-field\"><span class=\"ui-label\">";
             out += &(te("smsd_balance_real"));
             out += "</span>\n            <input class=\"ui-input\" type=\"text\" name=\"balance\" inputmode=\"decimal\" autocomplete=\"off\" placeholder=\"1234.50\" required></label>\n          ";
-            out += &(render(root, "sms-2fa", locals_json, lang, stamp));
+            out += &(render_value(root, "sms-2fa", &l, lang, stamp));
             out += "\n          <button type=\"submit\" class=\"ui-btn ui-btn--secondary\">";
             out += &(te("smsd_balance_set"));
             out += "</button>\n        </form>\n        <div class=\"u-row smsd-acts\">\n          ";
@@ -5283,7 +4338,7 @@ pub(crate) fn page(root: &Path, name: &str, l: &Value, locals_json: &str, lang: 
             out += "</option>";
             }
             out += "</select></label>\n        ";
-            out += &(render(root, "sms-2fa", locals_json, lang, stamp));
+            out += &(render_value(root, "sms-2fa", &l, lang, stamp));
             out += "\n        <button type=\"submit\" class=\"ui-btn ui-btn--primary\">";
             out += &(te("smsd_link_btn"));
             out += "</button>\n      </form>\n      <p class=\"u-small u-text-2\">";
@@ -5293,7 +4348,7 @@ pub(crate) fn page(root: &Path, name: &str, l: &Value, locals_json: &str, lang: 
             out += "\n    </details>\n  </section>\n  </div>\n  <div class=\"smsd-panel\" data-tab-panel=\"problems\" hidden>\n  <div id=\"sms-health\" data-url=\"";
             out += &(esc(&json!(base)));
             out += "/status\">";
-            out += &(render(root, "sms-health", locals_json, lang, stamp));
+            out += &(render_value(root, "sms-health", &l, lang, stamp));
             out += "</div>\n  </div>\n  <div class=\"smsd-panel\" data-tab-panel=\"settings\" hidden>\n  <section class=\"ui-card smsd-card\">\n    <h2>";
             out += &(te("smsd_gate_title"));
             out += "</h2>\n    <p class=\"u-small u-text-2\">";
@@ -5309,7 +4364,7 @@ pub(crate) fn page(root: &Path, name: &str, l: &Value, locals_json: &str, lang: 
             out += "\">\n      <label class=\"ui-field\"><span class=\"ui-label\">";
             out += &(te("smsd_gate_new"));
             out += "</span><input class=\"ui-input\" type=\"password\" name=\"pin\" inputmode=\"numeric\" autocomplete=\"off\" minlength=\"4\" maxlength=\"8\" pattern=\"[0-9]*\" placeholder=\"● ● ● ● ● ●\" required></label>\n      ";
-            out += &(render(root, "sms-2fa", locals_json, lang, stamp));
+            out += &(render_value(root, "sms-2fa", &l, lang, stamp));
             out += "\n      <button type=\"submit\" class=\"ui-btn ui-btn--primary\">";
             out += &(te("smsd_gate_save"));
             out += "</button>\n    </form>\n  </section>\n  \n  <section class=\"ui-card smsd-card\">\n    <h2>";
@@ -5389,7 +4444,7 @@ pub(crate) fn page(root: &Path, name: &str, l: &Value, locals_json: &str, lang: 
             out += "\"><input type=\"hidden\" name=\"record_id\" value=\"";
             out += &(esc(get(f, "id")));
             out += "\">\n          ";
-            out += &(render(root, "sms-2fa", locals_json, lang, stamp));
+            out += &(render_value(root, "sms-2fa", &l, lang, stamp));
             out += "\n          <button type=\"submit\" class=\"ui-btn ui-btn--success\">";
             out += &(te("smsd_fmt_confirm"));
             out += "</button>\n        </form>\n        ";
@@ -5435,7 +4490,7 @@ pub(crate) fn page(root: &Path, name: &str, l: &Value, locals_json: &str, lang: 
             out += "\" required></label>\n      ";
             }
             out += "\n      ";
-            out += &(render(root, "sms-2fa", locals_json, lang, stamp));
+            out += &(render_value(root, "sms-2fa", &l, lang, stamp));
             out += "\n      <button type=\"submit\" class=\"ui-btn ui-btn--primary\">";
             out += &(te("smsd_save"));
             out += "</button>\n    </form>\n  </section>\n\n<section class=\"ui-card smsd-card\">\n    <h2>";
@@ -5457,7 +4512,7 @@ pub(crate) fn page(root: &Path, name: &str, l: &Value, locals_json: &str, lang: 
             out += "\" autocomplete=\"off\"></label>\n      ";
             }
             out += "\n      ";
-            out += &(render(root, "sms-2fa", locals_json, lang, stamp));
+            out += &(render_value(root, "sms-2fa", &l, lang, stamp));
             out += "\n      <button type=\"submit\" class=\"ui-btn ui-btn--primary\">";
             out += &(te("smsd_save"));
             out += "</button>\n    </form>\n  </section>\n\n<section class=\"ui-card smsd-card\">\n    <h2>";
@@ -5533,67 +4588,12 @@ pub(crate) fn page(root: &Path, name: &str, l: &Value, locals_json: &str, lang: 
 }
 
 pub(crate) mod night6 {
-//! night-batch-6 পেজসমূহ native Rust-এ; registration partials.rs-এ।
 use super::super::*;
 
-/// t.xxx (locale table-এর ঘর, <%= %> escape সহ); ঘর না থাকলে খালি
-fn tp(table: &Value, key: &str) -> String { esc(table.get(key).unwrap_or(&Value::Null)) }
-/// t.xxx-এর কাঁচা মান; ঘর না থাকলে খালি
-fn tval(table: &Value, key: &str) -> String { text(table.get(key).unwrap_or(&Value::Null)) }
-/// String(t.xxx): ঘর না থাকলে "undefined", null হলে "null"
-fn tval_undef(table: &Value, key: &str) -> String { string_of(table.get(key)) }
-/// new Date(v).toLocaleString('en-GB'|'bn-BD')
-fn gb_bn(v: Option<&Value>, en: bool) -> String { if en { gb_datetime(v) } else { locale_date(v, false) } }
-/// new Date(v).toLocaleString('en-GB'|'bn-BD', { timeZone: 'Asia/Dhaka' })
-fn dhaka_locale(v: &Value, en_gb: bool) -> String {
-    let Some(ms) = date_ms(Some(v)) else { return "Invalid Date".into() };
-    let (y, m, d, h, min, sec) = ymd_hms(ms + 6 * 3_600_000);
-    if en_gb { format!("{d:02}/{m:02}/{y}, {h:02}:{min:02}:{sec:02}") }
-    else {
-        let h12 = if h % 12 == 0 { 12 } else { h % 12 };
-        bangla_digits(&format!("{d}/{m}/{y}, {h12}:{min:02}:{sec:02} {}", if h < 12 { "AM" } else { "PM" }))
-    }
-}
-/// admin/tickets dt(): en-GB অথবা —
-fn dt_gb(v: &Value) -> String { if truthy(v) { gb_datetime(Some(v)) } else { "—".into() } }
-/// s[0].toUpperCase()
-fn first_upper(v: &Value) -> String {
-    text(v).chars().next().map(|c| c.to_uppercase().collect()).unwrap_or_default()
-}
-/// Number(v).toLocaleString('en-US'|'bn-BD', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-fn fmt2(v: &Value, en: bool) -> String {
-    let n = js_num(Some(v));
-    if n.is_nan() { return "NaN".into(); }
-    if !n.is_finite() { return format!("{}∞", if n < 0.0 { "-" } else { "" }); }
-    let s = format!("{:.2}", n.abs());
-    let (whole, frac) = s.split_once('.').unwrap_or((&s, "00"));
-    let out = format!("{}{}.{frac}", if n < 0.0 { "-" } else { "" }, group_num(whole, en));
-    if en { out } else { bangla_digits(&out) }
-}
-/// Number#toFixed(0)
-fn to_fixed0(n: f64) -> String {
-    if n.is_nan() { return "NaN".into(); }
-    if n.is_infinite() { return if n < 0.0 { "-Infinity".into() } else { "Infinity".into() }; }
-    format!("{}", (n + 0.5).floor() as i64)
-}
-/// toLocaleDateString('en-GB'|'bn-BD', { timeZone: 'Asia/Dhaka', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }); ms ঢাকার সময়ে সরানো
-fn long_day(ms: i64, en: bool) -> String {
-    let (y, m, d, ..) = ymd_hms(ms);
-    let wd = ((ms.div_euclid(86_400_000) % 7) + 11) % 7;
-    if en {
-        const WD: [&str; 7] = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
-        const MO: [&str; 12] = ["January","February","March","April","May","June","July","August","September","October","November","December"];
-        format!("{}, {d} {} {y}", WD[wd as usize], MO[(m - 1) as usize])
-    } else {
-        const WD: [&str; 7] = ["রবিবার","সোমবার","মঙ্গলবার","বুধবার","বৃহস্পতিবার","শুক্রবার","শনিবার"];
-        const MO: [&str; 12] = ["জানুয়ারি","ফেব্রুয়ারি","মার্চ","এপ্রিল","মে","জুন","জুলাই","আগস্ট","সেপ্টেম্বর","অক্টোবর","নভেম্বর","ডিসেম্বর"];
-        bangla_digits(&format!("{}, {d} {}, {y}", WD[wd as usize], MO[(m - 1) as usize]))
-    }
-}
 
 /// night-batch-6 পেজসমূহ — আলাদা function, নইলে render()-এর stack frame overflow হয়
 #[inline(never)]
-pub(crate) fn render_night6(root: &Path, name: &str, l: &Value, lang: &str, stamp: &str, table: &Value,
+pub(crate) fn render_night6(root: &Path, name: &str, l: &Value, lang: &str, stamp: &str, _table: &Value,
                  t: &dyn Fn(&str) -> String, te: &dyn Fn(&str) -> String) -> String {
     let mut out = String::new();
     match name {
@@ -6571,19 +5571,19 @@ pub(crate) fn render_night6(root: &Path, name: &str, l: &Value, lang: &str, stam
             out += "\n      <dl class=\"adash-chart-sum\">\n        <div><dt>";
             out += &(te("adash_chart_deposit"));
             out += "</dt><dd>";
-            out += &(money_html(&json!(tr.iter().map(|d| { let n=js_num(d.get("deposit")); if n.is_nan() {0.0} else {n} }).sum::<f64>()), Some("in")));
+            out += &(money_html(&json!(tr.iter().map(|d| { let n=js_num(d.get("deposit")); if n.is_nan() {0.0} else {n} }).fold(0.0, |a: f64, b| a + b)), Some("in")));
             out += "</dd></div>\n        <div><dt>";
             out += &(te("adash_chart_withdraw"));
             out += "</dt><dd>";
-            out += &(money_html(&json!(tr.iter().map(|d| { let n=js_num(d.get("withdraw")); if n.is_nan() {0.0} else {n} }).sum::<f64>()), Some("out")));
+            out += &(money_html(&json!(tr.iter().map(|d| { let n=js_num(d.get("withdraw")); if n.is_nan() {0.0} else {n} }).fold(0.0, |a: f64, b| a + b)), Some("out")));
             out += "</dd></div>\n        <div><dt>";
             out += &(te("adash_chart_net"));
             out += "</dt><dd>";
-            out += &(money_html(&json!(tr.iter().map(|d| { let a=js_num(d.get("deposit")); let c=js_num(d.get("withdraw")); (if a.is_nan() {0.0} else {a})-(if c.is_nan() {0.0} else {c}) }).sum::<f64>()), Some("auto")));
+            out += &(money_html(&json!(tr.iter().map(|d| { let a=js_num(d.get("deposit")); let c=js_num(d.get("withdraw")); (if a.is_nan() {0.0} else {a})-(if c.is_nan() {0.0} else {c}) }).fold(0.0, |a: f64, b| a + b)), Some("auto")));
             out += "</dd></div>\n      </dl>\n    </div>\n  </div>\n  <div class=\"ui-card\">\n    <div class=\"ui-card__head\">\n      <div><h2 class=\"ui-card__title\"><i class=\"fas fa-user-plus\" aria-hidden=\"true\"></i><span>";
             out += &(te("adash_chart_users"));
             out += "</span></h2>\n      <p class=\"ui-card__sub\">";
-            out += &(esc(&json!(js_replace(&t("adash_users_sub"),"{n}",&fmt_num(&json!(get(l,"userGrowth").as_array().map(|a| a.iter().map(|d| { let n=js_num(d.get("count")); if n.is_nan() {0.0} else {n} }).sum::<f64>()).unwrap_or(0.0)),0)))));
+            out += &(esc(&json!(js_replace(&t("adash_users_sub"),"{n}",&fmt_num(&json!(get(l,"userGrowth").as_array().map(|a| a.iter().map(|d| { let n=js_num(d.get("count")); if n.is_nan() {0.0} else {n} }).fold(0.0, |a: f64, b| a + b)).unwrap_or(0.0)),0)))));
             out += "</p></div>\n    </div>\n    <div class=\"ui-card__body\"><div class=\"adash-chart\"><canvas id=\"adash-users\" role=\"img\" aria-label=\"";
             out += &(te("adash_chart_users"));
             out += "\"></canvas></div></div>\n  </div>\n</section>\n\n";
@@ -6733,10 +5733,10 @@ mod tests {
             "payouts":[{"rank":1,"username":"u<x>","referrals_count":9,"prize_label":"৳500","status":"pending","id":7},
                        {"rank":2,"username":"v","referrals_count":3,"prize_label":"৳200","status":"paid","paid_at":"2026-12-30T10:00:00.000Z","paid_by_username":"boss","notes":"n<x>"}],
             "history":[{"contest_month":"2026-11","rank":1,"username":"w","prize_label":"৳500","paid_at":"2026-12-01T10:00:00.000Z","paid_by_username":"boss"}]}));
-        assert!(out.contains("data-markpaid-id=\"7\"") && out.contains("data-markpaid-name=\"u&lt;x&gt;\""), "{out}");
-        assert!(out.contains("&lt;x&gt;") && out.contains("ui-badge--warning") && out.contains("ui-badge--success"), "{out}");
-        assert!(out.contains("<option value=\"2\" selected>"), "{out}");
-        assert!(out.contains("@w") && out.contains("admin_empty_month_winners") == false, "{out}");
+        assert!(out.contains("data-markpaid-id=\"7\"") && out.contains("data-markpaid-name=\"u&lt;x&gt;\""));
+        assert!(out.contains("&lt;x&gt;") && out.contains("ui-badge--warning") && out.contains("ui-badge--success"));
+        assert!(out.contains("<option value=\"2\" selected>"));
+        assert!(out.contains("@w") && out.contains("admin_empty_month_winners") == false);
 
         let out = r("admin-dashboard", json!({"user":{"full_name":"Boss <x>","username":"boss"},
             "stats":{"today_profit":1000,"yesterday_profit":500,"today_deposit":2000,"today_deposit_count":4,"total_deposits_all_time":9000,
@@ -6750,33 +5750,33 @@ mod tests {
             "fraudAlerts":{"high":1,"medium":2,"low":3},"dupAlerts":{"high":0,"medium":1,"low":0},
             "systemStatus":{"components":[{"key":"database","level":"ok"},{"key":"backup","level":"warn","at":"2026-12-30T09:00:00.000Z"},{"key":"providers","level":"down"}]},
             "providerStates":[{"level":"down","name":"Prov <x>","state":"down"}]}));
-        assert!(out.contains("adash-ac") || out.contains("adash-action"), "{out}");
-        assert!(out.contains("u&lt;x&gt;") && out.contains("BKASH"), "{out}");
-        assert!(out.contains("\"deposit\":[100,200]") && out.contains("adash-chart-data"), "{out}");
-        assert!(out.contains("Prov &lt;x&gt;") && out.contains("backup-health"), "{out}");
-        assert!(out.contains("/admin?from=2026-12-24&amp;to=2026-12-30") || out.contains("/admin?from=2026-12-24&to=2026-12-30"), "{out}");
+        assert!(out.contains("adash-ac") || out.contains("adash-action"));
+        assert!(out.contains("u&lt;x&gt;") && out.contains("BKASH"));
+        assert!(out.contains("\"deposit\":[100,200]") && out.contains("adash-chart-data"));
+        assert!(out.contains("Prov &lt;x&gt;") && out.contains("backup-health"));
+        assert!(out.contains("/admin?from=2026-12-24&amp;to=2026-12-30") || out.contains("/admin?from=2026-12-24&to=2026-12-30"));
 
         let out = r("admin-diagnostics", json!({"report":{"overall":"warning","timestamp":"2026-12-30T10:00:00.000Z","checks":{
             "postgres":{"status":"healthy","latencyMs":12,"userCount":99},
             "redis":{"status":"error","error":"down <x>"},
             "memory":{"status":"warning","usagePct":80,"freeMB":100,"totalMB":512},
             "uptime":{"status":"healthy","appUptime":"2d","nodeVersion":"v20","cpus":2,"pid":123}}}}));
-        assert!(out.contains("PostgreSQL") && out.contains("12 ms") && out.contains("down <x>"), "{out}");
-        assert!(out.contains("value=\"80\"") && out.contains("Warning") && out.contains("GET /health"), "{out}");
+        assert!(out.contains("PostgreSQL") && out.contains("12 ms") && out.contains("down <x>"));
+        assert!(out.contains("value=\"80\"") && out.contains("Warning") && out.contains("GET /health"));
 
         let out = r("admin-localization", json!({"total":120,"missingCount":1,"q":"a<x>","rows":[
             {"key":"k1","bn":"বাংলা","en":"English","missingBn":false,"missingEn":false},
             {"key":"k2","bn":"","en":"Only EN","missingBn":true,"missingEn":false}]}));
-        assert!(out.contains("value=\"a&lt;x&gt;\"") && out.contains("stat-pill--danger"), "{out}");
-        assert!(out.contains("key-code\">k2") && out.contains("badge-missing") && out.contains("বাংলা"), "{out}");
+        assert!(out.contains("value=\"a&lt;x&gt;\"") && out.contains("stat-pill--danger"));
+        assert!(out.contains("key-code\">k2") && out.contains("badge-missing") && out.contains("বাংলা"));
 
         let out = r("admin-markets", json!({"match":{"id":5,"team_a":"A <x>","team_b":"B","sport":"Cricket"},
             "markets":[{"id":9,"name":"Winner <x>","type":"match_winner","status":"open",
                         "runners":[{"key":"1","label":"A","odd":1.85},{"key":"2","label":"B","odd":null}],"odds":{"1":1.85,"2":2.1}},
                        {"id":10,"name":"Settled M","type":"bookmaker","status":"settled","runners":[]}]}));
-        assert!(out.contains("Winner &lt;x&gt;") && out.contains("/admin/markets/9/odds"), "{out}");
-        assert!(out.contains("name=\"odd_1\" value=\"1.85\"") && out.contains("data-settle-runners=\"1,2\""), "{out}");
-        assert!(out.contains("/admin/markets/5/cricket-template"), "{out}");
+        assert!(out.contains("Winner &lt;x&gt;") && out.contains("/admin/markets/9/odds"));
+        assert!(out.contains("name=\"odd_1\" value=\"1.85\"") && out.contains("data-settle-runners=\"1,2\""));
+        assert!(out.contains("/admin/markets/5/cricket-template"));
 
         let out = r("admin-security-status", json!({"canManage":true,"s":{
             "missing":[],"production":true,"sessionSecretOk":true,"proxy":{"ip":"1.2.3.4","hops":2,"chain":"a > b"},
@@ -6788,78 +5788,78 @@ mod tests {
             "policy":{"holdHours":24,"commissionOn":true},
             "admins":{"total":2,"legacy":1,"without_2fa":0},
             "backup":{"at":"2026-12-30T10:00:00.000Z","encrypted":true,"keySet":true}}}));
-        assert!(out.contains("data-launch=\"yes\"") && out.contains("data-sec=\"env-DATABASE_URL\""), "{out}");
-        assert!(out.contains("u&lt;x&gt; (#3)") && out.contains("data-sec=\"cb-bkash\""), "{out}");
-        assert!(out.contains("/admin/security-status/re-encrypt"), "{out}");
+        assert!(out.contains("data-launch=\"yes\"") && out.contains("data-sec=\"env-DATABASE_URL\""));
+        assert!(out.contains("u&lt;x&gt; (#3)") && out.contains("data-sec=\"cb-bkash\""));
+        assert!(out.contains("/admin/security-status/re-encrypt"));
         let out = r("admin-security-status", json!({"loadError":true,"s":null}));
-        assert!(out.contains("admin_diagnostic_failed_log"), "{out}");
+        assert!(out.contains("admin_diagnostic_failed_log"));
 
         let out = r("admin-tickets", json!({"csrfToken":"tok<x>","success":["ok <x>"],"error":[],
             "events":[{"id":4,"title":"Final <x>","status":"on_sale","competition":"Cup","venue":"Stadium",
                        "event_date":"2026-12-30T10:00:00.000Z","sold_qty":50,"total_qty":100}],
             "orders":[{"id":8,"order_ref":"R1","username":"u<x>","title":"Final","qty":2,"total":1000,
                        "status":"paid","created_at":"2026-12-30T10:00:00.000Z"}]}));
-        assert!(out.contains("Final &lt;x&gt;") && out.contains("ok &lt;x&gt;"), "{out}");
-        assert!(out.contains("<strong>50</strong> / 100") && out.contains("৳ 1,000"), "{out}");
-        assert!(out.contains("/admin/tickets/orders/8/refund") && out.contains("value=\"tok&lt;x&gt;\""), "{out}");
+        assert!(out.contains("Final &lt;x&gt;") && out.contains("ok &lt;x&gt;"));
+        assert!(out.contains("<strong>50</strong> / 100") && out.contains("৳ 1,000"));
+        assert!(out.contains("/admin/tickets/orders/8/refund") && out.contains("value=\"tok&lt;x&gt;\""));
 
         let out = r("leaderboard", json!({"cspNonce":"n","users":[
             {"username":"mahmud","wins":5,"total_bets":9,"total_points":120},
             {"username":"u<x>","avatar":"/a.png","wins":1,"total_bets":2,"total_points":10}]}));
-        assert!(out.contains("rank rank-1\">1") && out.contains(">M</div>"), "{out}");
-        assert!(out.contains("u&lt;x&gt;") && out.contains("120"), "{out}");
+        assert!(out.contains("rank rank-1\">1") && out.contains(">M</div>"));
+        assert!(out.contains("u&lt;x&gt;") && out.contains("120"));
         assert!(r("leaderboard", json!({"cspNonce":"n","users":[]})).contains("No data found"));
 
         let out = r("payment-deposit", json!({"cspNonce":"n","minDeposit":100,"feePct":0,"bonusPct":50,
             "accounts":[{"id":1,"method":"nagad","accountType":"agent","accountNumber":"01<x>"}]}));
-        assert!(out.contains("data-amt=\"200\"") && out.contains("amount-btn selected"), "{out}");
-        assert!(out.contains("01\\u003cx>") && out.contains("value=\"200\""), "{out}");
-        assert!(out.contains("id=\"depositForm\"") && out.contains("want_bonus_choice"), "{out}");
+        assert!(out.contains("data-amt=\"200\"") && out.contains("amount-btn selected"));
+        assert!(out.contains("01\\u003cx>") && out.contains("value=\"200\""));
+        assert!(out.contains("id=\"depositForm\"") && out.contains("want_bonus_choice"));
 
         let out = r("profile-chat", json!({"cspNonce":"n","user":{"id":7},"supportCategories":{
             "deposit":{"icon":"💰","labelKey":"chat_cat_deposit","form":true,"required":["transactionId"]},
             "other":{"icon":"❓","labelKey":"chat_cat_other"}}}));
-        assert!(out.contains("data-category=\"deposit\"") && out.contains("sc-option-wide"), "{out}");
-        assert!(out.contains("\"userId\":7") && out.contains("chat_cat_deposit"), "{out}");
+        assert!(out.contains("data-category=\"deposit\"") && out.contains("sc-option-wide"));
+        assert!(out.contains("\"userId\":7") && out.contains("chat_cat_deposit"));
 
         let out = r("profile-login-history", json!({"cspNonce":"n","page":2,"hasMore":true,"logins":[
             {"deviceType":"Mobile","browser":"<Chrome>","os":"Android","ip":"1.2.3.4","location":"Dhaka",
              "created_at":"2026-12-30T02:40:56.000Z","is_new_device":true}]}));
-        assert!(out.contains("fa-mobile-screen") && out.contains("&lt;Chrome&gt; · Android"), "{out}");
-        assert!(out.contains("/profile/login-history?page=1") && out.contains("/profile/login-history?page=3"), "{out}");
+        assert!(out.contains("fa-mobile-screen") && out.contains("&lt;Chrome&gt; · Android"));
+        assert!(out.contains("/profile/login-history?page=1") && out.contains("/profile/login-history?page=3"));
 
         let out = r("profile-loyalty", json!({"cspNonce":"n","lang":"en",
             "loyalty":{"points":1500,"coinValue":150,"minRedeem":100,
                        "history":[{"reason":"earn","created_at":"2026-12-30T10:00:00.000Z","points":50},
                                   {"reason":"redeem","created_at":"2026-12-29T10:00:00.000Z","points":-20}]},
             "vip":{"current":{"name":"Gold"},"level":3,"progress":40,"next":{"name":"Plat"},"toNext":500}}));
-        assert!(out.contains("1,500") && out.contains("VIP Gold"), "{out}");
-        assert!(out.contains("width:40%") && out.contains("+</") == false && out.contains("+50"), "{out}");
-        assert!(out.contains("#ef4444") && out.contains("-20"), "{out}");
+        assert!(out.contains("1,500") && out.contains("VIP Gold"));
+        assert!(out.contains("width:40%") && out.contains("+</") == false && out.contains("+50"));
+        assert!(out.contains("#ef4444") && out.contains("-20"));
 
         let out = r("profile-missions", json!({"cspNonce":"n","lang":"en","user":{"username":"mahmud","coins":1234.5},
             "missions":{"daily":[
                 {"id":1,"title":"Play 5 games","targetType":"games","period":"daily","progress":5,"target":5,"reward":50,"pct":100,"done":true,"claimed":false},
                 {"id":2,"title":"Deposit","targetType":"deposit","period":"daily","progress":10,"target":100,"reward":20,"pct":10,"done":false,"claimed":true}],
                         "weekly":[],"special":[]}}));
-        assert!(out.contains("Play 5 games") && out.contains("/profile/missions/claim/1"), "{out}");
-        assert!(out.contains("1,234.50") && out.contains("data-panel=\"done\""), "{out}");
-        assert!(out.contains("100%") && out.contains("msn_none"), "{out}");
+        assert!(out.contains("Play 5 games") && out.contains("/profile/missions/claim/1"));
+        assert!(out.contains("1,234.50") && out.contains("data-panel=\"done\""));
+        assert!(out.contains("100%") && out.contains("msn_none"));
 
         let out = r("tournament-detail", json!({"cspNonce":"n","user":{"id":1},"joined":false,
             "tournament":{"id":6,"name":"Cup <x>","status":"live","prize_pool":10000,"entry_fee":0,
                           "description":"Desc","sport":"cricket","start_date":"2026-12-30T10:00:00.000Z",
                           "end_date":"2027-01-05T10:00:00.000Z","max_participants":64},
             "participants":[{"username":"mahmud","points":90},{"username":"u<x>","points":80}]}));
-        assert!(out.contains("Cup &lt;x&gt;") && out.contains("status-live"), "{out}");
-        assert!(out.contains(">Free<") && out.contains("12/30/2026"), "{out}");
-        assert!(out.contains("\"tournamentId\":6") && out.contains("u&lt;x&gt;"), "{out}");
+        assert!(out.contains("Cup &lt;x&gt;") && out.contains("status-live"));
+        assert!(out.contains(">Free<") && out.contains("12/30/2026"));
+        assert!(out.contains("\"tournamentId\":6") && out.contains("u&lt;x&gt;"));
 
         for p in ["admin/contest-payouts", "admin/dashboard", "admin/diagnostics", "admin/localization",
                   "admin/markets", "admin/security-status", "admin/tickets", "leaderboard",
                   "payment/deposit", "profile/chat", "profile/login-history", "profile/loyalty",
                   "profile/missions", "tournament-detail", "partials/floating-promo"] {
-            assert!(name_for_path(&format!("/app/views/{p}.ejs")).is_some(), "{p}");
+            assert!(name_of(p).is_some());
         }
     }
 }
@@ -6867,346 +5867,78 @@ mod tests {
 }
 
 pub(crate) mod night7 {
-//! night-batch-7 admin পেজ — native Rust rendering (partials.rs থেকে আলাদা ফাইল)।
-//! helper গুলো partials.rs থেকে হুবহু নকল করা, যাতে এই ফাইল নিজে নিজেই সম্পূর্ণ থাকে।
+use super::super::*;
 use serde_json::{json, Value};
 use std::path::Path;
 
-fn truthy(v: &Value) -> bool {
-    match v { Value::Null => false, Value::Bool(b) => *b, Value::Number(n) => n.as_f64().is_some_and(|x| x != 0.0), Value::String(s) => !s.is_empty(), _ => true }
-}
-
-fn text(v: &Value) -> String {
-    match v { Value::Null => String::new(), Value::String(s) => s.clone(), Value::Bool(b) => b.to_string(),
-        Value::Number(n) => { let f = n.as_f64().unwrap_or(0.0); if f == f.trunc() && f.abs() < 1e15 { format!("{}", f as i64) } else { n.to_string() } }
-        Value::Array(a) => a.iter().map(|x| if x.is_null() { String::new() } else { text(x) }).collect::<Vec<_>>().join(","),
-        _ => "[object Object]".into() }
-}
-/// EJS <%= %> escape (ejs-utils escapeXML)
 
 /// EJS <%= %> escape (ejs-utils escapeXML)
-fn esc(v: &Value) -> String {
-    text(v).replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&#34;").replace('\'', "&#39;")
-}
 
-fn get<'a>(l: &'a Value, k: &str) -> &'a Value { l.get(k).unwrap_or(&Value::Null) }
 
-fn or<'a>(v: &'a Value, fallback: &'a str) -> String { if truthy(v) { text(v) } else { fallback.into() } }
 
-/// adminUi.* (page.js) — হিসাব admin_ui.rs-এ
-fn ui_call(op: &str, args: Value) -> Value { crate::admin_ui::call(&json!({"op": op, "args": args})) }
 
-fn ui_str(op: &str, args: Value) -> String { text(&ui_call(op, args)) }
 
-fn status_badge(s: &Value, label: &str) -> String { ui_str("statusBadge", json!([s, label])) }
 
-/// en-US তারিখ: "Nov 14, 2023, 10:13 PM" (second থাকলে সেকেন্ডসহ)
-fn us_date(v: Option<&Value>, second: bool) -> String {
-    let Some(ms) = date_ms(v) else { return "Invalid Date".into() };
-    let (y, m, d, h, min, sec) = ymd_hms(ms);
-    const MON: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-    let h12 = if h % 12 == 0 { 12 } else { h % 12 };
-    format!("{} {d}, {y}, {h12}:{min:02}{} {}", MON[(m - 1) as usize],
-        if second { format!(":{sec:02}") } else { String::new() }, if h < 12 { "AM" } else { "PM" })
-}
+
 /// bn-BD/en-GB তারিখ (user-detail joined): en-GB "14 Nov 2023", bn-BD বাংলা অঙ্কে "১৪ নভে, ২০২৩"
 
 /// include() — মূল locals-এর ওপর মান বসিয়ে
 fn inc(root: &Path, l: &Value, lang: &str, stamp: &str, name: &str, extra: Value) -> String {
-    super::super::render(root, name, &merged(l, extra).to_string(), lang, stamp)
+    super::super::render_value(root, name, &merged(l, extra), lang, stamp)
 }
 
 /// intl.js Number#toLocaleString('en-US'|'bn-BD') (ভগ্নাংশ সর্বোচ্চ ৩ ঘর)
 fn locale_num(v: Option<&Value>, en: bool) -> String {
     // numeric কলাম JSON-এ লেখা হয়ে আসে, আর JS-এ লেখার toLocaleString() লেখাটাই ফেরত দেয়
     if let Some(Value::String(s)) = v { return s.clone(); }
-    let n = js_num(v);
-    if n.is_nan() { return "NaN".into(); }
-    if !n.is_finite() { return format!("{}∞", if n < 0.0 { "-" } else { "" }); }
-    let s = format!("{:.3}", n.abs());
-    let (whole, frac) = s.split_once('.').unwrap_or((&s, ""));
-    let frac = frac.trim_end_matches('0');
-    let out = format!("{}{}{}", if n.is_sign_negative() { "-" } else { "" }, group_num(whole, en),
-        if frac.is_empty() { String::new() } else { format!(".{frac}") });
-    if en { out } else { bangla_digits(&out) }
+    digits_for(grouped(js_num(v), 0, 3, en), en)
 }
 
-fn bangla_digits(s: &str) -> String {
-    s.chars().map(|c| if c.is_ascii_digit() { char::from_u32('০' as u32 + c as u32 - '0' as u32).unwrap() } else { c }).collect()
-}
 /// intl.js new Date(v).toLocaleString('en-US'|'bn-BD') (UTC); v JSON-এ ISO লেখা হয়ে আসে
 
-/// intl.js new Date(v).toLocaleString('en-US'|'bn-BD') (UTC); v JSON-এ ISO লেখা হয়ে আসে
-fn locale_date(v: Option<&Value>, en: bool) -> String {
-    let Some(ms) = date_ms(v) else { return "Invalid Date".into() };
-    let (y, m, d, h, min, sec) = ymd_hms(ms);
-    let h12 = if h % 12 == 0 { 12 } else { h % 12 };
-    let date = if en { format!("{m}/{d}/{y}") } else { format!("{d}/{m}/{y}") };
-    let out = format!("{date}, {h12}:{min:02}:{sec:02} {}", if h < 12 { "AM" } else { "PM" });
-    if en { out } else { bangla_digits(&out) }
-}
-
-fn parse_iso_ms(s: &str) -> Option<i64> {
-    let b = s.as_bytes();
-    let num = |a: usize, z: usize| -> Option<i64> {
-        let t = s.get(a..z)?;
-        if t.is_empty() || !t.bytes().all(|c| c.is_ascii_digit()) { return None; }
-        t.parse().ok()
-    };
-    if b.len() < 10 || b.get(4) != Some(&b'-') || b.get(7) != Some(&b'-') { return None; }
-    let (y, mo, d) = (num(0, 4)?, num(5, 7)?, num(8, 10)?);
-    let leap = y % 4 == 0 && (y % 100 != 0 || y % 400 == 0);
-    let last = match mo { 2 => if leap { 29 } else { 28 }, 4 | 6 | 9 | 11 => 30, 1..=12 => 31, _ => return None };
-    if d < 1 || d > last { return None; }
-    let (mut h, mut min, mut sec, mut ms, mut off) = (0i64, 0i64, 0i64, 0i64, 0i64);
-    if b.len() > 10 {
-        if !matches!(b[10], b'T' | b' ') || b.get(13) != Some(&b':') { return None; }
-        h = num(11, 13)?;
-        min = num(14, 16)?;
-        let mut i = 16;
-        if b.get(i) == Some(&b':') { sec = num(17, 19)?; i = 19; }
-        if b.get(i) == Some(&b'.') {
-            let start = i + 1;
-            let mut end = start;
-            while b.get(end).is_some_and(u8::is_ascii_digit) { end += 1; }
-            if end == start { return None; }
-            ms = format!("{:0<3}", &s[start..end.min(start + 3)]).parse().ok()?;
-            i = end;
-        }
-        match b.get(i) {
-            None => {}
-            Some(b'Z') if i + 1 == b.len() => {}
-            Some(&sign @ (b'+' | b'-')) => {
-                let rest = s.get(i + 1..)?.replace(':', "");
-                if rest.len() != 4 || !rest.bytes().all(|c| c.is_ascii_digit()) { return None; }
-                off = rest[..2].parse::<i64>().ok()? * 60 + rest[2..].parse::<i64>().ok()?;
-                if sign == b'-' { off = -off; }
-            }
-            _ => return None,
-        }
-        if h > 23 || min > 59 || sec > 59 { return None; }
-    }
-    let yy = if mo <= 2 { y - 1 } else { y };
-    let era = yy.div_euclid(400);
-    let yoe = yy - era * 400;
-    let doy = (153 * (mo + if mo > 2 { -3 } else { 9 }) + 2) / 5 + d - 1;
-    let days = era * 146_097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719_468;
-    Some((((days * 24 + h) * 60 + min - off) * 60 + sec) * 1000 + ms)
-}
-/// JS Number(v); ঘর না থাকলে undefined → NaN
 
 /// JS Number(v); ঘর না থাকলে undefined → NaN
-fn js_num(v: Option<&Value>) -> f64 {
-    match v {
-        None => f64::NAN,
-        Some(Value::Null) => 0.0,
-        Some(Value::Bool(b)) => f64::from(u8::from(*b)),
-        Some(Value::Number(x)) => x.as_f64().unwrap_or(f64::NAN),
-        Some(Value::String(s)) => js_num_str(s),
-        Some(Value::Array(a)) => js_num_str(&a.iter()
-            .map(|x| if x.is_null() { String::new() } else { text(x) })
-            .collect::<Vec<_>>().join(",")),
-        Some(_) => f64::NAN,
-    }
-}
-/// JS Number(লেখা)
 
 /// JS Number(লেখা)
-fn js_num_str(s: &str) -> f64 {
-    let s = s.trim();
-    if s.is_empty() { return 0.0; }
-    match s {
-        "Infinity" | "+Infinity" => return f64::INFINITY,
-        "-Infinity" => return f64::NEG_INFINITY,
-        _ => {}
-    }
-    for (prefix, radix) in [("0x", 16), ("0X", 16), ("0b", 2), ("0B", 2), ("0o", 8), ("0O", 8)] {
-        if let Some(rest) = s.strip_prefix(prefix) {
-            return i64::from_str_radix(rest, radix).map_or(f64::NAN, |n| n as f64);
-        }
-    }
-    s.parse().unwrap_or(f64::NAN)
-}
+
 /// JS String(obj[k]); ঘর না থাকলে "undefined", null হলে "null"
 
-/// intl.js new Date(v).toLocaleDateString('en-US'|'bn-BD') (UTC)
-fn locale_day(v: Option<&Value>, en: bool) -> String {
-    let s = locale_date(v, en);
-    s.split(", ").next().unwrap_or(&s).to_string()
-}
 
-fn encode_uri(s: &str) -> String { s.bytes().map(|b| match b { b'A'..=b'Z'|b'a'..=b'z'|b'0'..=b'9'|b'-'|b'_'|b'.'|b'~'|b'!'|b'*'|b'\''|b'('|b')' => (b as char).to_string(), _ => format!("%{b:02X}") }).collect() }
-
-fn num_str(n: f64) -> String {
-    if n.is_nan() { "NaN".into() }
-    else if n.is_infinite() { if n < 0.0 { "-Infinity".into() } else { "Infinity".into() } }
-    else { text(&json!(n)) }
-}
-/// JS String#replace(লেখা, লেখা): প্রথম মিল, $&, $$, $`, $' সহ
 
 /// JS String#replace(লেখা, লেখা): প্রথম মিল, $&, $$, $`, $' সহ
-fn js_replace(s: &str, pat: &str, repl: &str) -> String {
-    let Some(i) = s.find(pat) else { return s.into() };
-    let (pre, post) = (&s[..i], &s[i + pat.len()..]);
-    let mut r = String::new();
-    let mut chars = repl.chars();
-    while let Some(c) = chars.next() {
-        if c != '$' { r.push(c); continue; }
-        match chars.next() {
-            Some('$') => r.push('$'),
-            Some('&') => r += pat,
-            Some('`') => r += pre,
-            Some('\'') => r += post,
-            Some(other) => { r.push('$'); r.push(other); }
-            None => r.push('$'),
-        }
-    }
-    format!("{pre}{r}{post}")
-}
+
 /// JS parseInt(v, 10) || 1 (ডাকার জায়গায় Math.max(1, …))
 
-/// intl.js en-IN ২ ঘর দশমিক (Number(n || 0).toLocaleString('en-IN', {min:2,max:2}))
-fn money2(v: &Value) -> String {
-    let n = if truthy(v) { js_num(Some(v)) } else { 0.0 };
-    if n.is_nan() { return "NaN".into(); }
-    if !n.is_finite() { return format!("{}∞", if n < 0.0 { "-" } else { "" }); }
-    let s = format!("{:.2}", n.abs());
-    let (whole, frac) = s.split_once('.').unwrap_or((&s, "00"));
-    format!("{}{}.{frac}", if n < 0.0 { "-" } else { "" }, group_num(whole, false))
-}
 /// সংখ্যার পূর্ণ অংশে কমা: en হলে হাজার, নইলে লাখ (en-IN/bn-BD)
 
-/// সংখ্যার পূর্ণ অংশে কমা: en হলে হাজার, নইলে লাখ (en-IN/bn-BD)
-fn group_num(whole: &str, en: bool) -> String {
-    if en {
-        let mut g = String::new();
-        for (i, c) in whole.chars().enumerate() {
-            if i > 0 && (whole.len() - i) % 3 == 0 { g.push(','); }
-            g.push(c);
-        }
-        g
-    } else if whole.len() > 3 {
-        let (head, tail) = whole.split_at(whole.len() - 3);
-        let mut g = String::new();
-        for (i, c) in head.chars().enumerate() {
-            if i > 0 && (head.len() - i) % 2 == 0 { g.push(','); }
-            g.push(c);
-        }
-        format!("{g},{tail}")
-    } else { whole.to_string() }
-}
 /// new Date(v).getTime(); v JSON-এ ISO লেখা হয়ে আসে
 
-/// new Date(v).getTime(); v JSON-এ ISO লেখা হয়ে আসে
-fn date_ms(v: Option<&Value>) -> Option<i64> {
-    match v {
-        None => None,
-        Some(Value::Null) => Some(0),
-        Some(Value::Bool(b)) => Some(i64::from(*b)),
-        Some(Value::Number(x)) => x.as_f64().filter(|f| f.is_finite()).map(|f| f as i64),
-        Some(Value::String(s)) => parse_iso_ms(s),
-        Some(_) => None,
-    }
-}
 /// (বছর, মাস, দিন, ঘণ্টা, মিনিট, সেকেন্ড) UTC
 
-/// (বছর, মাস, দিন, ঘণ্টা, মিনিট, সেকেন্ড) UTC
-fn ymd_hms(ms: i64) -> (i64, i64, i64, i64, i64, i64) {
-    let (days, rest) = (ms.div_euclid(86_400_000), ms.rem_euclid(86_400_000));
-    let z = days + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z.rem_euclid(146_097);
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let (d, m) = (doy - (153 * mp + 2) / 5 + 1, if mp < 10 { mp + 3 } else { mp - 9 });
-    let y = yoe + era * 400 + i64::from(m <= 2);
-    (y, m, d, rest / 3_600_000, rest / 60_000 % 60, rest / 1000 % 60)
-}
 /// intl.js new Date(v).toLocaleString('en-GB') (UTC)
 
-/// intl.js new Date(v).toLocaleString('en-GB') (UTC)
-fn gb_datetime(v: Option<&Value>) -> String {
-    let Some(ms) = date_ms(v) else { return "Invalid Date".into() };
-    let (y, m, d, h, min, sec) = ymd_hms(ms);
-    format!("{d:02}/{m:02}/{y}, {h:02}:{min:02}:{sec:02}")
-}
 /// sms-health hWhen: en-GB, Asia/Dhaka, দিন-মাস-ঘণ্টা-মিনিট
 /// en-GB তারিখ (দিন/মাস/বছর, দুই অঙ্ক)
 
-/// sms-health hWhen: en-GB, Asia/Dhaka, দিন-মাস-ঘণ্টা-মিনিট
-/// en-GB তারিখ (দিন/মাস/বছর, দুই অঙ্ক)
-fn gb_day(v: Option<&Value>) -> String {
-    let Some(ms) = date_ms(v) else { return "Invalid Date".into() };
-    let (y, m, d, ..) = ymd_hms(ms);
-    format!("{d:02}/{m:02}/{y}")
-}
 /// JS লেখার দৈর্ঘ্য (UTF-16 একক)
 
-/// JS slice(0, 120)
-/// JS slice(0, n) UTF-16 এককে
-fn slice_utf16(s: &str, n: usize) -> String {
-    let units: Vec<u16> = s.encode_utf16().take(n).collect();
-    String::from_utf16_lossy(&units)
-}
 /// intl.js toLocaleString('en-US', { timeZone: 'Asia/Dhaka' })
 
-/// JS JSON.stringify
-fn js_json(v: &Value) -> String {
-    match v {
-        Value::Null => "null".into(),
-        Value::Bool(b) => b.to_string(),
-        Value::Number(n) => num_str(n.as_f64().unwrap_or(f64::NAN)),
-        Value::String(s) => serde_json::to_string(s).unwrap_or_else(|_| "\"\"".into()),
-        Value::Array(a) => format!("[{}]", a.iter().map(js_json).collect::<Vec<_>>().join(",")),
-        Value::Object(o) => format!("{{{}}}", o.iter().map(|(k, x)| format!("{}:{}", js_json(&json!(k)), js_json(x))).collect::<Vec<_>>().join(",")),
-    }
-}
-
-/// JS === (ঘর না থাকলে undefined, null থেকে আলাদা)
-fn strict_eq(a: Option<&Value>, b: Option<&Value>) -> bool {
-    match (a, b) {
-        (None, None) => true,
-        (Some(Value::Number(x)), Some(Value::Number(y))) => x.as_f64() == y.as_f64(),
-        (Some(x), Some(y)) => x == y,
-        _ => false,
-    }
-}
-/// JS String(v); ঘর না থাকলে "undefined", null হলে "null"
 
 /// JS String(v); ঘর না থাকলে "undefined", null হলে "null"
-fn string_of(v: Option<&Value>) -> String {
-    match v { None => "undefined".into(), Some(Value::Null) => "null".into(), Some(x) => text(x) }
-}
+
 /// Math.max(lo, Math.min(hi, n)) — NaN হলে NaN-ই থাকে
 
-/// মূল locals-এর ওপর include-এর মান বসিয়ে
-fn merged(l: &Value, extra: Value) -> Value {
-    let mut inner = l.clone();
-    if let (Some(o), Some(e)) = (inner.as_object_mut(), extra.as_object()) {
-        for (k, v) in e { o.insert(k.clone(), v.clone()); }
-    }
-    inner
-}
 /// admin-layout include
 
 /// admin-layout include
 fn admin_layout(root: &Path, l: &Value, lang: &str, stamp: &str, extra: Value) -> String {
-    super::super::render(root, "admin-layout", &merged(l, extra).to_string(), lang, stamp)
+    super::super::render_value(root, "admin-layout", &merged(l, extra), lang, stamp)
 }
 /// legacy-admins-এর নিজের esc(): " → &quot;, একক উদ্ধৃতি ছোঁয় না
 /// escapeHtml (news-detail/role-edit): " → &quot;, ' → &#39;, null হলে খালি
 
-/// legacy-admins-এর নিজের esc(): " → &quot;, একক উদ্ধৃতি ছোঁয় না
-/// escapeHtml (news-detail/role-edit): " → &quot;, ' → &#39;, null হলে খালি
-fn esc_html_q(v: &Value) -> String {
-    if v.is_null() { return String::new(); }
-    text(v).replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;").replace('\'', "&#39;")
-}
 
-fn json_safe(v: Value) -> String {
-    crate::admin_ui::call(&json!({"op": "jsonScriptSafe", "args": [v]})).as_str().unwrap_or("").to_string()
-}
 
 /// auth-shell include: মূল locals-এর ওপর include-এর মান বসিয়ে
 
@@ -7231,7 +5963,7 @@ pub(crate) fn render(root: &Path, name: &str, l: &Value, lang: &str, stamp: &str
             out += &(inc(root, &l, lang, stamp, "load-error", json!({})));
             }
             out += "\n\n";
-            if (v == "create") {
+            if v == "create" {
             out += "\n  <div class=\"ui-card ui-card--pad u-mb-4\">\n    <div class=\"ui-card__head\"><span><i class=\"fas fa-user-plus\" aria-hidden=\"true\"></i> ";
             out += &(te("agent_create_heading"));
             out += "</span></div>\n    <form method=\"POST\" action=\"/admin/agents/create\" class=\"u-stack u-stack--sm adm-agcreate\" autocomplete=\"off\">\n      <div class=\"ui-field\">\n        <label class=\"ui-label\" for=\"agUser\">";
@@ -7243,7 +5975,7 @@ pub(crate) fn render(root: &Path, name: &str, l: &Value, lang: &str, stamp: &str
             out += "</label>\n        <input id=\"agPass2\" class=\"ui-input\" type=\"password\" name=\"confirmPassword\" required minlength=\"14\" autocomplete=\"new-password\">\n      </div>\n      <button type=\"submit\" class=\"ui-btn ui-btn--primary\"><i class=\"fas fa-plus\" aria-hidden=\"true\"></i> ";
             out += &(te("agent_create_btn"));
             out += "</button>\n    </form>\n  </div>\n\n";
-            } else if (v == "history") {
+            } else if v == "history" {
             out += "\n  <div class=\"ui-card\">\n    <div class=\"ui-card__head\"><span><i class=\"fas fa-clock-rotate-left\" aria-hidden=\"true\"></i> ";
             out += &(te("agent_nav_history"));
             out += "</span></div>\n    <div class=\"ui-table-scroll\">\n      <table class=\"ui-table adm-agtable\">\n        <thead><tr><th>#</th><th>";
@@ -7257,18 +5989,18 @@ pub(crate) fn render(root: &Path, name: &str, l: &Value, lang: &str, stamp: &str
             out += "</th><th class=\"u-num\">";
             out += &(te("agent_col_balance_after"));
             out += "</th></tr></thead>\n        <tbody>\n          ";
-            if (get(&l, "history").as_array().map_or(0, |a| a.len()) != 0) {
+            if get(&l, "history").as_array().map_or(0, |a| a.len()) != 0 {
             for (i, l_v) in get(&l, "history").as_array().cloned().unwrap_or_default().iter().enumerate() { let i = i as i64; let l_v = l_v;
             out += "\n            <tr>\n              <td class=\"u-mono adm-sn\">";
-            out += &(esc(&json!(num_str((i as f64 + 1.0)))));
+            out += &(esc(&json!(num_str(i as f64 + 1.0))));
             out += "</td>\n              <td class=\"u-small\">";
-            out += &(esc(&json!(if (get(&l, "lang").as_str() == Some("en")) { gb_datetime(l_v.get("created_at")) } else { locale_date(l_v.get("created_at"), false) })));
+            out += &(esc(&json!(if get(&l, "lang").as_str() == Some("en") { gb_datetime(l_v.get("created_at")) } else { locale_date(l_v.get("created_at"), false) })));
             out += "</td>\n              <td class=\"u-strong\">";
             out += &(esc(get(l_v, "agent_username")));
             out += "</td>\n              <td class=\"u-num u-danger\">";
-            out += &(esc(&json!(if (get(l_v, "kind").as_str() == Some("admin_credit")) { money2(get(l_v, "amount")) } else { "-".to_string() })));
+            out += &(esc(&json!(if get(l_v, "kind").as_str() == Some("admin_credit") { money2(get(l_v, "amount")) } else { "-".to_string() })));
             out += "</td>\n              <td class=\"u-num u-success\">";
-            out += &(esc(&json!(if (get(l_v, "kind").as_str() == Some("admin_debit")) { money2(get(l_v, "amount")) } else { "-".to_string() })));
+            out += &(esc(&json!(if get(l_v, "kind").as_str() == Some("admin_debit") { money2(get(l_v, "amount")) } else { "-".to_string() })));
             out += "</td>\n              <td class=\"u-num\">";
             out += &(esc(&json!(money2(get(l_v, "balance_after")))));
             out += "</td>\n            </tr>\n          ";
@@ -7279,7 +6011,7 @@ pub(crate) fn render(root: &Path, name: &str, l: &Value, lang: &str, stamp: &str
             out += "</div></td></tr>\n          ";
             }
             out += "\n        </tbody>\n      </table>\n    </div>\n  </div>\n";
-            } else if (v == "summary") {
+            } else if v == "summary" {
             out += "\n  <form method=\"GET\" action=\"/admin/agents\" class=\"ui-card ui-card--pad u-mb-4 u-row u-row--wrap\">\n    <input type=\"hidden\" name=\"view\" value=\"";
             out += &(esc(&json!(v.clone())));
             out += "\">\n    <label class=\"ui-label\" for=\"agFrom\">";
@@ -7399,7 +6131,7 @@ pub(crate) fn render(root: &Path, name: &str, l: &Value, lang: &str, stamp: &str
             out += "</th><th>";
             out += &(te("agent_col_last_login"));
             out += "</th><th></th></tr></thead>\n        <tbody>\n          ";
-            if (get(&l, "foundUsers").as_array().map_or(0, |a| a.len()) != 0) {
+            if get(&l, "foundUsers").as_array().map_or(0, |a| a.len()) != 0 {
             for u in &get(&l, "foundUsers").as_array().cloned().unwrap_or_default() { let u = u;
             out += "\n            <tr>\n              <td class=\"u-mono\">#";
             out += &(esc(get(u, "id")));
@@ -7422,7 +6154,7 @@ pub(crate) fn render(root: &Path, name: &str, l: &Value, lang: &str, stamp: &str
             out += "</td>\n              <td class=\"u-num\">";
             out += &(esc(&json!(money2(get(u, "coins")))));
             out += "</td>\n              <td class=\"u-small\">";
-            out += &(esc(&json!(if truthy(get(u, "last_login")) { if (get(&l, "lang").as_str() == Some("en")) { gb_day(u.get("last_login")) } else { locale_day(u.get("last_login"), false) } } else { t("agent_never") })));
+            out += &(esc(&json!(if truthy(get(u, "last_login")) { if get(&l, "lang").as_str() == Some("en") { gb_day(u.get("last_login")) } else { locale_day(u.get("last_login"), false) } } else { t("agent_never") })));
             out += "</td>\n              <td><a class=\"ui-btn ui-btn--sm ui-btn--soft-brand\" href=\"/admin/users/";
             out += &(esc(get(u, "id")));
             out += "\">";
@@ -7451,7 +6183,7 @@ pub(crate) fn render(root: &Path, name: &str, l: &Value, lang: &str, stamp: &str
             out += "</th><th>";
             out += &(te("agent_debit_btn_short"));
             out += "</th><th></th>\n        </tr></thead>\n        <tbody>\n          ";
-            if (get(get(&l, "overview"), "rows").as_array().map_or(0, |a| a.len()) != 0) {
+            if get(get(&l, "overview"), "rows").as_array().map_or(0, |a| a.len()) != 0 {
             for (i, a) in get(get(&l, "overview"), "rows").as_array().cloned().unwrap_or_default().iter().enumerate() { let i = i as i64; let a = a;
             let a_base = format!("/admin/agents/{}", text(get(a, "id")));
             out += "\n            <tr";
@@ -7459,7 +6191,7 @@ pub(crate) fn render(root: &Path, name: &str, l: &Value, lang: &str, stamp: &str
             out += " class=\"is-blocked\"";
             }
             out += ">\n              <td class=\"u-mono adm-sn\">";
-            out += &(esc(&json!(num_str((i as f64 + 1.0)))));
+            out += &(esc(&json!(num_str(i as f64 + 1.0))));
             out += "</td>\n              <td class=\"u-strong\"><a class=\"adm-agname\" href=\"";
             out += &(esc(&json!(a_base.clone())));
             out += "?view=settings\" title=\"";
@@ -7591,13 +6323,13 @@ pub(crate) fn render(root: &Path, name: &str, l: &Value, lang: &str, stamp: &str
             out += "\" class=\"ui-input w-40\">\n        <select name=\"method\" class=\"ui-select\">\n            <option value=\"\">";
             out += &(t("aap_all_method"));
             out += "</option>\n            <option value=\"GET\" ";
-            out += &(if (get(&f, "method").as_str() == Some("GET")) { "selected".to_string() } else { "".to_string() });
+            out += &(if get(&f, "method").as_str() == Some("GET") { "selected".to_string() } else { "".to_string() });
             out += ">GET</option>\n            <option value=\"POST\" ";
-            out += &(if (get(&f, "method").as_str() == Some("POST")) { "selected".to_string() } else { "".to_string() });
+            out += &(if get(&f, "method").as_str() == Some("POST") { "selected".to_string() } else { "".to_string() });
             out += ">POST</option>\n            <option value=\"PUT\" ";
-            out += &(if (get(&f, "method").as_str() == Some("PUT")) { "selected".to_string() } else { "".to_string() });
+            out += &(if get(&f, "method").as_str() == Some("PUT") { "selected".to_string() } else { "".to_string() });
             out += ">PUT</option>\n            <option value=\"DELETE\" ";
-            out += &(if (get(&f, "method").as_str() == Some("DELETE")) { "selected".to_string() } else { "".to_string() });
+            out += &(if get(&f, "method").as_str() == Some("DELETE") { "selected".to_string() } else { "".to_string() });
             out += ">DELETE</option>\n        </select>\n        <input type=\"number\" name=\"status\" value=\"";
             out += &(esc_html_q(&json!(or(get(&f, "status"), ""))));
             out += "\" placeholder=\"";
@@ -7635,11 +6367,11 @@ pub(crate) fn render(root: &Path, name: &str, l: &Value, lang: &str, stamp: &str
             out += "</th>\n                </tr>\n            </thead>\n            <tbody class=\"divide-y u-divide\">";
             out += &(rows.clone());
             out += "</tbody>\n        </table>\n    </div>\n\n    <div class=\"flex justify-center gap-3\">\n        ";
-            out += &(if (js_num(Some(get(&l, "page"))) > 1.0) { format!("{}{}{}{}{}{}{}", "<a href=\"/admin/api-logs?page=".to_string(), num_str((js_num(Some(get(&l, "page"))) - 1.0)), "&".to_string(), qs_string.clone(), "\" class=\"ui-btn ui-btn--secondary\">← ".to_string(), t("ash_prev_page"), "</a>".to_string()) } else { "".to_string() });
+            out += &(if js_num(Some(get(&l, "page"))) > 1.0 { format!("{}{}{}{}{}{}{}", "<a href=\"/admin/api-logs?page=".to_string(), num_str(js_num(Some(get(&l, "page"))) - 1.0), "&".to_string(), qs_string.clone(), "\" class=\"ui-btn ui-btn--secondary\">← ".to_string(), t("ash_prev_page"), "</a>".to_string()) } else { "".to_string() });
             out += "\n        <span class=\"px-4 py-2 text-sm u-text-2\">";
             out += &(js_replace(&(js_replace(&(t("ash_page_x_y")), "{page}", &(text(get(&l, "page"))))), "{pages}", &(text(get(&l, "totalPages")))));
             out += "</span>\n        ";
-            out += &(if (js_num(Some(get(&l, "page"))) < js_num(Some(get(&l, "totalPages")))) { format!("{}{}{}{}{}{}{}", "<a href=\"/admin/api-logs?page=".to_string(), num_str((js_num(Some(get(&l, "page"))) + 1.0)), "&".to_string(), qs_string.clone(), "\" class=\"ui-btn ui-btn--secondary\">".to_string(), t("ash_next_page"), " →</a>".to_string()) } else { "".to_string() });
+            out += &(if js_num(Some(get(&l, "page"))) < js_num(Some(get(&l, "totalPages"))) { format!("{}{}{}{}{}{}{}", "<a href=\"/admin/api-logs?page=".to_string(), num_str(js_num(Some(get(&l, "page"))) + 1.0), "&".to_string(), qs_string.clone(), "\" class=\"ui-btn ui-btn--secondary\">".to_string(), t("ash_next_page"), " →</a>".to_string()) } else { "".to_string() });
             out += "\n    </div>\n</div>\n";
             let out = admin_layout(root, &l, lang, stamp, json!({"pageId": "api-logs", "title": t("ap5_api_usage_logs"), "active": "api-logs", "body": out}));
             format!("\n{out}\n")
@@ -7878,17 +6610,17 @@ pub(crate) fn render(root: &Path, name: &str, l: &Value, lang: &str, stamp: &str
             out += "\">\n          <select class=\"ui-select dz25-9\" name=\"status\">\n            <option value=\"\">";
             out += &(te("admin_filter_all_status"));
             out += "</option>\n            <option value=\"active\" ";
-            out += &(esc(&json!(if (get(&l, "status").as_str() == Some("active")) { "selected".to_string() } else { "".to_string() })));
+            out += &(esc(&json!(if get(&l, "status").as_str() == Some("active") { "selected".to_string() } else { "".to_string() })));
             out += ">";
             out += &(te("admin_status_active_ranked"));
             out += "</option>\n            <option value=\"banned\" ";
-            out += &(esc(&json!(if (get(&l, "status").as_str() == Some("banned")) { "selected".to_string() } else { "".to_string() })));
+            out += &(esc(&json!(if get(&l, "status").as_str() == Some("banned") { "selected".to_string() } else { "".to_string() })));
             out += ">";
             out += &(te("admin_status_banned"));
             out += "</option>\n          </select>\n          <button type=\"submit\" class=\"ui-btn ui-btn--primary\"><i class=\"fas fa-search\"></i> ";
             out += &(te("admin_btn_search"));
             out += "</button>\n          ";
-            if (truthy(get(&l, "search")) || truthy(get(&l, "status"))) {
+            if truthy(get(&l, "search")) || truthy(get(&l, "status")) {
             out += "\n            <a class=\"ui-btn\" href=\"/admin/leaderboard\">";
             out += &(te("admin_btn_reset"));
             out += "</a>\n          ";
@@ -7910,17 +6642,17 @@ pub(crate) fn render(root: &Path, name: &str, l: &Value, lang: &str, stamp: &str
             out += "</th>\n                <th class=\"dz25-12\">";
             out += &(te("admin_col_action"));
             out += "</th>\n              </tr>\n            </thead>\n            <tbody>\n              ";
-            if (truthy(get(&l, "entries")) && (get(&l, "entries").as_array().map_or(0, |a| a.len()) as f64 > 0.0)) {
+            if truthy(get(&l, "entries")) && (get(&l, "entries").as_array().map_or(0, |a| a.len()) as f64 > 0.0) {
             out += "\n                ";
             for u in &get(&l, "entries").as_array().cloned().unwrap_or_default() { let u = u;
             out += "\n                  <tr>\n                    <td>\n                      ";
             if truthy(get(u, "rank")) {
             out += "\n                        <span class=\"lb-rank ";
-            out += &(esc(&json!(if (js_num(Some(get(u, "rank"))) == 1.0) { "lb-rank-1".to_string() } else { if (js_num(Some(get(u, "rank"))) == 2.0) { "lb-rank-2".to_string() } else { if (js_num(Some(get(u, "rank"))) == 3.0) { "lb-rank-3".to_string() } else { "".to_string() } } })));
+            out += &(esc(&json!(if js_num(Some(get(u, "rank"))) == 1.0 { "lb-rank-1".to_string() } else { if js_num(Some(get(u, "rank"))) == 2.0 { "lb-rank-2".to_string() } else { if js_num(Some(get(u, "rank"))) == 3.0 { "lb-rank-3".to_string() } else { "".to_string() } } })));
             out += "\">#";
             out += &(esc(get(u, "rank")));
             out += "</span>\n                        ";
-            if (js_num(Some(get(u, "rank"))) <= 50.0) {
+            if js_num(Some(get(u, "rank"))) <= 50.0 {
             out += "\n                          <div class=\"dz25-13\">";
             out += &(te("admin_in_public_top50"));
             out += "</div>\n                        ";
@@ -7982,9 +6714,9 @@ pub(crate) fn render(root: &Path, name: &str, l: &Value, lang: &str, stamp: &str
             out += "</div></td></tr>\n              ";
             }
             out += "\n            </tbody>\n          </table>\n        </div>\n      </div>\n\n      <div class=\"dz25-20\">\n        ";
-            if (js_num(Some(get(&l, "page"))) > 1.0) {
+            if js_num(Some(get(&l, "page"))) > 1.0 {
             out += "\n          <a class=\"ui-btn\" href=\"/admin/leaderboard?page=";
-            out += &(esc(&json!(num_str((js_num(Some(get(&l, "page"))) - 1.0)))));
+            out += &(esc(&json!(num_str(js_num(Some(get(&l, "page"))) - 1.0))));
             out += "&search=";
             out += &(esc(&json!(encode_uri(&(or(get(&l, "search"), ""))))));
             out += "&status=";
@@ -8000,9 +6732,9 @@ pub(crate) fn render(root: &Path, name: &str, l: &Value, lang: &str, stamp: &str
             out += " / ";
             out += &(esc(get(&l, "totalPages")));
             out += "</span>\n        ";
-            if (js_num(Some(get(&l, "page"))) < js_num(Some(get(&l, "totalPages")))) {
+            if js_num(Some(get(&l, "page"))) < js_num(Some(get(&l, "totalPages"))) {
             out += "\n          <a class=\"ui-btn\" href=\"/admin/leaderboard?page=";
-            out += &(esc(&json!(num_str((js_num(Some(get(&l, "page"))) + 1.0)))));
+            out += &(esc(&json!(num_str(js_num(Some(get(&l, "page"))) + 1.0))));
             out += "&search=";
             out += &(esc(&json!(encode_uri(&(or(get(&l, "search"), ""))))));
             out += "&status=";
@@ -8030,11 +6762,11 @@ pub(crate) fn render(root: &Path, name: &str, l: &Value, lang: &str, stamp: &str
             out += "</th><th>";
             out += &(te("admin_col_prize"));
             out += "</th></tr>\n            </thead>\n            <tbody>\n              ";
-            if (truthy(get(get(&l, "contest"), "leaders")) && (get(get(&l, "contest"), "leaders").as_array().map_or(0, |a| a.len()) as f64 > 0.0)) {
+            if truthy(get(get(&l, "contest"), "leaders")) && (get(get(&l, "contest"), "leaders").as_array().map_or(0, |a| a.len()) as f64 > 0.0) {
             out += "\n                ";
             for l_v in &get(get(&l, "contest"), "leaders").as_array().cloned().unwrap_or_default() { let l_v = l_v;
             out += "\n                  <tr>\n                    <td class=\"lb-rank ";
-            out += &(esc(&json!(if (js_num(Some(get(l_v, "rank"))) == 1.0) { "lb-rank-1".to_string() } else { if (js_num(Some(get(l_v, "rank"))) == 2.0) { "lb-rank-2".to_string() } else { if (js_num(Some(get(l_v, "rank"))) == 3.0) { "lb-rank-3".to_string() } else { "".to_string() } } })));
+            out += &(esc(&json!(if js_num(Some(get(l_v, "rank"))) == 1.0 { "lb-rank-1".to_string() } else { if js_num(Some(get(l_v, "rank"))) == 2.0 { "lb-rank-2".to_string() } else { if js_num(Some(get(l_v, "rank"))) == 3.0 { "lb-rank-3".to_string() } else { "".to_string() } } })));
             out += "\">#";
             out += &(esc(get(l_v, "rank")));
             out += "</td>\n                    <td>@";
@@ -8071,7 +6803,7 @@ pub(crate) fn render(root: &Path, name: &str, l: &Value, lang: &str, stamp: &str
             let mut out = String::new();
             out += &(admin_layout(root, &l, lang, stamp, json!({"pageId": "logs", "part": "open", "title": json!(t("admin_title_log_viewer")), "active": "logs", "pageHeader": {"phTitle": "Unified Log Viewer", "phSubtitle": json!(t("alg_sub"))}})));
             out += "\n  \n    \n    \n      \n      \n\n      ";
-            if (((l.get("success").is_some()) && truthy(get(&l, "success"))) && (get(&l, "success").as_array().map_or(0, |a| a.len()) != 0)) {
+            if ((l.get("success").is_some()) && truthy(get(&l, "success"))) && (get(&l, "success").as_array().map_or(0, |a| a.len()) != 0) {
             out += "\n        ";
             for m in &get(&l, "success").as_array().cloned().unwrap_or_default() { let m = m;
             out += "<div class=\"flash-box flash-success\">";
@@ -8081,7 +6813,7 @@ pub(crate) fn render(root: &Path, name: &str, l: &Value, lang: &str, stamp: &str
             out += "\n      ";
             }
             out += "\n      ";
-            if (((l.get("error").is_some()) && truthy(get(&l, "error"))) && (get(&l, "error").as_array().map_or(0, |a| a.len()) != 0)) {
+            if ((l.get("error").is_some()) && truthy(get(&l, "error"))) && (get(&l, "error").as_array().map_or(0, |a| a.len()) != 0) {
             out += "\n        ";
             for m in &get(&l, "error").as_array().cloned().unwrap_or_default() { let m = m;
             out += "<div class=\"flash-box flash-error\">";
@@ -8093,7 +6825,7 @@ pub(crate) fn render(root: &Path, name: &str, l: &Value, lang: &str, stamp: &str
             out += "\n\n      <div class=\"u-grid u-grid--kpi dz31-1\">\n        <div class=\"ui-card ui-kpi\"><div class=\"ui-kpi__label\">";
             out += &(te("admin_stat_total_logs"));
             out += "</div><div class=\"ui-kpi__value ui-kpi__value--sm dz31-2\">";
-            out += &(esc(&json!(num_str(get(&l, "categoryCounts").as_array().cloned().unwrap_or_default().iter().map(|c| { let c = c; js_num(Some(get(c, "count"))) }).sum::<f64>()))));
+            out += &(esc(&json!(num_str(get(&l, "categoryCounts").as_array().cloned().unwrap_or_default().iter().map(|c| { let c = c; js_num(Some(get(c, "count"))) }).fold(0.0, |a: f64, b| a + b)))));
             out += "</div></div>\n        <div class=\"ui-card ui-kpi\"><div class=\"ui-kpi__label\">";
             out += &(te("admin_severity_critical"));
             out += "</div><div class=\"ui-kpi__value ui-kpi__value--sm dz31-3\">";
@@ -8141,15 +6873,15 @@ pub(crate) fn render(root: &Path, name: &str, l: &Value, lang: &str, stamp: &str
             out += "</label>\n            <select class=\"ui-select\" name=\"actor_type\">\n              <option value=\"\">";
             out += &(te("admin_filter_all"));
             out += "</option>\n              <option value=\"admin\" ";
-            out += &(esc(&json!(if (get(&filters_v, "actorType").as_str() == Some("admin")) { "selected".to_string() } else { "".to_string() })));
+            out += &(esc(&json!(if get(&filters_v, "actorType").as_str() == Some("admin") { "selected".to_string() } else { "".to_string() })));
             out += ">";
             out += &(te("admin_role_admin"));
             out += "</option>\n              <option value=\"user\" ";
-            out += &(esc(&json!(if (get(&filters_v, "actorType").as_str() == Some("user")) { "selected".to_string() } else { "".to_string() })));
+            out += &(esc(&json!(if get(&filters_v, "actorType").as_str() == Some("user") { "selected".to_string() } else { "".to_string() })));
             out += ">";
             out += &(te("admin_role_user"));
             out += "</option>\n              <option value=\"system\" ";
-            out += &(esc(&json!(if (get(&filters_v, "actorType").as_str() == Some("system")) { "selected".to_string() } else { "".to_string() })));
+            out += &(esc(&json!(if get(&filters_v, "actorType").as_str() == Some("system") { "selected".to_string() } else { "".to_string() })));
             out += ">";
             out += &(te("admin_actor_system"));
             out += "</option>\n            </select>\n          </div>\n          <div><label>";
@@ -8195,15 +6927,15 @@ pub(crate) fn render(root: &Path, name: &str, l: &Value, lang: &str, stamp: &str
             out += "</th><th>IP</th><th>";
             out += &(te("admin_col_metadata"));
             out += "</th></tr>\n            </thead>\n            <tbody>\n              ";
-            if (truthy(get(&l, "logs")) && (get(&l, "logs").as_array().map_or(0, |a| a.len()) as f64 > 0.0)) {
+            if truthy(get(&l, "logs")) && (get(&l, "logs").as_array().map_or(0, |a| a.len()) as f64 > 0.0) {
             out += "\n                ";
             for l_v in &get(&l, "logs").as_array().cloned().unwrap_or_default() { let l_v = l_v;
             out += "\n                  <tr>\n                    <td class=\"dz31-11\">";
-            out += &(esc(&json!(if (get(&l, "lang").as_str() == Some("en")) { gb_datetime(l_v.get("created_at")) } else { locale_date(l_v.get("created_at"), false) })));
+            out += &(esc(&json!(if get(&l, "lang").as_str() == Some("en") { gb_datetime(l_v.get("created_at")) } else { locale_date(l_v.get("created_at"), false) })));
             out += "</td>\n                    <td><span class=\"badge-cat\">";
             out += &(esc(get(l_v, "category")));
             out += "</span></td>\n                    <td><span class=\"ui-badge ";
-            out += &(esc(&json!(if (get(l_v, "severity").as_str() == Some("critical")) { "ui-badge--danger".to_string() } else { if (get(l_v, "severity").as_str() == Some("warning")) { "ui-badge--warning".to_string() } else { "ui-badge--success".to_string() } })));
+            out += &(esc(&json!(if get(l_v, "severity").as_str() == Some("critical") { "ui-badge--danger".to_string() } else { if get(l_v, "severity").as_str() == Some("warning") { "ui-badge--warning".to_string() } else { "ui-badge--success".to_string() } })));
             out += "\">";
             out += &(esc(get(l_v, "severity")));
             out += "</span></td>\n                    <td class=\"dz31-12\">\n                      ";
@@ -8238,16 +6970,16 @@ pub(crate) fn render(root: &Path, name: &str, l: &Value, lang: &str, stamp: &str
             out += "</td></tr>\n              ";
             }
             out += "\n            </tbody>\n          </table>\n        </div>\n        ";
-            if (js_num(Some(get(&l, "totalPages"))) > 1.0) {
+            if js_num(Some(get(&l, "totalPages"))) > 1.0 {
             out += "\n          ";
             out += "\n          <div class=\"dz31-16\">\n            ";
             for p in (1.0 as i64)..=(js_num(Some(get(&l, "totalPages"))) as i64) {
             out += "\n              <a href=\"/admin/logs?";
             out += &(esc(&json!(qs(p))));
             out += "\" class=\"ui-pager__btn";
-            out += &(esc(&json!(if (p.to_string() == text(get(&l, "page"))) { " is-current".to_string() } else { "".to_string() })));
+            out += &(esc(&json!(if p.to_string() == text(get(&l, "page")) { " is-current".to_string() } else { "".to_string() })));
             out += "\"";
-            out += &(if (p.to_string() == text(get(&l, "page"))) { " aria-current=\"page\"".to_string() } else { "".to_string() });
+            out += &(if p.to_string() == text(get(&l, "page")) { " aria-current=\"page\"".to_string() } else { "".to_string() });
             out += ">";
             out += &(esc(&json!(p.to_string())));
             out += "</a>\n            ";
@@ -8277,7 +7009,7 @@ pub(crate) fn render(root: &Path, name: &str, l: &Value, lang: &str, stamp: &str
             let mut out = String::new();
             out += &(admin_layout(root, &l, lang, stamp, json!({"pageId": "vip", "part": "open", "title": json!(t("admin_title_vip")), "active": "vip", "pageHeader": {"phTitle": json!(t("avp_title")), "phSubtitle": json!(t("avp_sub"))}})));
             out += "\n  \n    \n    \n      \n      \n\n      ";
-            if (((l.get("success").is_some()) && truthy(get(&l, "success"))) && (get(&l, "success").as_array().map_or(0, |a| a.len()) != 0)) {
+            if ((l.get("success").is_some()) && truthy(get(&l, "success"))) && (get(&l, "success").as_array().map_or(0, |a| a.len()) != 0) {
             out += "\n        ";
             for m in &get(&l, "success").as_array().cloned().unwrap_or_default() { let m = m;
             out += "<div class=\"flash-box flash-success\">";
@@ -8287,7 +7019,7 @@ pub(crate) fn render(root: &Path, name: &str, l: &Value, lang: &str, stamp: &str
             out += "\n      ";
             }
             out += "\n      ";
-            if (((l.get("error").is_some()) && truthy(get(&l, "error"))) && (get(&l, "error").as_array().map_or(0, |a| a.len()) != 0)) {
+            if ((l.get("error").is_some()) && truthy(get(&l, "error"))) && (get(&l, "error").as_array().map_or(0, |a| a.len()) != 0) {
             out += "\n        ";
             for m in &get(&l, "error").as_array().cloned().unwrap_or_default() { let m = m;
             out += "<div class=\"flash-box flash-error\">";
@@ -8303,15 +7035,15 @@ pub(crate) fn render(root: &Path, name: &str, l: &Value, lang: &str, stamp: &str
             out += "</div></div>\n        <div class=\"ui-card ui-kpi\"><div class=\"ui-kpi__label\">";
             out += &(te("admin_stat_total_users_all_levels"));
             out += "</div><div class=\"ui-kpi__value ui-kpi__value--sm dz23-3\">";
-            out += &(esc(&json!(num_str(get(get(&l, "analytics"), "perLevel").as_array().cloned().unwrap_or_default().iter().map(|l| { let l = l; js_num(Some(get(l, "userCount"))) }).sum::<f64>()))));
+            out += &(esc(&json!(num_str(get(get(&l, "analytics"), "perLevel").as_array().cloned().unwrap_or_default().iter().map(|l| { let l = l; js_num(Some(get(l, "userCount"))) }).fold(0.0, |a: f64, b| a + b)))));
             out += "</div></div>\n        <div class=\"ui-card ui-kpi\"><div class=\"ui-kpi__label\">";
             out += &(te("admin_stat_total_upgrades"));
             out += "</div><div class=\"ui-kpi__value ui-kpi__value--sm dz23-4\">";
-            out += &(esc(&json!(num_str(get(get(&l, "analytics"), "upgradeStats").as_array().cloned().unwrap_or_default().iter().map(|u| { let u = u; js_num(Some(get(u, "upgradeCount"))) }).sum::<f64>()))));
+            out += &(esc(&json!(num_str(get(get(&l, "analytics"), "upgradeStats").as_array().cloned().unwrap_or_default().iter().map(|u| { let u = u; js_num(Some(get(u, "upgradeCount"))) }).fold(0.0, |a: f64, b| a + b)))));
             out += "</div></div>\n        <div class=\"ui-card ui-kpi\"><div class=\"ui-kpi__label\">";
             out += &(te("admin_stat_total_vip_bonus"));
             out += "</div><div class=\"ui-kpi__value ui-kpi__value--sm dz23-5\">";
-            out += &(esc(&json!(locale_num(Some(&json!((js_num(Some(get(get(&l, "analytics"), "grandTotalBonus")))).round())), (get(&l, "lang").as_str() == Some("en"))))));
+            out += &(esc(&json!(locale_num(Some(&json!((js_num(Some(get(get(&l, "analytics"), "grandTotalBonus")))).round())), get(&l, "lang").as_str() == Some("en")))));
             out += "</div></div>\n      </div>\n\n      <div class=\"ui-card dz23-6\">\n        <div class=\"ui-card__head\">";
             out += &(te("admin_stats_per_level"));
             out += " <a class=\"dz23-7\" href=\"/admin/vip/history\"><i class=\"fas fa-history\"></i> ";
@@ -8343,17 +7075,17 @@ pub(crate) fn render(root: &Path, name: &str, l: &Value, lang: &str, stamp: &str
             out += ")</td>\n                  <td>";
             out += &(esc(get(l_v, "userCount")));
             out += "</td>\n                  <td>";
-            out += &(esc(&json!(locale_num(Some(&json!((js_num(Some(get(l_v, "totalTurnover")))).round())), (get(&l, "lang").as_str() == Some("en"))))));
+            out += &(esc(&json!(locale_num(Some(&json!((js_num(Some(get(l_v, "totalTurnover")))).round())), get(&l, "lang").as_str() == Some("en")))));
             out += "</td>\n                  <td>";
-            out += &(esc(&json!(locale_num(Some(&json!((js_num(Some(get(l_v, "totalUpgradeBonus")))).round())), (get(&l, "lang").as_str() == Some("en"))))));
+            out += &(esc(&json!(locale_num(Some(&json!((js_num(Some(get(l_v, "totalUpgradeBonus")))).round())), get(&l, "lang").as_str() == Some("en")))));
             out += "</td>\n                  <td>";
-            out += &(esc(&json!(locale_num(Some(&json!((js_num(Some(get(l_v, "totalDailyBonus")))).round())), (get(&l, "lang").as_str() == Some("en"))))));
+            out += &(esc(&json!(locale_num(Some(&json!((js_num(Some(get(l_v, "totalDailyBonus")))).round())), get(&l, "lang").as_str() == Some("en")))));
             out += "</td>\n                  <td>";
-            out += &(esc(&json!(locale_num(Some(&json!((js_num(Some(get(l_v, "totalWeeklyBonus")))).round())), (get(&l, "lang").as_str() == Some("en"))))));
+            out += &(esc(&json!(locale_num(Some(&json!((js_num(Some(get(l_v, "totalWeeklyBonus")))).round())), get(&l, "lang").as_str() == Some("en")))));
             out += "</td>\n                  <td>";
-            out += &(esc(&json!(locale_num(Some(&json!((js_num(Some(get(l_v, "totalMonthlyBonus")))).round())), (get(&l, "lang").as_str() == Some("en"))))));
+            out += &(esc(&json!(locale_num(Some(&json!((js_num(Some(get(l_v, "totalMonthlyBonus")))).round())), get(&l, "lang").as_str() == Some("en")))));
             out += "</td>\n                  <td>";
-            out += &(esc(&json!(locale_num(Some(&json!((js_num(Some(get(l_v, "totalCashback")))).round())), (get(&l, "lang").as_str() == Some("en"))))));
+            out += &(esc(&json!(locale_num(Some(&json!((js_num(Some(get(l_v, "totalCashback")))).round())), get(&l, "lang").as_str() == Some("en")))));
             out += "</td>\n                </tr>\n              ";
             }
             out += "\n            </tbody>\n          </table>\n        </div>\n      </div>\n\n      <!-- ==================== Level Management (CRUD) ==================== -->\n      <div class=\"ui-card__head dz23-10\">";
@@ -8361,7 +7093,7 @@ pub(crate) fn render(root: &Path, name: &str, l: &Value, lang: &str, stamp: &str
             out += "</div>\n\n      ";
             for l_v in &get(&l, "levels").as_array().cloned().unwrap_or_default() { let l_v = l_v;
             out += "\n        <div class=\"vip-level-card ";
-            out += &(esc(&json!(if (get(l_v, "is_active") == &json!(false)) { "inactive".to_string() } else { "".to_string() })));
+            out += &(esc(&json!(if get(l_v, "is_active") == &json!(false) { "inactive".to_string() } else { "".to_string() })));
             out += "\">\n          <form method=\"POST\" action=\"/admin/vip/save\">\n            <input type=\"hidden\" name=\"level\" value=\"";
             out += &(esc(get(l_v, "level")));
             out += "\">\n            <div class=\"dz23-11\">\n              <div class=\"dz23-12\">";
@@ -8371,7 +7103,7 @@ pub(crate) fn render(root: &Path, name: &str, l: &Value, lang: &str, stamp: &str
             out += " ";
             out += &(esc(get(l_v, "level")));
             out += " ";
-            if (get(l_v, "is_active") == &json!(false)) {
+            if get(l_v, "is_active") == &json!(false) {
             out += "<span class=\"ui-badge ui-badge--danger\">";
             out += &(te("admin_status_inactive"));
             out += "</span>";

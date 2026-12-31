@@ -36,7 +36,7 @@
     var c = el('div', 'mbp-cell' + (wide ? ' wide' : ''));
     c.appendChild(el('span', 'mbp-label', label));
     var v = el('span', 'mbp-value');
-    if (value instanceof Node) v.appendChild(value); else v.textContent = value;
+    if (value != null) v.textContent = value;
     c.appendChild(v);
     return c;
   }
@@ -72,7 +72,9 @@
     grid.appendChild(cell(L.betId, '#' + b.id));
     grid.appendChild(cell(L.matchTime, fmtDate(b.startTime) || L.timeTbd));
     grid.appendChild(cell(L.market, b.market || '—'));
-    grid.appendChild(cell(L.selection, sel));
+    var pick = cell(L.selection);
+    pick.lastChild.appendChild(sel);
+    grid.appendChild(pick);
     grid.appendChild(cell(L.odds, Number(b.odd).toFixed(2)));
     grid.appendChild(cell(L.stake, money(b.stake)));
     if (b.betType === 'lay') grid.appendChild(cell(L.liability, money(b.liability)));

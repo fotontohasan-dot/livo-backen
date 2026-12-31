@@ -1054,8 +1054,8 @@
     transition-timing-function: var(--tw-ease, var(--default-transition-timing-function));
     transition-duration: var(--tw-duration, var(--default-transition-duration));
   }
-  .after\:content-\[\\\'\\\'\]::after {
-    --tw-content: \'\';
+  .after\:content-\[\'\'\]::after {
+    --tw-content: '';
     content: var(--tw-content);
   }
   :is(:where(.peer):checked ~ .peer-checked\:after\:translate-x-4)::after {

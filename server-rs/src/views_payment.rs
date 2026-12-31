@@ -1,7 +1,7 @@
-//! payment পেজসমূহ native Rust-এ; registration partials.rs-এ।
+// payment পেজসমূহ native Rust-এ; registration partials.rs-এ।
 
 pub(crate) mod night2 {
-//! night-batch-2 payment পেজ — native Rust rendering (partials.rs থেকে সরানো, helper এখানে duplicate)।
+use super::super::*;
 use serde_json::{json, Value};
 use std::path::Path;
 
@@ -53,302 +53,45 @@ fn nb_method_name(m: &str, t: &dyn Fn(&str) -> String) -> Option<String> {
         "bank" => Some(t("apay_method_bank")), "crypto" => Some("USDT".into()), _ => None }
 }
 
-fn truthy(v: &Value) -> bool {
-    match v { Value::Null => false, Value::Bool(b) => *b, Value::Number(n) => n.as_f64().is_some_and(|x| x != 0.0), Value::String(s) => !s.is_empty(), _ => true }
-}
 
-fn text(v: &Value) -> String {
-    match v { Value::Null => String::new(), Value::String(s) => s.clone(), Value::Bool(b) => b.to_string(),
-        Value::Number(n) => { let f = n.as_f64().unwrap_or(0.0); if f == f.trunc() && f.abs() < 1e15 { format!("{}", f as i64) } else { n.to_string() } }
-        Value::Array(a) => a.iter().map(|x| if x.is_null() { String::new() } else { text(x) }).collect::<Vec<_>>().join(","),
-        _ => "[object Object]".into() }
-}
 
-/// EJS <%= %> escape (ejs-utils escapeXML)
-fn esc(v: &Value) -> String {
-    text(v).replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&#34;").replace('\'', "&#39;")
-}
 
-fn get<'a>(l: &'a Value, k: &str) -> &'a Value { l.get(k).unwrap_or(&Value::Null) }
 
-fn or<'a>(v: &'a Value, fallback: &'a str) -> String { if truthy(v) { text(v) } else { fallback.into() } }
 
-fn ui_str(op: &str, args: Value) -> String { text(&ui_call(op, args)) }
 
-fn initials(v: &Value) -> String { ui_str("initials", json!([v])) }
 
-/// adminCan(key); shim __can-এ না থাকলে আগের মতো true
-fn can(l: &Value, k: &str) -> bool { get(get(l, "__can"), k) != &json!(false) }
 
-/// Date#toISOString
-fn iso_time(v: &Value) -> String {
-    let Some(ms) = date_ms(Some(v)) else { return String::new() };
-    let (y, m, d, h, min, sec) = ymd_hms(ms);
-    format!("{y:04}-{m:02}-{d:02}T{h:02}:{min:02}:{sec:02}.{:03}Z", ms.rem_euclid(1000))
-}
 
-/// adminUi.relTime (page.js)
-fn rel_time(v: &Value, t: &dyn Fn(&str) -> String) -> String {
-    let ms = date_ms(Some(v));
-    let r = ui_call("relTime", json!([ms, now_ms()]));
-    let Some(kind) = r.get("kind").and_then(Value::as_str) else { return text(&r) };
-    let tr = |k: &str, fb: &str| { let v = t(k); if v != k { v } else { fb.into() } };
-    match kind {
-        "just_now" => tr("aui_time_just_now", "just now"),
-        "date" => iso_time(&json!(r.get("ms").cloned().unwrap_or(Value::Null))).chars().take(10).collect(),
-        _ => {
-            let fb = match kind { "min" => "{n} min ago", "hr" => "{n} h ago", _ => "{n} d ago" };
-            js_replace(&tr(&format!("aui_time_{kind}_ago"), fb), "{n}", &text(get(&r, "n")))
-        }
-    }
-}
 
 /// include() — মূল locals-এর ওপর মান বসিয়ে
 fn inc(root: &Path, l: &Value, lang: &str, stamp: &str, name: &str, extra: Value) -> String {
-    crate::partials::render(root, name, &merged(l, extra).to_string(), lang, stamp)
+    crate::partials::render_value(root, name, &merged(l, extra), lang, stamp)
 }
 
-/// intl.js Number#toLocaleString('en-US'|'bn-BD') (ভগ্নাংশ সর্বোচ্চ ৩ ঘর)
-fn locale_num(v: Option<&Value>, en: bool) -> String {
-    let n = js_num(v);
-    if n.is_nan() { return "NaN".into(); }
-    if !n.is_finite() { return format!("{}∞", if n < 0.0 { "-" } else { "" }); }
-    let s = format!("{:.3}", n.abs());
-    let (whole, frac) = s.split_once('.').unwrap_or((&s, ""));
-    let frac = frac.trim_end_matches('0');
-    let out = format!("{}{}{}", if n.is_sign_negative() { "-" } else { "" }, group_num(whole, en),
-        if frac.is_empty() { String::new() } else { format!(".{frac}") });
-    if en { out } else { bangla_digits(&out) }
-}
 
-/// intl.js new Date(v).toLocaleString('en-US'|'bn-BD') (UTC); v JSON-এ ISO লেখা হয়ে আসে
-fn locale_date(v: Option<&Value>, en: bool) -> String {
-    let Some(ms) = date_ms(v) else { return "Invalid Date".into() };
-    let (y, m, d, h, min, sec) = ymd_hms(ms);
-    let h12 = if h % 12 == 0 { 12 } else { h % 12 };
-    let date = if en { format!("{m}/{d}/{y}") } else { format!("{d}/{m}/{y}") };
-    let out = format!("{date}, {h12}:{min:02}:{sec:02} {}", if h < 12 { "AM" } else { "PM" });
-    if en { out } else { bangla_digits(&out) }
-}
 
-/// JS Number(v); ঘর না থাকলে undefined → NaN
-fn js_num(v: Option<&Value>) -> f64 {
-    match v {
-        None => f64::NAN,
-        Some(Value::Null) => 0.0,
-        Some(Value::Bool(b)) => f64::from(u8::from(*b)),
-        Some(Value::Number(x)) => x.as_f64().unwrap_or(f64::NAN),
-        Some(Value::String(s)) => js_num_str(s),
-        Some(Value::Array(a)) => js_num_str(&a.iter()
-            .map(|x| if x.is_null() { String::new() } else { text(x) })
-            .collect::<Vec<_>>().join(",")),
-        Some(_) => f64::NAN,
-    }
-}
 
-fn num_str(n: f64) -> String {
-    if n.is_nan() { "NaN".into() }
-    else if n.is_infinite() { if n < 0.0 { "-Infinity".into() } else { "Infinity".into() } }
-    else { text(&json!(n)) }
-}
 
-/// JS String#replace(লেখা, লেখা): প্রথম মিল, $&, $$, $`, $' সহ
-fn js_replace(s: &str, pat: &str, repl: &str) -> String {
-    let Some(i) = s.find(pat) else { return s.into() };
-    let (pre, post) = (&s[..i], &s[i + pat.len()..]);
-    let mut r = String::new();
-    let mut chars = repl.chars();
-    while let Some(c) = chars.next() {
-        if c != '$' { r.push(c); continue; }
-        match chars.next() {
-            Some('$') => r.push('$'),
-            Some('&') => r += pat,
-            Some('`') => r += pre,
-            Some('\'') => r += post,
-            Some(other) => { r.push('$'); r.push(other); }
-            None => r.push('$'),
-        }
-    }
-    format!("{pre}{r}{post}")
-}
 
-/// intl.js toLocaleString('en-US', { timeZone: 'Asia/Dhaka' })
-fn us_dhaka(v: Option<&Value>) -> String {
-    let Some(ms) = date_ms(v) else { return "Invalid Date".into() };
-    let (y, m, d, h, min, sec) = ymd_hms(ms + 6 * 3_600_000);
-    let h12 = if h % 12 == 0 { 12 } else { h % 12 };
-    format!("{m}/{d}/{y}, {h12}:{min:02}:{sec:02} {}", if h < 12 { "AM" } else { "PM" })
-}
 
-/// JS === (ঘর না থাকলে undefined, null থেকে আলাদা)
-fn strict_eq(a: Option<&Value>, b: Option<&Value>) -> bool {
-    match (a, b) {
-        (None, None) => true,
-        (Some(Value::Number(x)), Some(Value::Number(y))) => x.as_f64() == y.as_f64(),
-        (Some(x), Some(y)) => x == y,
-        _ => false,
-    }
-}
 
-/// JS String(v); ঘর না থাকলে "undefined", null হলে "null"
-fn string_of(v: Option<&Value>) -> String {
-    match v { None => "undefined".into(), Some(Value::Null) => "null".into(), Some(x) => text(x) }
-}
 
 /// admin-layout include
 fn admin_layout(root: &Path, l: &Value, lang: &str, stamp: &str, extra: Value) -> String {
-    crate::partials::render(root, "admin-layout", &merged(l, extra).to_string(), lang, stamp)
+    crate::partials::render_value(root, "admin-layout", &merged(l, extra), lang, stamp)
 }
 
-fn json_safe(v: Value) -> String {
-    crate::admin_ui::call(&json!({"op": "jsonScriptSafe", "args": [v]})).as_str().unwrap_or("").to_string()
-}
 
-/// JS JSON.stringify
-fn js_json(v: &Value) -> String {
-    match v {
-        Value::Null => "null".into(),
-        Value::Bool(b) => b.to_string(),
-        Value::Number(n) => num_str(n.as_f64().unwrap_or(f64::NAN)),
-        Value::String(s) => serde_json::to_string(s).unwrap_or_else(|_| "\"\"".into()),
-        Value::Array(a) => format!("[{}]", a.iter().map(js_json).collect::<Vec<_>>().join(",")),
-        Value::Object(o) => format!("{{{}}}", o.iter().map(|(k, x)| format!("{}:{}", js_json(&json!(k)), js_json(x))).collect::<Vec<_>>().join(",")),
-    }
-}
 
-fn encode_uri(s: &str) -> String { s.bytes().map(|b| match b { b'A'..=b'Z'|b'a'..=b'z'|b'0'..=b'9'|b'-'|b'_'|b'.'|b'~'|b'!'|b'*'|b'\''|b'('|b')' => (b as char).to_string(), _ => format!("%{b:02X}") }).collect() }
 
-/// adminUi.* (page.js) — হিসাব admin_ui.rs-এ
-fn ui_call(op: &str, args: Value) -> Value { crate::admin_ui::call(&json!({"op": op, "args": args})) }
 
-/// new Date(v).getTime(); v JSON-এ ISO লেখা হয়ে আসে
-fn date_ms(v: Option<&Value>) -> Option<i64> {
-    match v {
-        None => None,
-        Some(Value::Null) => Some(0),
-        Some(Value::Bool(b)) => Some(i64::from(*b)),
-        Some(Value::Number(x)) => x.as_f64().filter(|f| f.is_finite()).map(|f| f as i64),
-        Some(Value::String(s)) => parse_iso_ms(s),
-        Some(_) => None,
-    }
-}
 
-/// (বছর, মাস, দিন, ঘণ্টা, মিনিট, সেকেন্ড) UTC
-fn ymd_hms(ms: i64) -> (i64, i64, i64, i64, i64, i64) {
-    let (days, rest) = (ms.div_euclid(86_400_000), ms.rem_euclid(86_400_000));
-    let z = days + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z.rem_euclid(146_097);
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let (d, m) = (doy - (153 * mp + 2) / 5 + 1, if mp < 10 { mp + 3 } else { mp - 9 });
-    let y = yoe + era * 400 + i64::from(m <= 2);
-    (y, m, d, rest / 3_600_000, rest / 60_000 % 60, rest / 1000 % 60)
-}
 
-fn now_ms() -> f64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
-        .map_or(0.0, |d| d.as_secs_f64() * 1000.0)
-}
 
-/// মূল locals-এর ওপর include-এর মান বসিয়ে
-fn merged(l: &Value, extra: Value) -> Value {
-    let mut inner = l.clone();
-    if let (Some(o), Some(e)) = (inner.as_object_mut(), extra.as_object()) {
-        for (k, v) in e { o.insert(k.clone(), v.clone()); }
-    }
-    inner
-}
 
-fn bangla_digits(s: &str) -> String {
-    s.chars().map(|c| if c.is_ascii_digit() { char::from_u32('০' as u32 + c as u32 - '0' as u32).unwrap() } else { c }).collect()
-}
 
-/// সংখ্যার পূর্ণ অংশে কমা: en হলে হাজার, নইলে লাখ (en-IN/bn-BD)
-fn group_num(whole: &str, en: bool) -> String {
-    if en {
-        let mut g = String::new();
-        for (i, c) in whole.chars().enumerate() {
-            if i > 0 && (whole.len() - i) % 3 == 0 { g.push(','); }
-            g.push(c);
-        }
-        g
-    } else if whole.len() > 3 {
-        let (head, tail) = whole.split_at(whole.len() - 3);
-        let mut g = String::new();
-        for (i, c) in head.chars().enumerate() {
-            if i > 0 && (head.len() - i) % 2 == 0 { g.push(','); }
-            g.push(c);
-        }
-        format!("{g},{tail}")
-    } else { whole.to_string() }
-}
 
-/// JS Number(লেখা)
-fn js_num_str(s: &str) -> f64 {
-    let s = s.trim();
-    if s.is_empty() { return 0.0; }
-    match s {
-        "Infinity" | "+Infinity" => return f64::INFINITY,
-        "-Infinity" => return f64::NEG_INFINITY,
-        _ => {}
-    }
-    for (prefix, radix) in [("0x", 16), ("0X", 16), ("0b", 2), ("0B", 2), ("0o", 8), ("0O", 8)] {
-        if let Some(rest) = s.strip_prefix(prefix) {
-            return i64::from_str_radix(rest, radix).map_or(f64::NAN, |n| n as f64);
-        }
-    }
-    s.parse().unwrap_or(f64::NAN)
-}
 
-fn parse_iso_ms(s: &str) -> Option<i64> {
-    let b = s.as_bytes();
-    let num = |a: usize, z: usize| -> Option<i64> {
-        let t = s.get(a..z)?;
-        if t.is_empty() || !t.bytes().all(|c| c.is_ascii_digit()) { return None; }
-        t.parse().ok()
-    };
-    if b.len() < 10 || b.get(4) != Some(&b'-') || b.get(7) != Some(&b'-') { return None; }
-    let (y, mo, d) = (num(0, 4)?, num(5, 7)?, num(8, 10)?);
-    let leap = y % 4 == 0 && (y % 100 != 0 || y % 400 == 0);
-    let last = match mo { 2 => if leap { 29 } else { 28 }, 4 | 6 | 9 | 11 => 30, 1..=12 => 31, _ => return None };
-    if d < 1 || d > last { return None; }
-    let (mut h, mut min, mut sec, mut ms, mut off) = (0i64, 0i64, 0i64, 0i64, 0i64);
-    if b.len() > 10 {
-        if !matches!(b[10], b'T' | b' ') || b.get(13) != Some(&b':') { return None; }
-        h = num(11, 13)?;
-        min = num(14, 16)?;
-        let mut i = 16;
-        if b.get(i) == Some(&b':') { sec = num(17, 19)?; i = 19; }
-        if b.get(i) == Some(&b'.') {
-            let start = i + 1;
-            let mut end = start;
-            while b.get(end).is_some_and(u8::is_ascii_digit) { end += 1; }
-            if end == start { return None; }
-            ms = format!("{:0<3}", &s[start..end.min(start + 3)]).parse().ok()?;
-            i = end;
-        }
-        match b.get(i) {
-            None => {}
-            Some(b'Z') if i + 1 == b.len() => {}
-            Some(&sign @ (b'+' | b'-')) => {
-                let rest = s.get(i + 1..)?.replace(':', "");
-                if rest.len() != 4 || !rest.bytes().all(|c| c.is_ascii_digit()) { return None; }
-                off = rest[..2].parse::<i64>().ok()? * 60 + rest[2..].parse::<i64>().ok()?;
-                if sign == b'-' { off = -off; }
-            }
-            _ => return None,
-        }
-        if h > 23 || min > 59 || sec > 59 { return None; }
-    }
-    let yy = if mo <= 2 { y - 1 } else { y };
-    let era = yy.div_euclid(400);
-    let yoe = yy - era * 400;
-    let doy = (153 * (mo + if mo > 2 { -3 } else { 9 }) + 2) / 5 + d - 1;
-    let days = era * 146_097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719_468;
-    Some((((days * 24 + h) * 60 + min - off) * 60 + sec) * 1000 + ms)
-}
 
 
 #[inline(never)]
@@ -637,7 +380,7 @@ pub(crate) fn render(root: &Path, name: &str, l: &Value, lang: &str, stamp: &str
             let reqs = get(&l, "requests").as_array().cloned().unwrap_or_default();
             let pend: Vec<&Value> = reqs.iter().filter(|r| get(r, "status").as_str() == Some("pending")).collect();
             let pend_len = pend.len();
-            let pending_total: f64 = pend.iter().map(|r| { let n = js_num(r.get("amount")); if n.is_nan() { 0.0 } else { n } }).sum();
+            let pending_total: f64 = pend.iter().map(|r| { let n = js_num(r.get("amount")); if n.is_nan() { 0.0 } else { n } }).fold(0.0, |a: f64, b| a + b);
             let sms = get(&l, "sms").clone();
             let sms = &sms;
             let mut out = String::new();
@@ -731,7 +474,7 @@ pub(crate) fn render(root: &Path, name: &str, l: &Value, lang: &str, stamp: &str
             out += "</div>\n    ";
             if js_num(r.get("fee_amount")) > 0.0 {
             out += "<div class=\"u-small u-text-2\">";
-            out += &(esc(&json!(js_replace(&js_replace(&t("apay_fee_line"), "{fee}", &num_str(js_num(r.get("fee_amount")))), "{net}", &format!("{:.2}", js_num(r.get("amount")) - js_num(r.get("fee_amount")))))));
+            out += &(esc(&json!(js_replace(&js_replace(&t("apay_fee_line"), "{fee}", &num_str(js_num(r.get("fee_amount")))), "{net}", &to_fixed(js_num(r.get("amount")) - js_num(r.get("fee_amount")), 2)))));
             out += "</div>";
             }
             out += "\n    <dl class=\"apay-card__meta\">\n      <div><dt>";
@@ -847,15 +590,15 @@ mod tests {
             "requests":[{"id":5,"username":"<u1>","amount":1000,"transaction_id":"TX1","account_number":"017","status":"pending",
                 "created_at":"2026-01-02T00:00:00.000Z"}]}));
         assert!(out.contains("dep-tab active") && out.contains("12,345") && out.contains("&lt;u1&gt;")
-            && out.contains("/payment/admin/approve/5") && out.contains("1/2/2026, 6:00:00 AM"), "{out}");
+            && out.contains("/payment/admin/approve/5") && out.contains("1/2/2026, 6:00:00 AM"));
         // payment/history
         let out = r("payment-history", json!({"lang":"en","filter":{"type":"deposit","quick":"today","from":"","to":""},
             "csrfToken":"tok","nextBefore":99,
             "requests":[{"id":5,"type":"deposit","status":"pending","amount":1000,"method":"bkash","transaction_id":"TX<x>",
                 "created_at":"2026-01-02T03:04:05.000Z","fee_amount":10,"bonus":50}]}));
         assert!(out.contains("hist_deposit_record") && out.contains("TrxID: TX&lt;x&gt;")
-            && out.contains("/payment/deposit/5/cancel") && out.contains("before=99"), "{out}");
-        assert!(out.contains("&quot;rows&quot;") || out.contains("rows"), "{out}");
+            && out.contains("/payment/deposit/5/cancel") && out.contains("before=99"));
+        assert!(out.contains("&quot;rows&quot;") || out.contains("rows"));
         // payment/admin
         let out = r("payment-admin", json!({"tab":"deposit","csrfToken":"tok","pending":{"deposit":2,"withdraw":1},
             "sms":{"5":{"ok":true,"text":"match","checks":[{"ok":true,"label":"amt"}]}},
@@ -864,18 +607,18 @@ mod tests {
                 {"id":6,"status":"approved","amount":500,"username":"u2","user_id":8,"method":"bank","transaction_id":"","account_number":"",
                 "created_at":"2026-01-02T00:00:00.000Z"}]}));
         assert!(out.contains("data-pr-id=\"5\"") && out.contains("&lt;u1&gt;") && out.contains("apay-logo")
-            && out.contains("/payment/admin/approve/5") && out.contains("smsd-checks"), "{out}");
-        assert!(out.contains("hidden>") && out.contains("\"tab\":\"deposit\""), "{out}");
-        assert_eq!(crate::partials::name_for_path("/app/views/payment/deposits.ejs"), Some("payment-deposits"));
-        assert_eq!(crate::partials::name_for_path("/app/views/payment/history.ejs"), Some("payment-history"));
-        assert_eq!(crate::partials::name_for_path("/app/views/payment/admin.ejs"), Some("payment-admin"));
+            && out.contains("/payment/admin/approve/5") && out.contains("smsd-checks"));
+        assert!(out.contains("hidden>") && out.contains("\"tab\":\"deposit\""));
+        assert_eq!(crate::partials::name_of("payment/deposits"), Some("payment-deposits"));
+        assert_eq!(crate::partials::name_of("payment/history"), Some("payment-history"));
+        assert_eq!(crate::partials::name_of("payment/admin"), Some("payment-admin"));
     }
 }
 
 }
 
 pub(crate) mod night3 {
-//! night-batch-3 views_payment পেজ — native Rust rendering (partials.rs থেকে সরানো; helper duplicate, existing function অপরিবর্তিত)।
+use super::super::*;
 use serde_json::{json, Value};
 use std::path::Path;
 
@@ -1033,173 +776,23 @@ out
     }
 }
 
-fn truthy(v: &Value) -> bool {
-    match v { Value::Null => false, Value::Bool(b) => *b, Value::Number(n) => n.as_f64().is_some_and(|x| x != 0.0), Value::String(s) => !s.is_empty(), _ => true }
-}
 
-fn text(v: &Value) -> String {
-    match v { Value::Null => String::new(), Value::String(s) => s.clone(), Value::Bool(b) => b.to_string(),
-        Value::Number(n) => { let f = n.as_f64().unwrap_or(0.0); if f == f.trunc() && f.abs() < 1e15 { format!("{}", f as i64) } else { n.to_string() } }
-        Value::Array(a) => a.iter().map(|x| if x.is_null() { String::new() } else { text(x) }).collect::<Vec<_>>().join(","),
-        _ => "[object Object]".into() }
-}
 
-fn esc(v: &Value) -> String {
-    text(v).replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&#34;").replace('\'', "&#39;")
-}
 
-fn get<'a>(l: &'a Value, k: &str) -> &'a Value { l.get(k).unwrap_or(&Value::Null) }
 
-fn or<'a>(v: &'a Value, fallback: &'a str) -> String { if truthy(v) { text(v) } else { fallback.into() } }
 
 fn inc(root: &Path, l: &Value, lang: &str, stamp: &str, name: &str, extra: Value) -> String {
-    super::super::render(root, name, &merged(l, extra).to_string(), lang, stamp)
+    super::super::render_value(root, name, &merged(l, extra), lang, stamp)
 }
 
-fn locale_num(v: Option<&Value>, en: bool) -> String {
-    let n = js_num(v);
-    if n.is_nan() { return "NaN".into(); }
-    if !n.is_finite() { return format!("{}∞", if n < 0.0 { "-" } else { "" }); }
-    let s = format!("{:.3}", n.abs());
-    let (whole, frac) = s.split_once('.').unwrap_or((&s, ""));
-    let frac = frac.trim_end_matches('0');
-    let out = format!("{}{}{}", if n.is_sign_negative() { "-" } else { "" }, group_num(whole, en),
-        if frac.is_empty() { String::new() } else { format!(".{frac}") });
-    if en { out } else { bangla_digits(&out) }
-}
 
-fn bangla_digits(s: &str) -> String {
-    s.chars().map(|c| if c.is_ascii_digit() { char::from_u32('০' as u32 + c as u32 - '0' as u32).unwrap() } else { c }).collect()
-}
 
-fn parse_iso_ms(s: &str) -> Option<i64> {
-    let b = s.as_bytes();
-    let num = |a: usize, z: usize| -> Option<i64> {
-        let t = s.get(a..z)?;
-        if t.is_empty() || !t.bytes().all(|c| c.is_ascii_digit()) { return None; }
-        t.parse().ok()
-    };
-    if b.len() < 10 || b.get(4) != Some(&b'-') || b.get(7) != Some(&b'-') { return None; }
-    let (y, mo, d) = (num(0, 4)?, num(5, 7)?, num(8, 10)?);
-    let leap = y % 4 == 0 && (y % 100 != 0 || y % 400 == 0);
-    let last = match mo { 2 => if leap { 29 } else { 28 }, 4 | 6 | 9 | 11 => 30, 1..=12 => 31, _ => return None };
-    if d < 1 || d > last { return None; }
-    let (mut h, mut min, mut sec, mut ms, mut off) = (0i64, 0i64, 0i64, 0i64, 0i64);
-    if b.len() > 10 {
-        if !matches!(b[10], b'T' | b' ') || b.get(13) != Some(&b':') { return None; }
-        h = num(11, 13)?;
-        min = num(14, 16)?;
-        let mut i = 16;
-        if b.get(i) == Some(&b':') { sec = num(17, 19)?; i = 19; }
-        if b.get(i) == Some(&b'.') {
-            let start = i + 1;
-            let mut end = start;
-            while b.get(end).is_some_and(u8::is_ascii_digit) { end += 1; }
-            if end == start { return None; }
-            ms = format!("{:0<3}", &s[start..end.min(start + 3)]).parse().ok()?;
-            i = end;
-        }
-        match b.get(i) {
-            None => {}
-            Some(b'Z') if i + 1 == b.len() => {}
-            Some(&sign @ (b'+' | b'-')) => {
-                let rest = s.get(i + 1..)?.replace(':', "");
-                if rest.len() != 4 || !rest.bytes().all(|c| c.is_ascii_digit()) { return None; }
-                off = rest[..2].parse::<i64>().ok()? * 60 + rest[2..].parse::<i64>().ok()?;
-                if sign == b'-' { off = -off; }
-            }
-            _ => return None,
-        }
-        if h > 23 || min > 59 || sec > 59 { return None; }
-    }
-    let yy = if mo <= 2 { y - 1 } else { y };
-    let era = yy.div_euclid(400);
-    let yoe = yy - era * 400;
-    let doy = (153 * (mo + if mo > 2 { -3 } else { 9 }) + 2) / 5 + d - 1;
-    let days = era * 146_097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719_468;
-    Some((((days * 24 + h) * 60 + min - off) * 60 + sec) * 1000 + ms)
-}
 
-fn js_num(v: Option<&Value>) -> f64 {
-    match v {
-        None => f64::NAN,
-        Some(Value::Null) => 0.0,
-        Some(Value::Bool(b)) => f64::from(u8::from(*b)),
-        Some(Value::Number(x)) => x.as_f64().unwrap_or(f64::NAN),
-        Some(Value::String(s)) => js_num_str(s),
-        Some(Value::Array(a)) => js_num_str(&a.iter()
-            .map(|x| if x.is_null() { String::new() } else { text(x) })
-            .collect::<Vec<_>>().join(",")),
-        Some(_) => f64::NAN,
-    }
-}
 
-fn js_num_str(s: &str) -> f64 {
-    let s = s.trim();
-    if s.is_empty() { return 0.0; }
-    match s {
-        "Infinity" | "+Infinity" => return f64::INFINITY,
-        "-Infinity" => return f64::NEG_INFINITY,
-        _ => {}
-    }
-    for (prefix, radix) in [("0x", 16), ("0X", 16), ("0b", 2), ("0B", 2), ("0o", 8), ("0O", 8)] {
-        if let Some(rest) = s.strip_prefix(prefix) {
-            return i64::from_str_radix(rest, radix).map_or(f64::NAN, |n| n as f64);
-        }
-    }
-    s.parse().unwrap_or(f64::NAN)
-}
 
-fn group_num(whole: &str, en: bool) -> String {
-    if en {
-        let mut g = String::new();
-        for (i, c) in whole.chars().enumerate() {
-            if i > 0 && (whole.len() - i) % 3 == 0 { g.push(','); }
-            g.push(c);
-        }
-        g
-    } else if whole.len() > 3 {
-        let (head, tail) = whole.split_at(whole.len() - 3);
-        let mut g = String::new();
-        for (i, c) in head.chars().enumerate() {
-            if i > 0 && (head.len() - i) % 2 == 0 { g.push(','); }
-            g.push(c);
-        }
-        format!("{g},{tail}")
-    } else { whole.to_string() }
-}
 
-fn date_ms(v: Option<&Value>) -> Option<i64> {
-    match v {
-        None => None,
-        Some(Value::Null) => Some(0),
-        Some(Value::Bool(b)) => Some(i64::from(*b)),
-        Some(Value::Number(x)) => x.as_f64().filter(|f| f.is_finite()).map(|f| f as i64),
-        Some(Value::String(s)) => parse_iso_ms(s),
-        Some(_) => None,
-    }
-}
 
-fn ymd_hms(ms: i64) -> (i64, i64, i64, i64, i64, i64) {
-    let (days, rest) = (ms.div_euclid(86_400_000), ms.rem_euclid(86_400_000));
-    let z = days + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z.rem_euclid(146_097);
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let (d, m) = (doy - (153 * mp + 2) / 5 + 1, if mp < 10 { mp + 3 } else { mp - 9 });
-    let y = yoe + era * 400 + i64::from(m <= 2);
-    (y, m, d, rest / 3_600_000, rest / 60_000 % 60, rest / 1000 % 60)
-}
 
-fn merged(l: &Value, extra: Value) -> Value {
-    let mut inner = l.clone();
-    if let (Some(o), Some(e)) = (inner.as_object_mut(), extra.as_object()) {
-        for (k, v) in e { o.insert(k.clone(), v.clone()); }
-    }
-    inner
-}
 
 
 #[cfg(test)]
@@ -1216,9 +809,9 @@ mod tests {
             "recentTx": [{"type": "deposit", "status": "approved", "method": "bKash<x>", "amount": 500,
                 "created_at": "2026-01-02T15:04:05.000Z"}]}));
         assert!(out.contains("1,234,567.891") && out.contains("bKash&lt;x&gt;")
-            && out.contains("Jan 2, 03:04 PM") && out.contains("Completed") && out.contains("(2)"), "{out}");
+            && out.contains("Jan 2, 03:04 PM") && out.contains("Completed") && out.contains("(2)"));
         for p in ["payment/wallet"] {
-            assert!(super::super::super::name_for_path(&format!("/app/views/{p}.ejs")).is_some(), "{p}");
+            assert!(crate::partials::name_of(p).is_some());
         }
     }
 }
@@ -1226,14 +819,14 @@ mod tests {
 }
 
 pub(crate) mod night5 {
-//! views_payment পেজ — native Rust rendering (আগে views/*.ejs ছিল)। partials::render থেকে ডাকা হয়।
+// views_payment পেজ — native Rust rendering (আগে views/*.ejs ছিল)। partials::render থেকে ডাকা হয়।
 use super::super::*;
 use serde_json::{json, Value};
 use std::path::Path;
 
 #[inline(never)]
 #[allow(unused_variables)]
-pub(crate) fn page(root: &Path, name: &str, l: &Value, locals_json: &str, lang: &str, stamp: &str,
+pub(crate) fn page(root: &Path, name: &str, l: &Value, lang: &str, stamp: &str,
                      table: &Value, t: &dyn Fn(&str) -> String, te: &dyn Fn(&str) -> String) -> Option<String> {
     let l = l.clone();
     Some(match name {
@@ -1335,119 +928,33 @@ pub(crate) fn page(root: &Path, name: &str, l: &Value, locals_json: &str, lang: 
 }
 
 pub(crate) mod night7 {
-//! night-batch-7 payment পেজ — native Rust rendering (partials.rs থেকে আলাদা ফাইল)।
-//! helper গুলো partials.rs থেকে হুবহু নকল করা, যাতে এই ফাইল নিজে নিজেই সম্পূর্ণ থাকে।
+use super::super::*;
 use serde_json::{json, Value};
 use std::path::Path;
 
-fn truthy(v: &Value) -> bool {
-    match v { Value::Null => false, Value::Bool(b) => *b, Value::Number(n) => n.as_f64().is_some_and(|x| x != 0.0), Value::String(s) => !s.is_empty(), _ => true }
-}
-
-fn text(v: &Value) -> String {
-    match v { Value::Null => String::new(), Value::String(s) => s.clone(), Value::Bool(b) => b.to_string(),
-        Value::Number(n) => { let f = n.as_f64().unwrap_or(0.0); if f == f.trunc() && f.abs() < 1e15 { format!("{}", f as i64) } else { n.to_string() } }
-        Value::Array(a) => a.iter().map(|x| if x.is_null() { String::new() } else { text(x) }).collect::<Vec<_>>().join(","),
-        _ => "[object Object]".into() }
-}
-/// EJS <%= %> escape (ejs-utils escapeXML)
 
 /// EJS <%= %> escape (ejs-utils escapeXML)
-fn esc(v: &Value) -> String {
-    text(v).replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&#34;").replace('\'', "&#39;")
-}
 
-fn get<'a>(l: &'a Value, k: &str) -> &'a Value { l.get(k).unwrap_or(&Value::Null) }
 
-fn or<'a>(v: &'a Value, fallback: &'a str) -> String { if truthy(v) { text(v) } else { fallback.into() } }
+
 
 /// include() — মূল locals-এর ওপর মান বসিয়ে
 fn inc(root: &Path, l: &Value, lang: &str, stamp: &str, name: &str, extra: Value) -> String {
-    super::super::render(root, name, &merged(l, extra).to_string(), lang, stamp)
+    super::super::render_value(root, name, &merged(l, extra), lang, stamp)
 }
 
-/// JS Number(v); ঘর না থাকলে undefined → NaN
-fn js_num(v: Option<&Value>) -> f64 {
-    match v {
-        None => f64::NAN,
-        Some(Value::Null) => 0.0,
-        Some(Value::Bool(b)) => f64::from(u8::from(*b)),
-        Some(Value::Number(x)) => x.as_f64().unwrap_or(f64::NAN),
-        Some(Value::String(s)) => js_num_str(s),
-        Some(Value::Array(a)) => js_num_str(&a.iter()
-            .map(|x| if x.is_null() { String::new() } else { text(x) })
-            .collect::<Vec<_>>().join(",")),
-        Some(_) => f64::NAN,
-    }
-}
 /// JS Number(লেখা)
 
-/// JS Number(লেখা)
-fn js_num_str(s: &str) -> f64 {
-    let s = s.trim();
-    if s.is_empty() { return 0.0; }
-    match s {
-        "Infinity" | "+Infinity" => return f64::INFINITY,
-        "-Infinity" => return f64::NEG_INFINITY,
-        _ => {}
-    }
-    for (prefix, radix) in [("0x", 16), ("0X", 16), ("0b", 2), ("0B", 2), ("0o", 8), ("0O", 8)] {
-        if let Some(rest) = s.strip_prefix(prefix) {
-            return i64::from_str_radix(rest, radix).map_or(f64::NAN, |n| n as f64);
-        }
-    }
-    s.parse().unwrap_or(f64::NAN)
-}
 /// JS String(obj[k]); ঘর না থাকলে "undefined", null হলে "null"
 
-fn num_str(n: f64) -> String {
-    if n.is_nan() { "NaN".into() }
-    else if n.is_infinite() { if n < 0.0 { "-Infinity".into() } else { "Infinity".into() } }
-    else { text(&json!(n)) }
-}
 /// JS String#replace(লেখা, লেখা): প্রথম মিল, $&, $$, $`, $' সহ
 
-/// JS String#replace(লেখা, লেখা): প্রথম মিল, $&, $$, $`, $' সহ
-fn js_replace(s: &str, pat: &str, repl: &str) -> String {
-    let Some(i) = s.find(pat) else { return s.into() };
-    let (pre, post) = (&s[..i], &s[i + pat.len()..]);
-    let mut r = String::new();
-    let mut chars = repl.chars();
-    while let Some(c) = chars.next() {
-        if c != '$' { r.push(c); continue; }
-        match chars.next() {
-            Some('$') => r.push('$'),
-            Some('&') => r += pat,
-            Some('`') => r += pre,
-            Some('\'') => r += post,
-            Some(other) => { r.push('$'); r.push(other); }
-            None => r.push('$'),
-        }
-    }
-    format!("{pre}{r}{post}")
-}
 /// JS parseInt(v, 10) || 1 (ডাকার জায়গায় Math.max(1, …))
 
-/// cards walletLogo
-fn wallet_logo(v: &Value) -> &'static str {
-    let n = if truthy(v) { text(v).to_lowercase() } else { String::new() };
-    for name in ["bkash", "nagad", "rocket", "upay"] {
-        if n.contains(name) { return name; }
-    }
-    if n.contains("usdt") || n.contains("tether") { "usdt" } else { "" }
-}
 
 
 /// মূল locals-এর ওপর include-এর মান বসিয়ে
 
-/// মূল locals-এর ওপর include-এর মান বসিয়ে
-fn merged(l: &Value, extra: Value) -> Value {
-    let mut inner = l.clone();
-    if let (Some(o), Some(e)) = (inner.as_object_mut(), extra.as_object()) {
-        for (k, v) in e { o.insert(k.clone(), v.clone()); }
-    }
-    inner
-}
 /// admin-layout include
 
 /// night-batch-7 পেজ — আলাদা function, নইলে render()-এর stack frame বড় হয়
@@ -1467,12 +974,12 @@ pub(crate) fn render(root: &Path, name: &str, l: &Value, lang: &str, stamp: &str
             let form_gated = turnover_locked || other_gates;
             let locked_rows: Vec<Value> = get(&lock_info, "pending").as_array().cloned().unwrap_or_default()
                 .into_iter().filter(|p| js_num(p.get("remaining")) > 0.0).collect();
-            let to_sum = |k: &str| locked_rows.iter().map(|p| { let v = js_num(p.get(k)); if v.is_nan() { 0.0 } else { v } }).sum::<f64>();
+            let to_sum = |k: &str| locked_rows.iter().map(|p| { let v = js_num(p.get(k)); if v.is_nan() { 0.0 } else { v } }).fold(0.0, |a: f64, b| a + b);
             let to_total_required = to_sum("required");
             let to_total_completed = to_sum("completed");
             let to_total_remaining = to_sum("remaining");
             let to_total_percent = if to_total_required > 0.0 { (to_total_completed / to_total_required * 100.0).floor() } else { 0.0 };
-            let to_type_label = |ty: &str| { let k = format!("to_type_{ty}"); let v = t(&k); if v != k { v } else { ty.to_string() } };
+            let _to_type_label = |ty: &str| { let k = format!("to_type_{ty}"); let v = t(&k); if v != k { v } else { ty.to_string() } };
             let withdraw_wallets: Vec<Value> = cards_v.iter().chain(crypto_v.iter()).cloned().collect();
             let mut out = String::new();
             out += &(inc(root, &l, lang, stamp, "head", json!({})));
@@ -1492,7 +999,7 @@ pub(crate) fn render(root: &Path, name: &str, l: &Value, lang: &str, stamp: &str
             out += "\n    </div>\n  </div>\n\n  <a href=\"/profile/cards?from=withdraw\" class=\"fab-add\"><i class=\"fas fa-plus\"></i></a>\n\n  ";
             out += &(inc(root, &l, lang, stamp, "flash", json!({})));
             out += "\n  ";
-            if ((l.get("resetHoldMessage").is_some()) && truthy(get(&l, "resetHoldMessage"))) {
+            if (l.get("resetHoldMessage").is_some()) && truthy(get(&l, "resetHoldMessage")) {
             out += "<div class=\"alert alert-error\" role=\"status\" data-reset-hold>";
             out += &(esc(get(&l, "resetHoldMessage")));
             out += "</div>";
@@ -1502,7 +1009,7 @@ pub(crate) fn render(root: &Path, name: &str, l: &Value, lang: &str, stamp: &str
             out += " (";
             out += &(esc(&json!(if truthy(get(&l, "cards")) { (get(&l, "cards").as_array().map_or(0, |a| a.len())).to_string() } else { "0".to_string() })));
             out += "/5)</div>\n    ";
-            if (truthy(get(&l, "cards")) && (get(&l, "cards").as_array().map_or(0, |a| a.len()) as f64 > 0.0)) {
+            if truthy(get(&l, "cards")) && (get(&l, "cards").as_array().map_or(0, |a| a.len()) as f64 > 0.0) {
             out += "\n      ";
             for c in &get(&l, "cards").as_array().cloned().unwrap_or_default() { let c = c;
             out += "\n        <div class=\"wallet-card\">\n          <div class=\"info\">\n            <div class=\"ic";
@@ -1540,7 +1047,7 @@ pub(crate) fn render(root: &Path, name: &str, l: &Value, lang: &str, stamp: &str
             out += " (";
             out += &(esc(&json!(if truthy(get(&l, "cryptoCards")) { (get(&l, "cryptoCards").as_array().map_or(0, |a| a.len())).to_string() } else { "0".to_string() })));
             out += "/5)</div>\n    ";
-            if (truthy(get(&l, "cryptoCards")) && (get(&l, "cryptoCards").as_array().map_or(0, |a| a.len()) as f64 > 0.0)) {
+            if truthy(get(&l, "cryptoCards")) && (get(&l, "cryptoCards").as_array().map_or(0, |a| a.len()) as f64 > 0.0) {
             out += "\n      ";
             for c in &get(&l, "cryptoCards").as_array().cloned().unwrap_or_default() { let c = c;
             out += "\n        <div class=\"wallet-card\">\n          <div class=\"info\">\n            <div class=\"ic";
@@ -1586,11 +1093,11 @@ pub(crate) fn render(root: &Path, name: &str, l: &Value, lang: &str, stamp: &str
             out += "</p>\n    <p class=\"muted\">";
             out += &(te("wd2_main_wallet"));
             out += "৳ <span id=\"mainWalletAmt\">";
-            out += &(esc(&json!(format!("{:.2}", if truthy(get(&l, "coins")) { js_num(Some(get(&l, "coins"))) } else { 0.0 }))));
+            out += &(esc(&json!(to_fixed(if truthy(get(&l, "coins")) { js_num(Some(get(&l, "coins"))) } else { 0.0 }, 2))));
             out += "</span></p>\n    <p class=\"muted\">";
             out += &(te("wd2_available"));
             out += "৳ <span id=\"availableAmt\">";
-            out += &(esc(&json!(format!("{:.2}", if truthy(get(&l, "coins")) { js_num(Some(get(&l, "coins"))) } else { 0.0 }))));
+            out += &(esc(&json!(to_fixed(if truthy(get(&l, "coins")) { js_num(Some(get(&l, "coins"))) } else { 0.0 }, 2))));
             out += "</span></p>\n    <button type=\"button\" id=\"refreshBalanceBtn\" class=\"refresh-btn\"><i class=\"fas fa-sync-alt\" id=\"refreshIcon\"></i> ";
             out += &(te("wd2_refresh_balance"));
             out += "</button>\n  </div>\n\n  ";
@@ -1639,21 +1146,21 @@ pub(crate) fn render(root: &Path, name: &str, l: &Value, lang: &str, stamp: &str
             out += "</h3>\n      </div>\n      <p class=\"to-sub\" id=\"turnoverSub\">";
             out += &(esc(&json!(if truthy(get(&lock_info, "checkFailed")) { t("to_check_failed") } else { t("to_modal_sub") })));
             out += "</p>\n      <div id=\"turnoverList\">\n        ";
-            if (locked_rows.len() != 0) {
+            if locked_rows.len() != 0 {
             out += "\n          <div class=\"to-row\">\n            <div class=\"to-line\"><span>";
             out += &(te("to_total_label"));
             out += "</span><b>৳ ";
-            out += &(esc(&json!(format!("{:.2}", { let v = to_total_remaining; if v == 0.0 || v.is_nan() { 0.0 } else { v } }))));
+            out += &(esc(&json!(to_fixed({ let v = to_total_remaining; if v == 0.0 || v.is_nan() { 0.0 } else { v } }, 2))));
             out += " ";
             out += &(te("to_left_label"));
             out += "</b></div>\n            <progress class=\"to-bar\" max=\"";
-            out += &(esc(&json!(format!("{:.2}", { let v = to_total_required; if v == 0.0 || v.is_nan() { 0.0 } else { v } }))));
+            out += &(esc(&json!(to_fixed({ let v = to_total_required; if v == 0.0 || v.is_nan() { 0.0 } else { v } }, 2))));
             out += "\" value=\"";
-            out += &(esc(&json!(format!("{:.2}", { let v = to_total_completed; if v == 0.0 || v.is_nan() { 0.0 } else { v } }))));
+            out += &(esc(&json!(to_fixed({ let v = to_total_completed; if v == 0.0 || v.is_nan() { 0.0 } else { v } }, 2))));
             out += "\"></progress>\n            <div class=\"to-meta\">৳ ";
-            out += &(esc(&json!(format!("{:.2}", { let v = to_total_completed; if v == 0.0 || v.is_nan() { 0.0 } else { v } }))));
+            out += &(esc(&json!(to_fixed({ let v = to_total_completed; if v == 0.0 || v.is_nan() { 0.0 } else { v } }, 2))));
             out += " / ৳ ";
-            out += &(esc(&json!(format!("{:.2}", { let v = to_total_required; if v == 0.0 || v.is_nan() { 0.0 } else { v } }))));
+            out += &(esc(&json!(to_fixed({ let v = to_total_required; if v == 0.0 || v.is_nan() { 0.0 } else { v } }, 2))));
             out += " ";
             out += &(te("to_done_of"));
             out += " (";
@@ -1690,7 +1197,7 @@ pub(crate) fn render(root: &Path, name: &str, l: &Value, lang: &str, stamp: &str
             out += "\n    <div class=\"field-group\">\n      <label>";
             out += &(te("select_ewallet"));
             out += "</label>\n      <select id=\"walletSelect\" name=\"wallet_id\" required>\n        <option value=\"\" disabled";
-            out += &(esc(&json!(if (withdraw_wallets.len() != 0) { "".to_string() } else { " selected".to_string() })));
+            out += &(esc(&json!(if withdraw_wallets.len() != 0 { "".to_string() } else { " selected".to_string() })));
             out += ">";
             out += &(te("choose_linked_wallet"));
             out += "</option>\n        ";
@@ -1698,7 +1205,7 @@ pub(crate) fn render(root: &Path, name: &str, l: &Value, lang: &str, stamp: &str
             out += "\n          <option value=\"";
             out += &(esc(get(c, "id")));
             out += "\"";
-            out += &(esc(&json!(if (i as f64 == 0.0) { " selected".to_string() } else { "".to_string() })));
+            out += &(esc(&json!(if i as f64 == 0.0 { " selected".to_string() } else { "".to_string() })));
             out += ">\n            ";
             out += &(esc(get(c, "bank_name")));
             out += " — ";
@@ -1715,7 +1222,7 @@ pub(crate) fn render(root: &Path, name: &str, l: &Value, lang: &str, stamp: &str
             out += &(esc(&json!(num_str((50000.0_f64).max(js_num(Some(get(&l, "minWithdraw"))))))));
             out += "\" required>\n      <p class=\"pin-note\">";
             out += &(esc(&json!(js_replace(&(t("payment_min_withdraw")), "{value}", &(text(get(&l, "minWithdraw")))))));
-            if (js_num(Some(get(&l, "feePct"))) > 0.0) {
+            if js_num(Some(get(&l, "feePct"))) > 0.0 {
             out += " · ";
             out += &(esc(&json!(js_replace(&(t("payment_fee_note_withdraw")), "{value}", &(text(get(&l, "feePct")))))));
             }
@@ -1752,63 +1259,8 @@ pub(crate) fn render(root: &Path, name: &str, l: &Value, lang: &str, stamp: &str
 }
 
 pub(crate) mod night6 {
-//! night-batch-6 পেজসমূহ native Rust-এ; registration partials.rs-এ।
 use super::super::*;
 
-/// t.xxx (locale table-এর ঘর, <%= %> escape সহ); ঘর না থাকলে খালি
-fn tp(table: &Value, key: &str) -> String { esc(table.get(key).unwrap_or(&Value::Null)) }
-/// t.xxx-এর কাঁচা মান; ঘর না থাকলে খালি
-fn tval(table: &Value, key: &str) -> String { text(table.get(key).unwrap_or(&Value::Null)) }
-/// String(t.xxx): ঘর না থাকলে "undefined", null হলে "null"
-fn tval_undef(table: &Value, key: &str) -> String { string_of(table.get(key)) }
-/// new Date(v).toLocaleString('en-GB'|'bn-BD')
-fn gb_bn(v: Option<&Value>, en: bool) -> String { if en { gb_datetime(v) } else { locale_date(v, false) } }
-/// new Date(v).toLocaleString('en-GB'|'bn-BD', { timeZone: 'Asia/Dhaka' })
-fn dhaka_locale(v: &Value, en_gb: bool) -> String {
-    let Some(ms) = date_ms(Some(v)) else { return "Invalid Date".into() };
-    let (y, m, d, h, min, sec) = ymd_hms(ms + 6 * 3_600_000);
-    if en_gb { format!("{d:02}/{m:02}/{y}, {h:02}:{min:02}:{sec:02}") }
-    else {
-        let h12 = if h % 12 == 0 { 12 } else { h % 12 };
-        bangla_digits(&format!("{d}/{m}/{y}, {h12}:{min:02}:{sec:02} {}", if h < 12 { "AM" } else { "PM" }))
-    }
-}
-/// admin/tickets dt(): en-GB অথবা —
-fn dt_gb(v: &Value) -> String { if truthy(v) { gb_datetime(Some(v)) } else { "—".into() } }
-/// s[0].toUpperCase()
-fn first_upper(v: &Value) -> String {
-    text(v).chars().next().map(|c| c.to_uppercase().collect()).unwrap_or_default()
-}
-/// Number(v).toLocaleString('en-US'|'bn-BD', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-fn fmt2(v: &Value, en: bool) -> String {
-    let n = js_num(Some(v));
-    if n.is_nan() { return "NaN".into(); }
-    if !n.is_finite() { return format!("{}∞", if n < 0.0 { "-" } else { "" }); }
-    let s = format!("{:.2}", n.abs());
-    let (whole, frac) = s.split_once('.').unwrap_or((&s, "00"));
-    let out = format!("{}{}.{frac}", if n < 0.0 { "-" } else { "" }, group_num(whole, en));
-    if en { out } else { bangla_digits(&out) }
-}
-/// Number#toFixed(0)
-fn to_fixed0(n: f64) -> String {
-    if n.is_nan() { return "NaN".into(); }
-    if n.is_infinite() { return if n < 0.0 { "-Infinity".into() } else { "Infinity".into() }; }
-    format!("{}", (n + 0.5).floor() as i64)
-}
-/// toLocaleDateString('en-GB'|'bn-BD', { timeZone: 'Asia/Dhaka', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }); ms ঢাকার সময়ে সরানো
-fn long_day(ms: i64, en: bool) -> String {
-    let (y, m, d, ..) = ymd_hms(ms);
-    let wd = ((ms.div_euclid(86_400_000) % 7) + 11) % 7;
-    if en {
-        const WD: [&str; 7] = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
-        const MO: [&str; 12] = ["January","February","March","April","May","June","July","August","September","October","November","December"];
-        format!("{}, {d} {} {y}", WD[wd as usize], MO[(m - 1) as usize])
-    } else {
-        const WD: [&str; 7] = ["রবিবার","সোমবার","মঙ্গলবার","বুধবার","বৃহস্পতিবার","শুক্রবার","শনিবার"];
-        const MO: [&str; 12] = ["জানুয়ারি","ফেব্রুয়ারি","মার্চ","এপ্রিল","মে","জুন","জুলাই","আগস্ট","সেপ্টেম্বর","অক্টোবর","নভেম্বর","ডিসেম্বর"];
-        bangla_digits(&format!("{}, {d} {}, {y}", WD[wd as usize], MO[(m - 1) as usize]))
-    }
-}
 
 /// night-batch-6 পেজসমূহ — আলাদা function, নইলে render()-এর stack frame overflow হয়
 #[inline(never)]

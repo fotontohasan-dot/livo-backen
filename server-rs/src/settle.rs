@@ -240,7 +240,7 @@ impl<'a> Book<'a> {
         }
         let back: Vec<f64> = self.legs(market, None).await?.into_iter().filter(|r| *r > 0.0).collect();
         count += back.len();
-        total += back.iter().sum::<f64>();
+        total += back.iter().fold(0.0, |a: f64, b| a + b);
         self.run("UPDATE markets SET status = 'void', updated_at = NOW() WHERE id = $1", &[&market]).await?;
         Some(Some((count, total)))
     }

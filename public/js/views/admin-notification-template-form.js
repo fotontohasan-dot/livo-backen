@@ -36,14 +36,14 @@
         const testResult = document.getElementById('testResult');
         testSendBtn.addEventListener('click', async () => {
           const target = document.getElementById('testTarget').value.trim();
-          if (!target) { testResult.innerHTML = '<span class="u-danger">' + T('ajs_target_required') + '</span>'; return; }
+          if (!target) { testResult.innerHTML = '<span class="u-danger">' + escHtml(T('ajs_target_required')) + '</span>'; return; }
           testSendBtn.disabled = true;
-          testResult.innerHTML = '<span class="u-text-2">' + T('ajs_sending') + '</span>';
+          testResult.innerHTML = '<span class="u-text-2">' + escHtml(T('ajs_sending')) + '</span>';
           try {
             const res = await fetch('/admin/notification-templates/' + tmplId + '/test-send', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ target }) });
             const data = await res.json();
             if (!data.success) throw new Error(data.error || T('ajs_test_send_failed'));
-            testResult.innerHTML = '<span class="u-success font-medium">✅ ' + escHtml(data.message || T('ajs_sent')) + (data.simulated ? ' <span class=\'u-warning\'>(' + T('ajs_simulated') + ')</span>' : '') + '</span>';
+            testResult.innerHTML = '<span class="u-success font-medium">✅ ' + escHtml(data.message || T('ajs_sent')) + (data.simulated ? ' <span class=\'u-warning\'>(' + escHtml(T('ajs_simulated')) + ')</span>' : '') + '</span>';
           } catch (e) {
             testResult.innerHTML = '<span class="u-danger">❌ ' + escHtml(e.message) + '</span>';
           } finally {

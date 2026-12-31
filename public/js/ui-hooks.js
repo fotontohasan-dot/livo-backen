@@ -205,8 +205,8 @@
     document.querySelectorAll('[data-href]').forEach(function (el) {
       el.addEventListener('click', function () {
         var href = el.getAttribute('data-href') || '';
-        if (href.charAt(0) !== '/' || href.charAt(1) === '/') return;
-        location.href = href;
+        if (!/^\/(?![/\\])/.test(href)) return; // ব্রাউজার "/\\" কেও "//" ধরে
+        location.href = '/' + href.slice(1).replace(/[<>"']/g, encodeURIComponent);
       });
     });
 

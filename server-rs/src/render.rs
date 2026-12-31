@@ -1,20 +1,14 @@
-//! EJS পাতা বানানো। টেমপ্লেট (views/*.ejs) আগের মতোই থাকে; ভেতরের ছোট JavaScript QuickJS-এ চলে, Node লাগে না।
-//! সেখান থেকে শুধু views/, locales/ আর allowed-এর তিনটা ফাইল পড়া যায়।
-use rquickjs::{CatchResultExt, Context, Function, Runtime};
-use serde_json::Value;
-use std::path::{Path, PathBuf};
+//! পাতা বানানো: পাঠানো তথ্যের সাথে ভাষা, মেনু ও অনুমতি জুড়ে partials.rs-এর Rust কোডে দেয়।
+use crate::partials;
+use serde_json::{json, Map, Number, Value};
+use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc;
-use std::time::{Duration, Instant};
 use tokio::sync::oneshot;
-
-/// একটা পাতায় এর বেশি সময় লাগলে থামিয়ে দেওয়া হয়
-const LONGEST: Duration = Duration::from_secs(2);
-const MEMORY: usize = 256 * 1024 * 1024;
 
 struct Job {
     view: &'static str,
-    data: String,
+    data: Value,
     english: bool,
     /// ভাষার ফাইলের সংস্করণ
     stamp: String,
@@ -27,7 +21,6 @@ pub struct Renderer {
 }
 
 impl Renderer {
-    /// production না হলে টেমপ্লেট বদলালে প্রতিবার নতুন করে পড়ে
     pub fn new(root: &Path, production: bool) -> Renderer {
         let root = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
         let count = std::thread::available_parallelism().map_or(2, |n| n.get()).clamp(2, 4);
@@ -45,7 +38,7 @@ impl Renderer {
     pub async fn page(&self, view: &'static str, data: &Value, english: bool, stamp: String) -> Option<String> {
         let (done, wait) = oneshot::channel();
         let i = self.next.fetch_add(1, Ordering::Relaxed) % self.workers.len();
-        self.workers[i].send(Job { view, data: clean(data).to_string(), english, stamp, done }).ok()?;
+        self.workers[i].send(Job { view, data: data.clone(), english, stamp, done }).ok()?;
         wait.await.ok()?
     }
 }
@@ -82,7 +75,7 @@ fn clean(data: &Value) -> Value {
 }
 
 fn number_rules() -> Value {
-    serde_json::json!({"SETTING_RULES":{
+    json!({"SETTING_RULES":{
       "min_bet":{"min":1,"max":10000000,"decimals":2},"max_bet":{"min":1,"max":10000000,"decimals":2},
       "max_win":{"min":1,"max":1000000000,"decimals":0},"min_deposit":{"min":1,"max":10000000,"decimals":2},
       "max_deposit":{"min":100,"max":10000000,"decimals":0},"min_withdraw":{"min":1,"max":10000000,"decimals":2},
@@ -94,7 +87,7 @@ fn number_rules() -> Value {
 fn runners(m: &Value, mtch: &Value) -> Value {
     let odds = &m["odds"];
     if odds.is_number() || odds.is_string() {
-        return serde_json::json!([{"key":"","label":m["name"],"odd":odds}]);
+        return json!([{"key":"","label":m["name"],"odd":odds}]);
     }
     let a = mtch["team_a"].as_str().filter(|x| !x.is_empty()).unwrap_or("Team A");
     let b = mtch["team_b"].as_str().filter(|x| !x.is_empty()).unwrap_or("Team B");
@@ -114,79 +107,168 @@ fn runners(m: &Value, mtch: &Value) -> Value {
             (_, "even") => "Even".into(), (_, "yes") => "Yes".into(), (_, "no") => "No".into(),
             (_, "draw") => "Draw".into(), _ => key.clone(),
         };
-        serde_json::json!({"key":key,"label":label,"odd":odds.get(key).cloned().unwrap_or(Value::Null)})
+        json!({"key":key,"label":label,"odd":odds.get(key).cloned().unwrap_or(Value::Null)})
     }).collect::<Vec<_>>().into()
 }
 
-/// শুধু এই জায়গার ফাইল
-fn allowed(root: &Path, path: &str) -> Option<PathBuf> {
-    let p = Path::new(path);
-    let inside = ["views", "locales"].iter().any(|d| p.starts_with(root.join(d)));
-    (inside && !path.contains("..")).then(|| p.to_path_buf())
+/// JavaScript-এর মতো সংখ্যা: 5.0 → 5, -0 → 0, 2^53-এর বড় পূর্ণ সংখ্যা কাছাকাছি মানে
+fn number(n: &Number) -> Value {
+    const SAFE: f64 = 9_007_199_254_740_992.0;
+    let Some(f) = n.as_f64() else { return n.clone().into() };
+    if (n.is_i64() || n.is_u64()) && f.abs() < SAFE {
+        return n.clone().into();
+    }
+    if f == 0.0 {
+        return 0.into();
+    }
+    match f {
+        _ if f.fract() != 0.0 => n.clone().into(),
+        f if f.abs() < i64::MAX as f64 => (f as i64).into(),
+        f if f > 0.0 && f < u64::MAX as f64 => (f as u64).into(),
+        _ => f.into(),
+    }
+}
+/// তারিখ `{"$d": মিলিসেকেন্ড}` → "2026-01-02T03:04:05.000Z", সংখ্যার মতো চাবি আগে (JavaScript-এর নিয়ম)
+fn plain(v: Value) -> Value {
+    match v {
+        Value::Number(n) => number(&n),
+        Value::Array(a) => a.into_iter().map(plain).collect(),
+        Value::Object(o) => {
+            if let Some(d) = o.get("$d") {
+                return match d { Value::Null => Some(0), d => d.as_f64().map(|ms| ms.trunc() as i64) }.map_or(Value::Null, |ms| crate::partials::iso_time(&json!(ms)).into());
+            }
+            let index = |k: &str| k.parse::<u32>().ok().filter(|n| *n != u32::MAX && n.to_string() == k);
+            let (mut first, rest): (Vec<_>, Vec<_>) = o.into_iter().map(|(k, v)| (k, plain(v))).partition(|(k, _)| index(k).is_some());
+            first.sort_by_key(|(k, _)| index(k));
+            Value::Object(first.into_iter().chain(rest).collect())
+        }
+        v => v,
+    }
+}
+
+/// পাতা যা যা দেখে: ভাষার `rm_` লেখা, মেনু, অনুমতি আর পাঠানো তথ্য
+fn locals(root: &Path, name: &str, data: Value, lang: &str, stamp: &str) -> Value {
+    let table = partials::locale(root, lang, stamp);
+    let some = |prefix: &str| -> Value { table.as_object().into_iter().flatten().filter(|(k, _)| k.starts_with(prefix)).map(|(k, v)| (k.clone(), v.clone())).collect::<Map<_, _>>().into() };
+    let mut l = Map::new();
+    l.insert("rmLabels".into(), some("rm_"));
+    l.insert("lang".into(), lang.into());
+    if let Value::Object(o) = plain(data) { l.extend(o); }
+    let admin = l.shift_remove("$admin").filter(Value::is_object);
+    let boss = admin.as_ref().is_some_and(|a| a["boss"].as_bool() == Some(true));
+    let can = |key: &str| admin.as_ref().is_none_or(|a| boss || a["permissions"][key].as_bool() == Some(true));
+    let menu = admin.as_ref().map(|a| Menu::new(root, a, boss, lang, stamp));
+    if let Some(m) = &menu {
+        l.insert("adminJsLabels".into(), some("ajs_"));
+        l.insert("adminNav".into(), m.nav.clone());
+        l.insert("adminFullPath".into(), m.path.clone().into());
+        l.insert("adminIsSuperAdmin".into(), boss.into());
+    }
+    l.insert("__canHealth".into(), can("system_diagnostics_view").into());
+    if let Some((active, close, cans)) = partials::menu_of(name) {
+        let active = if name == "payment-admin" && l.get("tab").and_then(Value::as_str) == Some("withdraw") { "payments-withdraw" } else { active };
+        let at = |active: Value| menu.as_ref().map_or(Value::Null, |m| m.place(&active));
+        l.insert("__palette".into(), menu.as_ref().map_or(Value::Null, |m| m.palette(&can)));
+        l.insert("__resolved".into(), at(active.into()));
+        if close {
+            let own = l.get("active").cloned().unwrap_or(Value::Null);
+            l.insert("__resolvedClose".into(), at(own));
+        }
+        if !cans.is_empty() {
+            l.insert("__can".into(), cans.iter().map(|k| (k.to_string(), can(k).into())).collect::<Map<_, _>>().into());
+        }
+    }
+    l.into()
+}
+
+/// অ্যাডমিনের মেনু: কাঠামো admin_nav.rs-এ, লেখা এখানে বসে
+struct Menu {
+    nav: Value,
+    path: String,
+    query: Value,
+    permissions: Value,
+    boss: bool,
+    own: std::sync::Arc<Value>,
+    bn: std::sync::Arc<Value>,
+    en: std::sync::Arc<Value>,
+}
+fn nav(op: &str, args: Value) -> Value {
+    crate::admin_nav::call(&json!({ "op": op, "args": args }))
+}
+/// লেখা না থাকলে চাবিটাই
+fn word(table: &Value, key: &Value) -> Value {
+    key.as_str().map_or(Value::Null, |k| table.get(k).and_then(Value::as_str).filter(|v| !v.is_empty()).unwrap_or(k).into())
+}
+impl Menu {
+    fn new(root: &Path, admin: &Value, boss: bool, lang: &str, stamp: &str) -> Menu {
+        let path = admin["path"].as_str().unwrap_or("").trim_end_matches('/');
+        let permissions = if admin["permissions"].is_object() { admin["permissions"].clone() } else { json!({}) };
+        let query = if admin["query"].is_object() { admin["query"].clone() } else { json!({}) };
+        let table = |lang| partials::locale(root, lang, stamp);
+        Menu { nav: nav("navFor", json!([boss, permissions])), path: if path.is_empty() { "/" } else { path }.into(), query, permissions, boss, own: table(lang), bn: table("bn"), en: table("en") }
+    }
+    /// এই পাতা মেনুর কোথায়: ট্যাব, উপরের পথ, নাম, বর্ণনা
+    fn place(&self, active: &Value) -> Value {
+        let t = |k: &Value| word(&self.own, k);
+        let active = if active.as_str() == Some("") { &Value::Null } else { active };
+        let cur = nav("resolve", json!([self.nav, self.path, self.query, active]));
+        let tabs: Vec<Value> = nav("tabsFor", json!([cur])).as_array().into_iter().flatten()
+            .map(|tb| json!({ "href": tb["href"], "label": if tb["labelKey"].is_string() { t(&tb["labelKey"]) } else { tb["label"].clone() }, "icon": tb["icon"], "active": tb["active"], "badge": tb["badge"] })).collect();
+        let (mut crumbs, mut title, mut desc) = (Vec::new(), Value::Null, Value::Null);
+        if cur.is_object() {
+            let tab = !cur["tab"].is_null();
+            crumbs.push(json!({ "label": t(&cur["group"]["labelKey"]) }));
+            if tab || cur["group"]["items"].as_array().is_some_and(|i| i.len() > 1) {
+                let href = Some(cur["item"]["href"].clone()).filter(|h| h.as_str().is_some_and(|h| !h.is_empty())).unwrap_or_else(|| nav("hrefOf", json!([cur["item"]])));
+                crumbs.push(json!({ "label": t(&cur["item"]["labelKey"]), "href": href }));
+            }
+            if tab { crumbs.push(json!({ "label": t(&cur["tab"]["labelKey"]) })); }
+            title = t(&cur["item"]["labelKey"]);
+            desc = t(&cur["item"]["descKey"]);
+        }
+        json!({ "current": cur, "tabs": tabs, "breadcrumb": crumbs, "title": title, "desc": desc })
+    }
+    /// খোঁজার তালিকা
+    fn palette(&self, can: &dyn Fn(&str) -> bool) -> Value {
+        let t = |k: &Value| word(&self.own, k);
+        let both = |keys: &[Value]| keys.iter().flat_map(|k| [word(&self.bn, k), word(&self.en, k)]).map(|w| w.as_str().unwrap_or("").to_string()).collect::<Vec<_>>().join(" ").to_lowercase();
+        let items: Vec<Value> = nav("paletteIndex", json!([self.nav])).as_array().into_iter().flatten().map(|e| {
+            let named = |key: &str, plain: &str| if e[key].is_string() { t(&e[key]) } else { e[plain].clone() };
+            json!({ "kind": e["kind"], "href": e["href"], "label": named("labelKey", "label"), "group": named("groupKey", "group"), "icon": e["icon"], "words": both(e["wordKeys"].as_array().map_or(&[], Vec::as_slice)) })
+        }).collect();
+        let actions: Vec<Value> = nav("quickActionsFor", json!([self.boss, self.permissions])).as_array().into_iter().flatten().map(|a| {
+            json!({ "id": a["id"], "type": a["type"], "href": a["href"], "icon": a["icon"], "danger": a["danger"].as_bool() == Some(true), "label": t(&a["labelKey"]), "words": both(std::slice::from_ref(&a["labelKey"])), "confirm": t(&a["confirmKey"]) })
+        }).collect();
+        json!({ "items": items, "actions": actions, "canSearchUsers": can("users_view"), "canSearchTx": can("payments_view") || can("reports_view") })
+    }
+}
+
+/// নিজেদের JS ও CSS-এর ঠিকানায় ডিপ্লয়ের চিহ্ন: `<script src="/js/a.js"` → `/js/a.js?v=…`
+fn stamped(html: &str, version: &str) -> String {
+    static ASSET: std::sync::OnceLock<regex_lite::Regex> = std::sync::OnceLock::new();
+    let find = ASSET.get_or_init(|| regex_lite::Regex::new(r#"(<(?:script|link)\b[^>]*?\b(?:src|href)=")(/(?:js|css)/[^"?]+\.(?:js|css))(")"#).unwrap());
+    let version = partials::encode_uri(version);
+    find.replace_all(html, |c: &regex_lite::Captures| format!("{}{}?v={version}{}", &c[1], &c[2], &c[3])).into_owned()
+}
+
+fn build(root: &Path, job: &Job) -> Option<String> {
+    let name = partials::name_of(job.view)?;
+    let lang = if job.english { "en" } else { "bn" };
+    let l = locals(root, name, clean(&job.data), lang, &job.stamp);
+    let own = l["lang"].as_str().filter(|l| !l.is_empty()).unwrap_or("bn");
+    let version = l["assetVersion"].as_str().unwrap_or("undefined");
+    Some(stamped(&partials::render_value(root, name, &l, own, &job.stamp), version))
 }
 
 fn work(root: &Path, production: bool, jobs: &mpsc::Receiver<Job>) {
-    let started = std::rc::Rc::new(std::cell::Cell::new(Instant::now()));
-    let ready = (|| -> Result<(Runtime, Context), String> {
-        let text = |e: rquickjs::Error| e.to_string();
-        let runtime = Runtime::new().map_err(text)?;
-        runtime.set_memory_limit(MEMORY);
-        runtime.set_max_stack_size(4 * 1024 * 1024);
-        let clock = started.clone();
-        runtime.set_interrupt_handler(Some(Box::new(move || clock.get().elapsed() > LONGEST)));
-        let context = Context::full(&runtime).map_err(text)?;
-        started.set(Instant::now() + Duration::from_secs(10));
-        context.with(|ctx| -> Result<(), String> {
-            let g = ctx.globals();
-            let base = root.to_path_buf();
-            let read = Function::new(ctx.clone(), move |p: String| -> rquickjs::Result<String> {
-                if let Some(name) = crate::partials::name_for_path(&p) { return Ok(crate::partials::shim(name)); }
-                allowed(&base, &p).and_then(|p| std::fs::read_to_string(p).ok()).ok_or_else(|| rquickjs::Error::new_from_js_message("path", "file", p))
-            });
-            let base = root.to_path_buf();
-            let exists = Function::new(ctx.clone(), move |p: String| crate::partials::name_for_path(&p).is_some() || allowed(&base, &p).is_some_and(|p| p.is_file()));
-            g.set("__read", read.map_err(text)?).map_err(text)?;
-            g.set("__exists", exists.map_err(text)?).map_err(text)?;
-            let number = Function::new(ctx.clone(), |v: String| serde_json::from_str::<Value>(&v).map_or_else(|_| "null".into(), |v| livo_core::money::parse_number(&v).to_string()));
-            g.set("__number", number.map_err(text)?).map_err(text)?;
-            let ui = Function::new(ctx.clone(), |v: String| serde_json::from_str::<Value>(&v).map_or_else(|_| "null".into(), |v| crate::admin_ui::call(&v).to_string()));
-            g.set("__adminUi", ui.map_err(text)?).map_err(text)?;
-            let nav = Function::new(ctx.clone(), |v: String| serde_json::from_str::<Value>(&v).map_or_else(|_| "null".into(), |v| crate::admin_nav::call(&v).to_string()));
-            g.set("__adminNav", nav.map_err(text)?).map_err(text)?;
-            let base = root.to_path_buf();
-            let partial = Function::new(ctx.clone(), move |name: String, locals: String, lang: String, stamp: String| crate::partials::render(&base, &name, &locals, &lang, &stamp));
-            g.set("__partial", partial.map_err(text)?).map_err(text)?;
-            g.set("__ROOT", root.to_string_lossy().into_owned()).map_err(text)?;
-            g.set("__EJS", include_str!("../js/ejs.cjs")).map_err(text)?;
-            g.set("__EJS_UTILS", include_str!("../js/ejs-utils.cjs")).map_err(text)?;
-            for source in [include_str!("../js/intl.js"), include_str!("../js/page.js")] {
-                ctx.eval::<(), _>(source).catch(&ctx).map_err(|e| e.to_string())?;
-            }
-            Ok(())
-        })?;
-        Ok((runtime, context))
-    })();
-    let (_runtime, context) = match ready {
-        Ok(r) => r,
-        Err(e) => {
-            eprintln!("[page] পাতা বানানোর ইঞ্জিন চালু হয়নি: {e}");
-            return;
-        }
-    };
     // STRIP_HTML_COMMENTS: production-এ HTML comment পাঠানো হয় না
     let strip = std::env::var("STRIP_HTML_COMMENTS").ok().filter(|v| !v.is_empty()).map_or(production, |v| v == "true");
     while let Ok(job) = jobs.recv() {
-        started.set(Instant::now());
-        let html = context.with(|ctx| {
-            let page: Function = ctx.globals().get("__page").ok()?;
-            match page.call::<_, String>((job.view, job.data, if job.english { "en" } else { "bn" }, job.stamp, !production)).catch(&ctx) {
-                Ok(html) => Some(html),
-                Err(e) => {
-                    eprintln!("[page] {}: {}", job.view, e.to_string().replace('\n', " ⏎ ").chars().take(900).collect::<String>());
-                    None
-                }
-            }
-        });
+        // একটা পাতা ভাঙলে শুধু সেটাই ব্যর্থ হয়, পরেরগুলো চলে
+        let html = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| build(root, &job))).ok().flatten();
+        if html.is_none() {
+            eprintln!("[page] {}: পাতা বানানো যায়নি", job.view);
+        }
         let _ = job.done.send(html.map(|h| if strip { strip_html_comments(&h) } else { h }));
     }
 }
@@ -263,33 +345,46 @@ mod tests {
 
     #[test]
     fn cleans_secrets_in_rust() {
-        let data = serde_json::json!({"logs":[{"details":"token=abc123 ok"},{"details":{"password":"x","n":1}},{"details":null}],"$clean":{"logs":"details"}});
-        assert_eq!(clean(&data), serde_json::json!({"logs":[{"details":"token=[REDACTED] ok"},{"details":{"password":"[REDACTED]","n":1}},{"details":null}]}));
-        assert_eq!(clean(&serde_json::json!({"a":1})), serde_json::json!({"a":1}));
+        let data = json!({"logs":[{"details":"token=abc123 ok"},{"details":{"password":"x","n":1}},{"details":null}],"$clean":{"logs":"details"}});
+        assert_eq!(clean(&data), json!({"logs":[{"details":"token=[REDACTED] ok"},{"details":{"password":"[REDACTED]","n":1}},{"details":null}]}));
+        assert_eq!(clean(&json!({"a":1})), json!({"a":1}));
     }
 
     #[test]
     fn runners_and_rules_in_rust() {
-        let d = clean(&serde_json::json!({"match":{"team_a":"A","team_b":"B"},"markets":[{"type":"double_chance","odds":{"1x":1.5,"x2":2}}],"$runners":true,"$rules":true}));
-        assert_eq!(d["markets"][0]["runners"][0]["label"], serde_json::json!("A or Draw"));
-        assert_eq!(d["numberRules"]["SETTING_DEFAULTS"]["min_bet"], serde_json::json!("10"));
+        let d = clean(&json!({"match":{"team_a":"A","team_b":"B"},"markets":[{"type":"double_chance","odds":{"1x":1.5,"x2":2}}],"$runners":true,"$rules":true}));
+        assert_eq!(d["markets"][0]["runners"][0]["label"], json!("A or Draw"));
+        assert_eq!(d["numberRules"]["SETTING_DEFAULTS"]["min_bet"], json!("10"));
     }
 
+    fn root() -> &'static Path { Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap() }
+
     #[tokio::test]
-    async fn native_partial_through_ejs_include() {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
-        let r = Renderer::new(root, false);
-        let html = r.page("partials/flash", &serde_json::json!({"success":["hi"],"lang":"bn"}), false, "1".into()).await.unwrap();
-        assert!(html.contains("alert-success") && html.contains("hi"), "{html}");
-        let html = r.page("admin/partials/ui/badge", &serde_json::json!({"badgeStatus":"pending","lang":"bn"}), false, "1".into()).await.unwrap();
-        assert!(html.contains("ui-badge--warning"), "{html}");
+    async fn every_part_answers() {
+        let r = Renderer::new(root(), false);
+        let html = r.page("partials/flash", &json!({"success":["hi"],"lang":"bn"}), false, "1".into()).await.unwrap();
+        assert!(html.contains("alert-success") && html.contains("hi"));
+        let html = r.page("admin/partials/ui/badge", &json!({"badgeStatus":"pending","lang":"bn"}), false, "1".into()).await.unwrap();
+        assert!(html.contains("ui-badge--warning"));
+        assert!(r.page("admin/নেই", &json!({}), false, "1".into()).await.is_none());
     }
     #[test]
-    fn stays_inside() {
-        let root = Path::new("/app");
-        assert!(allowed(root, "/app/views/a.ejs").is_some() && allowed(root, "/app/views/_lib/adminUi.js").is_some());
-        for bad in ["/app/.env", "/app/views/../.env", "/etc/passwd", "/app/utils/money.js", "views/a.ejs"] {
-            assert!(allowed(root, bad).is_none(), "{bad}");
-        }
+    fn like_javascript() {
+        let v = plain(json!({"b":1.0,"10":"x","2":{"$d":1767323045000i64},"n":-0.0,"big":9007199254740993i64,"half":0.5,"when":[{"$d":null}]}));
+        assert_eq!(v.to_string(), r#"{"2":"2026-01-02T03:04:05.000Z","10":"x","b":1,"n":0,"big":9007199254740992,"half":0.5,"when":["1970-01-01T00:00:00.000Z"]}"#);
+    }
+    #[test]
+    fn stamps_own_files_only() {
+        let html = r#"<script nonce="n" src="/js/a.js"></script><link rel="x" href="/css/b.css"><script src="https://x/js/a.js"></script><a href="/js/a.js">"#;
+        assert_eq!(stamped(html, "v 1"), r#"<script nonce="n" src="/js/a.js?v=v%201"></script><link rel="x" href="/css/b.css?v=v%201"><script src="https://x/js/a.js"></script><a href="/js/a.js">"#);
+    }
+    #[test]
+    fn menu_follows_permissions() {
+        let of = |boss: bool, p: Value| locals(root(), "admin-users", json!({"$admin":{"boss":boss,"permissions":p,"path":"/admin/users/","query":{}}}), "en", "1");
+        let low = of(false, json!({"users_view":true}));
+        assert_eq!((&low["adminFullPath"], &low["__can"]["users_ban"], &low["__canHealth"]), (&json!("/admin/users"), &json!(false), &json!(false)));
+        assert!(low["$admin"].is_null() && !low["__resolved"]["title"].is_null() && low["__palette"]["canSearchTx"] == json!(false));
+        assert!(of(true, json!({}))["adminNav"].as_array().unwrap().len() > low["adminNav"].as_array().unwrap().len());
+        assert!(locals(root(), "admin-users", json!({}), "en", "1")["__palette"].is_null());
     }
 }

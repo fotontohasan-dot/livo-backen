@@ -212,7 +212,7 @@ fn read<'a>(i: &Value, templates: impl Iterator<Item = &'a Template>) -> Option<
         Some(x) => Some(parse_time(x)?),
         None => None,
     };
-    let delta: f64 = t.sign.iter().map(|(k, s)| *s as f64 * money(k).unwrap_or(0.0)).sum();
+    let delta: f64 = t.sign.iter().map(|(k, s)| *s as f64 * money(k).unwrap_or(0.0)).fold(0.0, |a: f64, b| a + b);
     let phone = field("phone").unwrap_or("");
     let customer = normalize_phone(phone).map(String::from).or_else(|| t.key.ends_with(".agent_cash_out").then(|| masked_phone(phone)).flatten());
     let num = |v: Option<f64>| v.map_or(Value::Null, js::num);
