@@ -19,7 +19,7 @@ async function login(label, { user = {}, id = (u) => u.name, pass = PASS, byRust
     const r = await post(base, '/login', g, { identifier: id({ name, phone, email: extra.email }), password: pass, ...(opt.fields || {}) }, { ip, headers: opt.headers, cookie }); await settle();
     const sid = sidOf(r); out.push({ r, u, ip, sid, old: await session(g.sid), session: sid && await session(sid), traces: await traces(u.id, ip), hits: await hits(ip) });
   }
-  const [a, b] = out;
+  const [a, b] = out; for (let i = 0; i < 30 && a.hits !== b.hits; i++) { await new Promise((r) => setTimeout(r, 100)); b.hits = await hits(b.ip); } // Node গোনাটা উত্তরের পরে কমায়
   ok((a.r.rust || (!process.env.STRICT && !(byRust))), `${label}: উত্তর দিয়েছে ${a.r.rust ? 'Rust' : 'Node'} ${a.r.status}`);
   ok(a.r.status === b.r.status && a.r.body === b.r.body && a.r.headers.location === b.r.headers.location, `${label}: ${a.r.status} ${a.r.headers.location} ≠ ${b.r.status} ${b.r.headers.location}`);
   if (byRust) ok(shape(a.r) === shape(b.r), `${label}: হেডার\n  Rust ${shape(a.r)}\n  Node ${shape(b.r)}`);

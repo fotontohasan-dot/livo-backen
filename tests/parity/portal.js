@@ -44,6 +44,7 @@ const book = async (a) => ({
   devices: await rows('SELECT d.revoked_at IS NOT NULL AS r, d.user_agent FROM device_sessions d JOIN users u ON u.id = d.user_id WHERE u.agent_id = $1 ORDER BY d.id', [a.id]), logins: await rows('SELECT l.user_agent, l.is_new_device FROM login_logs l JOIN users u ON u.id = l.user_id WHERE u.agent_id = $1 ORDER BY l.id', [a.id]),
   tokens: await rows('SELECT t.kind, t.revoked_at IS NOT NULL AS r FROM refresh_tokens t JOIN users u ON u.id = t.user_id WHERE u.agent_id = $1 ORDER BY t.id', [a.id]), live: (await one("SELECT COUNT(*)::int AS n FROM user_sessions s JOIN users u ON u.id::text = s.sess->'user'->>'id' WHERE u.agent_id = $1", [a.id])).n
 });
+const rate = (a) => rows("SELECT split_part(key, ':', 2) AS k, hits FROM rate_limits WHERE key LIKE $1 OR key = $2 ORDER BY 1", [`rl:agent%${a.link_code}`, `rl:agent2fa:agent:${a.id}`]);
 /** make(side) → { a: এজেন্ট, s: সেশন, t: লেখা বদলের তালিকা, ... }; go(base, c) → উত্তর */
 async function pair(label, make, go, { rust = true, limit = false } = {}) {
   const got = [];
@@ -51,9 +52,10 @@ async function pair(label, make, go, { rust = true, limit = false } = {}) {
     const c = await make(side); const mark = (await one('SELECT COALESCE(MAX(id),0)::int AS n FROM admin_logs')).n; const r = await go(base, c); await wait(30);
     const a = c.a; const t = [[a.id, 'AG'], [a.username, 'ANAME'], [a.link_code, 'LINK'], [a.user_link_code, 'ULINK'], ...(c.t || []), ...(c.us || []).flatMap((u, i) => [[u.id, `U${i}`], [u.username, `UNAME${i}`]])]; const sid = sidOf(r) || (c.s && c.s.sid);
     if (/users\/\d+$/.test(r.headers.location || '')) t.push([r.headers.location.split('/').pop(), 'NEW']);
-    got.push({ r, t, c, sid, state: { book: await book(a), sess: sid && await sess(sid), old: c.s && sid !== c.s.sid ? await sess(c.s.sid) : 0, moved: !!c.s && sid !== c.s.sid, logs: await rows('SELECT admin_username, action_type, details FROM admin_logs WHERE id > $1 ORDER BY id', [mark]), rate: await rows("SELECT split_part(key, ':', 2) AS k, hits FROM rate_limits WHERE key LIKE $1 OR key = $2 ORDER BY 1", [`rl:agent%${a.link_code}`, `rl:agent2fa:agent:${a.id}`]) } });
+    got.push({ r, t, c, sid, state: { book: await book(a), sess: sid && await sess(sid), old: c.s && sid !== c.s.sid ? await sess(c.s.sid) : 0, moved: !!c.s && sid !== c.s.sid, logs: await rows('SELECT admin_username, action_type, details FROM admin_logs WHERE id > $1 ORDER BY id', [mark]), rate: await rate(a) } });
   }
-  const [x, y] = got; const text = (g, v) => hide(J(v, clock), g.t);
+  const [x, y] = got; for (let i = 0; !limit && i < 30 && J(x.state.rate) !== J(y.state.rate); i++) { await wait(100); y.state.rate = await rate(y.c.a); } // Node গোনাটা উত্তরের পরে কমায়
+  const text = (g, v) => hide(J(v, clock), g.t);
   ok((x.r.rust || (!process.env.STRICT && !(rust))), `${label}: উত্তর দিয়েছে ${x.r.rust ? 'Rust' : 'Node'} ${x.r.status} ${x.r.headers.location || ''}`); const [bx, by] = [hide(x.r.body, x.t), hide(y.r.body, y.t)]; let at = 0; while (at < bx.length && bx[at] === by[at]) at++;
   ok(x.r.status === y.r.status && bx === by, `${label}: ${x.r.status} ≠ ${y.r.status} @${at}\n  Rust ${bx.slice(Math.max(0, at - 60), at + 120)}\n  Node ${by.slice(Math.max(0, at - 60), at + 120)}`);
   const [hx, hy] = got.map((g) => hideShape(shape(g.r), (s) => hide(s, g.t))); ok(hx === hy, `${label}: হেডার\n  Rust ${hx}\n  Node ${hy}`);
