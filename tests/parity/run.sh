@@ -28,6 +28,8 @@ export SESSION_SECRET="${SESSION_SECRET:-parity_only_session_secret_parity_only_
 export PUBLIC_APP_URL=http://localhost:4200 TRUST_PROXY_HOPS=2 APP_ROOT="$ROOT"
 export PROVIDER_PARITY_SECRET=parity_provider_secret FEED_API_KEY=parity_feed_key_parity_feed_key_1234 METRICS_TOKEN=parity_metrics_token
 export FIREWALL_BAN_ENABLED=false
+# পুরনো সার্ভার bcrypt লেখে, তাই মেলানোর সময় একই; Argon2id-র পরীক্ষা tests/security/hard.js-এ, আর e2e-তে সেটাই চলে
+export ARGON2_WRITE="${ARGON2_WRITE:-false}"
 
 # নকল গেটওয়ে, Google, গেম-প্রোভাইডার ও Telegram; সব এই মেশিনেই
 export SSLCZ_IS_LIVE=false SSLCZ_STORE_ID=parity_store SSLCZ_STORE_PASSWD='parity&pass word' SSLCZ_FAKE_PORT=4290

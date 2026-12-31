@@ -27,7 +27,8 @@ pub fn find(path: &str) -> Option<Deed> {
             let id = crate::desk::number(n)?;
             match *what {
                 "download" => vault("vault-download", "BACKUP_DOWNLOAD", id),
-                "restore" => vault("vault-restore", "BACKUP_RESTORE", id),
+                // পুরো সাইট বদলে দেয়, নিজেকে বেশি ক্ষমতা দেওয়াও যায়: তাই শুধু সুপার অ্যাডমিন
+                "restore" => vault("vault-restore", "BACKUP_RESTORE", id).map(|d| Deed { permission: "super_admin", ..d }),
                 "delete" => vault("vault-delete", "BACKUP_DELETE", id),
                 _ => None,
             }

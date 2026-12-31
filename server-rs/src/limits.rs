@@ -24,7 +24,7 @@ pub const BETS: Limit = Limit { max: 60, window: Duration::from_secs(60) };
 pub const MODALS: Limit = Limit { max: 120, window: Duration::from_secs(60) };
 /// routes/walletCallback.js limiter, ওয়ালেট ও ঠিকানা ধরে
 pub const WALLET: Limit = Limit { max: 120, window: Duration::from_secs(60) };
-const MAX_KEYS: usize = 20_000;
+const MAX_KEYS: usize = 60_000;
 
 #[derive(Clone, PartialEq, Eq, Hash)]
 pub enum Who {
@@ -79,8 +79,12 @@ impl Counter {
         let mut m = self.0.lock().ok()?;
         if m.len() >= MAX_KEYS {
             m.retain(|_, v| v.1 > now);
-            if m.len() >= MAX_KEYS {
-                return None;
+            // অসংখ্য ঠিকানা থেকে একসাথে এলে নতুন কেউ আটকাবে না: কম অনুরোধের ঠিকানা ভুলে যাওয়া হয়, বেশি করা ঠিকানা ও ইউজার থাকে
+            for few in [2, 20, u32::MAX] {
+                if m.len() < MAX_KEYS / 2 {
+                    break;
+                }
+                m.retain(|who, v| v.0 > few || few < u32::MAX && matches!(who, Who::User(_)));
             }
         }
         let e = m.entry(who).or_insert((0, now + limit.window));
@@ -104,6 +108,17 @@ mod tests {
         assert!(c.hit(Who::User(2), &two).is_some());
         std::thread::sleep(Duration::from_millis(60));
         assert!(c.hit(Who::User(1), &two).is_some());
+        // খাতা ভরে গেলেও নতুন ঠিকানা ঢোকে, আর সীমা পেরোনো ঠিকানা ছাড় পায় না
+        let (c, few) = (Counter::default(), Limit { max: 30, window: Duration::from_secs(900) });
+        let ip = |n: u32| Who::Ip(IpAddr::V4((0x0a00_0000 + n).into()));
+        for _ in 0..40 {
+            c.hit(ip(u32::MAX >> 8), &few);
+        }
+        for n in 0..(MAX_KEYS as u32 * 2) {
+            assert!(c.hit(ip(n), &few).is_some());
+        }
+        assert!(c.hit(ip(u32::MAX >> 8), &few).is_none());
+        assert!(c.0.lock().unwrap().len() <= MAX_KEYS);
         assert!(Who::ip("2001:db8:0:1::1".parse().unwrap()) == Who::ip("2001:db8:0:ff::9".parse().unwrap()));
         assert!(Who::ip("2001:db8:0:1::1".parse().unwrap()) != Who::ip("2001:db8:1::1".parse().unwrap()));
     }

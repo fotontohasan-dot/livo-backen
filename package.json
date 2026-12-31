@@ -16,7 +16,8 @@
     "scan:secrets": "node scripts/scanSecrets.js",
     "scan:secrets:history": "node scripts/scanSecrets.js --history",
     "hooks:install": "git config core.hooksPath .githooks",
-    "test:security": "node tests/security/security-suite.js"
+    "test:security": "node tests/security/security-suite.js",
+    "test:hard": "node tests/security/hard.js"
   },
   "dependencies": {
     "@tailwindcss/postcss": "^4.3.5",

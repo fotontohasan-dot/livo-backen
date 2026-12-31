@@ -591,6 +591,8 @@ async fn run() -> Result<u8, BoxError> {
     let app = Arc::new(App { reads, guard: guard::Guard::from_env(cfg.hops), cfg, assets });
     let (stop, stopping) = signals::channel(false);
     let open = TaskTracker::new();
+    // একসাথে এর বেশি সংযোগ নিলে ৫১২ MB-তে মেমোরি ফুরিয়ে পুরো সাইট পড়ে যেত; বাড়তিগুলো সাথে সাথে বন্ধ
+    let room = Arc::new(tokio::sync::Semaphore::new(MOST_CONNECTIONS));
     let mut http = http1::Builder::new();
     // ধীরে পাঠানো হেডারে সংযোগ আটকে না থাকে (utils/serverTimeouts.js)
     http.timer(TokioTimer::new()).header_read_timeout(Duration::from_secs(30)).preserve_header_case(true);
@@ -606,6 +608,7 @@ async fn run() -> Result<u8, BoxError> {
                         continue;
                     }
                 };
+                let Ok(seat) = room.clone().try_acquire_owned() else { continue };
                 let _ = stream.set_nodelay(true);
                 let app = app.clone();
                 let service = service_fn(move |req| {
@@ -619,6 +622,7 @@ async fn run() -> Result<u8, BoxError> {
                 let conn = http.serve_connection(TokioIo::new(stream), service).with_upgrades();
                 let mut stopping = stopping.clone();
                 open.spawn(async move {
+                    let _seat = seat;
                     let mut conn = std::pin::pin!(conn);
                     tokio::select! {
                         _ = conn.as_mut() => return,
@@ -641,6 +645,8 @@ async fn run() -> Result<u8, BoxError> {
     println!("✅ সার্ভার থেমেছে");
     Ok(0)
 }
+
+const MOST_CONNECTIONS: usize = 1500;
 
 /// ডাটাবেসের গঠন ও সীমিত ইউজার, সবার আগে। এখানে তখনো আর কোনো থ্রেড নেই, তাই পরিবেশের মান বদলানো নিরাপদ।
 fn schema_first() -> Result<(), String> {

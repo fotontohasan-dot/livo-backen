@@ -1,7 +1,8 @@
 # syntax=docker/dockerfile:1
 # সাইটের পুরো সার্ভার Rust-এ। Node লাগে শুধু বিল্ডের সময়, ব্রাউজারের CSS ও JS ছোট করতে; চলার ইমেজে Node নেই।
 
-FROM node:22-alpine AS browser
+# ইমেজ হুবহু এই কপিতে বাঁধা; নতুন নিরাপত্তা-প্যাচের PR Dependabot মাসে একবার খোলে
+FROM node:22-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400 AS browser
 WORKDIR /app
 COPY package*.json ./
 RUN npm ci --omit=dev
@@ -13,7 +14,7 @@ COPY public/ public/
 # ব্রাউজারে JS-এর মূল সোর্স কখনো যায় না, তাই ইমেজেও রাখা হয় না
 RUN npm run build && find public -name '*.js' -delete
 
-FROM rust:1-alpine AS server
+FROM rust:1-alpine@sha256:8d4d01b8a90fa378730b35ca7a07c6dae02c95a3b4ca5e4905807206f26ae997 AS server
 RUN apk add --no-cache musl-dev
 WORKDIR /src/server-rs
 COPY package.json /src/package.json
@@ -23,7 +24,7 @@ COPY scripts/sql/app_role.sql /src/scripts/sql/app_role.sql
 COPY server-rs/ ./
 RUN cargo build --release --locked && cp target/release/livo_server /livo_server
 
-FROM alpine:3.22
+FROM alpine:3.22@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f
 RUN addgroup -S livo && adduser -S livo -G livo
 WORKDIR /app
 ENV NODE_ENV=production

@@ -18,10 +18,17 @@ fn on(k: &str) -> bool {
 }
 
 /// শুধু staging ও ডেভেলপমেন্টে (db.js resolveSslConfig-এর মতো)
+/// যাচাই না করলেও দেখে রাখে, যাচাই চালু থাকলে সংযোগ হতো কি না; লগে একবার লেখে
 #[derive(Debug)]
-struct NoVerify(Arc<rustls::crypto::CryptoProvider>);
+struct NoVerify(Arc<rustls::crypto::CryptoProvider>, Option<Arc<rustls::client::WebPkiServerVerifier>>);
+static TOLD: std::sync::Once = std::sync::Once::new();
 impl ServerCertVerifier for NoVerify {
-    fn verify_server_cert(&self, _: &CertificateDer<'_>, _: &[CertificateDer<'_>], _: &ServerName<'_>, _: &[u8], _: UnixTime) -> Result<ServerCertVerified, rustls::Error> {
+    fn verify_server_cert(&self, cert: &CertificateDer<'_>, more: &[CertificateDer<'_>], name: &ServerName<'_>, ocsp: &[u8], now: UnixTime) -> Result<ServerCertVerified, rustls::Error> {
+        TOLD.call_once(|| match self.1.as_ref().map(|v| v.verify_server_cert(cert, more, name, ocsp, now)) {
+            Some(Ok(_)) => println!("⚠️ ডাটাবেসের সার্টিফিকেট যাচাই বন্ধ, কিন্তু সার্টিফিকেট আসল: যাচাই চালু করলেও সংযোগ হবে (docs/DATABASE_TLS.md)"),
+            Some(Err(e)) => println!("⚠️ ডাটাবেসের সার্টিফিকেট যাচাই বন্ধ, আর চালু করলে এখন সংযোগ হবে না: {e}"),
+            None => {}
+        });
         Ok(ServerCertVerified::assertion())
     }
     fn verify_tls12_signature(&self, m: &[u8], c: &CertificateDer<'_>, d: &DigitallySignedStruct) -> Result<HandshakeSignatureValid, rustls::Error> {
@@ -33,6 +40,10 @@ impl ServerCertVerifier for NoVerify {
     fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
         self.0.signature_verification_algorithms.supported_schemes()
     }
+}
+
+fn public_roots() -> RootCertStore {
+    RootCertStore { roots: webpki_roots::TLS_SERVER_ROOTS.to_vec() }
 }
 
 /// None = TLS ছাড়া
@@ -51,11 +62,11 @@ pub fn tls() -> Result<Option<ClientConfig>, String> {
     }
     let insecure = (production && on("DATABASE_SSL_INSECURE")) || (ca.is_empty() && (staging || !production));
     if insecure {
-        return Ok(Some(builder.dangerous().with_custom_certificate_verifier(Arc::new(NoVerify(provider))).with_no_client_auth()));
+        return Ok(Some(builder.dangerous().with_custom_certificate_verifier(Arc::new(NoVerify(provider.clone(), rustls::client::WebPkiServerVerifier::builder_with_provider(Arc::new(public_roots()), provider).build().ok()))).with_no_client_auth()));
     }
     let mut roots = RootCertStore::empty();
     if ca.is_empty() {
-        roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+        roots = public_roots();
     } else {
         for cert in CertificateDer::pem_slice_iter(ca.as_bytes()) {
             roots.add(cert.map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
@@ -133,6 +144,8 @@ pub async fn wide(tx: &impl tokio_postgres::GenericClient, scope: Option<&'stati
     tx.execute("SELECT set_config('app.scope', $1, true)", &[&scope]).await.noted().map(|_| ())
 }
 
+/// সংযোগ হতে বা সাড়া দিতে সর্বোচ্চ এতক্ষণ
+const ANSWER: Duration = Duration::from_secs(3);
 pub struct Db(Pool, /** সবসময় job */ bool);
 
 impl Db {
@@ -150,7 +163,11 @@ impl Db {
     }
     fn with(mut pg: tokio_postgres::Config, size: usize, longest_ms: u32, more: &str) -> Result<Db, String> {
         pg.connect_timeout(Duration::from_secs(3)).application_name("livo_server").options(format!("-c statement_timeout={longest_ms} -c default_transaction_read_only=off{more}"));
-        let recycle = ManagerConfig { recycling_method: RecyclingMethod::Fast };
+        // পথের মাঝে সংযোগ মরে গেলে কার্নেল নিজে ধরে; নইলে চলতি কোয়েরি অনেকক্ষণ ঝুলে থাকত
+        pg.keepalives_idle(Duration::from_secs(30)).keepalives_interval(Duration::from_secs(10)).keepalives_retries(3).tcp_user_timeout(Duration::from_secs(20));
+        // সারি-সুরক্ষায় get() নিজেই প্রতিবার একটা কোয়েরি চালায়; বাকিগুলো নেওয়ার আগে দেখে নেয় সংযোগটা সাড়া দেয় কি না
+        let job = !more.is_empty();
+        let recycle = ManagerConfig { recycling_method: if *GUARDED && !job { RecyclingMethod::Fast } else { RecyclingMethod::Verified } };
         let manager = match tls()? {
             Some(cfg) => {
                 pg.ssl_mode(SslMode::Require);
@@ -164,11 +181,11 @@ impl Db {
         let wait = Some(Duration::from_secs(5));
         let pool = Pool::builder(manager)
             .max_size(size)
-            .timeouts(Timeouts { wait, create: Some(Duration::from_secs(3)), recycle: wait })
+            .timeouts(Timeouts { wait, create: Some(ANSWER), recycle: Some(ANSWER) })
             .runtime(Runtime::Tokio1)
             .build()
             .map_err(|e| e.to_string())?;
-        Ok(Db(pool, !more.is_empty()))
+        Ok(Db(pool, job))
     }
 
     /// None = এখন সংযোগ নেই
@@ -182,7 +199,8 @@ impl Db {
         if *GUARDED && !self.1 {
             // আগের অনুরোধের পরিচয় মুছে এবারেরটা; অনুরোধের বাইরে হলে পেছনের কাজ
             let w = WHOSE.try_with(|w| w.borrow().clone()).unwrap_or(Whose { scope: "job", ..Whose::default() });
-            if say(&db, &w).await.is_none() {
+            // সাড়া না দেওয়া সংযোগ ফেলে দেওয়া হয়, পরের অনুরোধ নতুন পায়
+            if tokio::time::timeout(ANSWER, say(&db, &w)).await.ok().flatten().is_none() {
                 drop(Object::take(db));
                 return None;
             }

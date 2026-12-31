@@ -4,7 +4,7 @@
 //! টাকা দেওয়া শুরু (payments.rs Pay::Gateway) ও ব্রাউজারের ফেরাও এখানে। None = কিছুই হয়নি, কারণটা turned.rs জানায়।
 use http_body_util::{BodyExt, Limited};
 use hyper::http::request::Parts;
-use hyper::{Request, Response};
+use hyper::{Request, Response, StatusCode};
 use hyper_util::rt::TokioIo;
 use rustls::pki_types::ServerName;
 use rustls::{ClientConfig, RootCertStore};
@@ -262,9 +262,14 @@ impl Reads {
         let says = self.texts.get(crate::session::is_english(session.as_ref(), h))?;
         let accept = h.get("accept").and_then(|v| v.to_str().ok()).unwrap_or("");
         let user = session.as_ref().and_then(|s| s.user.as_ref()).map(|u| u.id);
-        let quota = match user {
-            Some(id) => (&USER, self.general.hit(Who::User(id), &USER)?),
-            None => (&GUEST, self.general.hit(Who::ip(ip), &GUEST)?),
+        let (who, limit) = user.map_or_else(|| (Who::ip(ip), &GUEST), |id| (Who::User(id), &USER));
+        // বাকি সব পথে turned.rs ৪২৯ দেয়, এই ঠিকানাগুলো সে ধরে না
+        let quota = match self.general.count(who, limit)? {
+            Ok(q) => (limit, q),
+            Err(reset) => {
+                let r = Reply { status: StatusCode::TOO_MANY_REQUESTS, content_type: "text/html; charset=utf-8", ..Reply::json("Too many requests, please try again later.".into()) };
+                return Some((self.reply(h, r, crate::assets::accepted(h).flatten(), None, (limit, (0, reset)))?, None));
+            }
         };
         let mut told = None;
         let (deposit, history) = ("/payment/deposit", "/payment/history");

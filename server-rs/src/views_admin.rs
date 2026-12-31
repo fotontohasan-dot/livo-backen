@@ -1451,10 +1451,13 @@ let row = |b: &Value| -> String {
             esc_html_q(&json!(or(get(b, "error_message"), ""))), t("ap5_failed"))
     };
     let id = js_str(b, "id");
+    // রিস্টোর শুধু সুপার অ্যাডমিনের (keep.rs)
+    let restore = if truthy(get(&l, "adminIsSuperAdmin")) {
+        format!("<form class=\"js1\" method=\"POST\" action=\"/admin/backups/{id}/restore\" data-pm-2fa-form data-confirm=\"{} ({})।\">{code_field}<button type=\"submit\" class=\"ui-btn ui-btn--soft-brand ui-btn--sm\">{}</button></form>", t("abk_restore_confirm"), esc_html_q(get(b, "type")), t("ap5_restore"))
+    } else { String::new() };
     let actions = if get(b, "status").as_str() == Some("completed") {
-        format!("<div class=\"flex gap-2 justify-end flex-wrap\">{code_box}<form class=\"js1\" method=\"POST\" action=\"/admin/backups/{id}/download\" data-pm-2fa-form>{code_field}<button type=\"submit\" class=\"ui-btn ui-btn--secondary ui-btn--sm\">{}</button></form><form class=\"js1\" method=\"POST\" action=\"/admin/backups/{id}/restore\" data-pm-2fa-form data-confirm=\"{} ({})।\">{code_field}<button type=\"submit\" class=\"ui-btn ui-btn--soft-brand ui-btn--sm\">{}</button></form><form class=\"js1\" method=\"POST\" action=\"/admin/backups/{id}/delete\" data-pm-2fa-form data-confirm=\"{}\">{code_field}<button type=\"submit\" class=\"ui-btn ui-btn--soft-danger ui-btn--sm\">{}</button></form></div>",
-            t("ap5_download"), t("abk_restore_confirm"), esc_html_q(get(b, "type")), t("ap5_restore"),
-            t("abk_delete_confirm"), t("ap5_delete"))
+        format!("<div class=\"flex gap-2 justify-end flex-wrap\">{code_box}<form class=\"js1\" method=\"POST\" action=\"/admin/backups/{id}/download\" data-pm-2fa-form>{code_field}<button type=\"submit\" class=\"ui-btn ui-btn--secondary ui-btn--sm\">{}</button></form>{restore}<form class=\"js1\" method=\"POST\" action=\"/admin/backups/{id}/delete\" data-pm-2fa-form data-confirm=\"{}\">{code_field}<button type=\"submit\" class=\"ui-btn ui-btn--soft-danger ui-btn--sm\">{}</button></form></div>",
+            t("ap5_download"), t("abk_delete_confirm"), t("ap5_delete"))
     } else {
         format!("{code_box}<form class=\"js1\" method=\"POST\" action=\"/admin/backups/{id}/delete\" data-pm-2fa-form data-confirm=\"{}\">{code_field}<button type=\"submit\" class=\"ui-btn ui-btn--soft-danger ui-btn--sm\">{}</button></form>",
             t("abk_delete_short"), t("ap5_delete"))

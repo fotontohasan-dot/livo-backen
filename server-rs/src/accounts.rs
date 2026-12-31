@@ -114,8 +114,9 @@ impl Accounts {
     }
 }
 
+/// নতুন hash Argon2id; পুরনো bcrypt আগের মতোই মেলে, ঠিক পাসওয়ার্ড দিলে নিজে বদলায়। ARGON2_WRITE=false দিলে bcrypt
 pub fn writes_argon() -> bool {
-    std::env::var("ARGON2_WRITE").is_ok_and(|v| v.eq_ignore_ascii_case("true"))
+    !std::env::var("ARGON2_WRITE").is_ok_and(|v| v.trim().eq_ignore_ascii_case("false"))
 }
 fn argon(plain: &str) -> Option<String> {
     use argon2::password_hash::{PasswordHasher, SaltString};
