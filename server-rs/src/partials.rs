@@ -191,6 +191,19 @@ const CONVERTED: &[(&str, &str)] = &[
     ("admin/system-settings.ejs", "admin-system-settings"),
     ("agent/panel.ejs", "agent-panel"),
     ("payment/wallet.ejs", "payment-wallet"),
+    ("extra/promotion.ejs", "extra-promotion"),
+    ("profile/modals/referral.ejs", "profile-modals-referral"),
+    ("profile/security.ejs", "profile-security"),
+    ("tournaments.ejs", "tournaments"),
+    ("games/lobby.ejs", "games-lobby"),
+    ("matches.ejs", "matches"),
+    ("notifications.ejs", "notifications"),
+    ("profile/badges.ejs", "profile-badges"),
+    ("profile/cards.ejs", "profile-cards"),
+    ("profile/contest.ejs", "profile-contest"),
+    ("profile/periodic.ejs", "profile-periodic"),
+    ("profile/rewards.ejs", "profile-rewards"),
+    ("profile/vip.ejs", "profile-vip"),
 ];
 
 
@@ -4219,6 +4232,8 @@ out += "\n        </div>\n      </div>\n    </div>\n  </div>\n</div>\n</body></h
         "admin-backups" | "admin-cron-jobs" | "admin-duplicate-accounts" | "admin-fraud-logs" | "admin-integrations" | "admin-matches" | "admin-system-settings" => views_admin::night3::render(root, name, &l, lang, stamp, &t, &te),
         "agent-panel" => views_agent::night3::render(root, name, &l, lang, stamp, &t, &te),
         "payment-wallet" => views_payment::night3::render(root, name, &l, lang, stamp, &t, &te),
+        "extra-promotion" | "profile-modals-referral" | "profile-security" | "tournaments" => views_user::night3::render(root, name, &l, lang, stamp, &t, &te),
+        "games-lobby" | "matches" | "notifications" | "profile-badges" | "profile-cards" | "profile-contest" | "profile-periodic" | "profile-rewards" | "profile-vip" => views_user::night4::render(root, name, &l, lang, stamp, &t, &te),
         _ => String::new(),
     }
 }
