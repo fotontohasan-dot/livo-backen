@@ -90,6 +90,7 @@ for t in $TESTS; do
   else
     (cd "$OLD" && NODE_OPTIONS="-r $OLD/tests/parity/stubGateway.js" PORT=$B_PORT BIND_HOST=127.0.0.1 exec node server.js) > "$LOGS/node.log" 2>&1 & B=$!
     up "$B_PORT" "$LOGS/node.log"
+    sleep 6 # চালুর ৫ সেকেন্ড পরে Node একবার সব গেমের ছবি নতুন করে বসায় (server.js); টেস্টের মাঝে সেটা হলে অমিল দেখাত
     (cd "$OLD" && NODE_URL=http://127.0.0.1:$B_PORT GATEWAY_URL=http://127.0.0.1:$A_PORT timeout 1500 node "tests/parity/$t.js") || { failed="$failed $t"; grep -aE "panicked|উত্তর তৈরি হয়নি" "$LOGS/rust.log" | sort | uniq -c | head || true; }
   fi
   stop $A $B; trap - EXIT
