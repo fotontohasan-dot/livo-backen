@@ -26,7 +26,9 @@ async function same(label, path, body, { byRust = true, last, headers, user } = 
     const id = (await q(`SELECT MAX(id) AS id FROM ${last === 'badges' ? 'bets' : 'accumulators'} WHERE user_id = $1`, [u.id])).rows[0].id;
     ok(await effectTable(`${last === 'badges' ? 'bet' : 'acca'}:${id}`, last), `${label}: গৌণ হিসাব শেষ হয়নি`);
   }
-  const [sa, sb] = [await full(a), await full(b)];
+  let [sa, sb] = [await full(a), await full(b)];
+  // Node ধাপের চিহ্ন (effect_log) আগে বসায়, কাজটা পরে করে (services/effectOnce.js); তাই শেষ কাজটুকু শেষ হওয়া পর্যন্ত অপেক্ষা
+  for (let i = 0; last && i < 50 && JSON.stringify(sa) !== JSON.stringify(sb); i++) { await new Promise((r) => setTimeout(r, 100)); [sa, sb] = [await full(a), await full(b)]; }
   for (const k of Object.keys(sa)) ok(JSON.stringify(sa[k]) === JSON.stringify(sb[k]), `${label} ${k}:\n  Rust ${JSON.stringify(sa[k])}\n  Node ${JSON.stringify(sb[k])}`);
   if (!byRust) ok(sa.bets.length + sa.accumulators.length === 0 && sa.users.coins === (user && user.coins ? user.coins : '100000.50'), `${label}: বাতিল বাজিতে টাকা কেটেছে ${sa.users.coins}`);
   return { a: sa, b: sb, users: [a, b] };
