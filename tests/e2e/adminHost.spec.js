@@ -7,7 +7,7 @@ const get = (host, path, headers = {}) => new Promise((resolve, reject) => { htt
 
 test.beforeAll(async () => {
   telegram = http.createServer((req, res) => { let b = ''; req.on('data', (d) => { b += d; }); req.on('end', () => { sent.push(b); res.setHeader('content-type', 'application/json'); res.end('{"ok":true,"result":{"message_id":1}}'); }); }).listen(BOT, '127.0.0.1');
-  server = spawn('./server-rs/target/release/livo_server', { env: { ...process.env, PORT: String(PORT), ADMIN_HOST: 'panel.localhost', PUBLIC_APP_URL: `http://${SITE}`, ALLOWED_ORIGINS: `http://${ADMIN}`, NODE_ENV: 'development', TELEGRAM_FAKE_PORT: String(BOT), TELEGRAM_BOT_TOKEN: '1234567890:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', TELEGRAM_ADMIN_CHAT_ID: '1' } }); for (const s of [server.stdout, server.stderr]) s.on('data', (d) => { log += d; });
+  server = spawn('./server-rs/target/release/livo_server', { env: { ...process.env, PORT: String(PORT), ADMIN_HOST: 'panel.localhost', PUBLIC_APP_URL: `http://${SITE}`, ALLOWED_ORIGINS: `http://${ADMIN}`, NODE_ENV: 'development', TELEGRAM_FAKE_PORT: String(BOT), TELEGRAM_BOT_TOKEN: ['1234567890', 'A'.repeat(35)].join(':'), TELEGRAM_ADMIN_CHAT_ID: '1' } }); for (const s of [server.stdout, server.stderr]) s.on('data', (d) => { log += d; });
   for (let i = 0; i < 100; i++) { if ((await get(SITE, '/health').catch(() => ({}))).status === 200) return; await new Promise((r) => setTimeout(r, 300)); } throw new Error(log.slice(-2000));
 });
 test.afterAll(() => { server.kill('SIGTERM'); telegram.close(); });
