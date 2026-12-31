@@ -204,6 +204,20 @@ const CONVERTED: &[(&str, &str)] = &[
     ("profile/periodic.ejs", "profile-periodic"),
     ("profile/rewards.ejs", "profile-rewards"),
     ("profile/vip.ejs", "profile-vip"),
+    ("admin/agent-detail.ejs", "admin-agent-detail"),
+    ("admin/analytics.ejs", "admin-analytics"),
+    ("admin/bot-logs.ejs", "admin-bot-logs"),
+    ("admin/deposits.ejs", "admin-deposits"),
+    ("admin/popups.ejs", "admin-popups"),
+    ("admin/audit-logs.ejs", "admin-audit-logs"),
+    ("admin/fraud-monitoring.ejs", "admin-fraud-monitoring"),
+    ("admin/password-resets.ejs", "admin-password-resets"),
+    ("admin/security-overview.ejs", "admin-security-overview"),
+    ("admin/system-diagnostics.ejs", "admin-system-diagnostics"),
+    ("admin/telegram.ejs", "admin-telegram"),
+    ("admin/withdrawals.ejs", "admin-withdrawals"),
+    ("admin/sms-deposit.ejs", "admin-sms-deposit"),
+    ("payment/admin-payment-methods.ejs", "payment-admin-payment-methods"),
 ];
 
 
@@ -262,6 +276,20 @@ pub fn shim(name: &str) -> String {
         "admin-integrations" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('integrations') : null",
         "admin-matches" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('matches') : null, __resolvedClose: typeof adminResolve === 'function' ? adminResolve(locals.active) : null",
         "admin-system-settings" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('system-settings') : null",
+        "admin-agent-detail" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('agents') : null, __resolvedClose: typeof adminResolve === 'function' ? adminResolve(locals.active) : null",
+        "admin-analytics" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('analytics') : null, __resolvedClose: typeof adminResolve === 'function' ? adminResolve(locals.active) : null",
+        "admin-bot-logs" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('bot-logs') : null",
+        "admin-deposits" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('deposits') : null",
+        "admin-popups" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('popups') : null, __resolvedClose: typeof adminResolve === 'function' ? adminResolve(locals.active) : null",
+        "admin-audit-logs" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('audit-logs') : null",
+        "admin-fraud-monitoring" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('fraud-monitoring') : null",
+        "admin-password-resets" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('password-resets') : null",
+        "admin-security-overview" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('security-overview') : null",
+        "admin-system-diagnostics" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('system-diagnostics') : null",
+        "admin-telegram" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('telegram') : null",
+        "admin-withdrawals" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('withdrawals') : null",
+        "admin-sms-deposit" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('sms-deposit') : null, __resolvedClose: typeof adminResolve === 'function' ? adminResolve(locals.active) : null",
+        "payment-admin-payment-methods" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('payment-methods') : null",
         _ => "",
     };
     format!("<%- __partial({name:?}, JSON.stringify(Object.assign({{}}, locals, {{__canHealth: typeof adminCan === 'function' ? adminCan('system_diagnostics_view') : true{extra}}})), locals.lang || 'bn', typeof __STAMP !== 'undefined' ? __STAMP : '') %>")
@@ -4234,6 +4262,9 @@ out += "\n        </div>\n      </div>\n    </div>\n  </div>\n</div>\n</body></h
         "payment-wallet" => views_payment::night3::render(root, name, &l, lang, stamp, &t, &te),
         "extra-promotion" | "profile-modals-referral" | "profile-security" | "tournaments" => views_user::night3::render(root, name, &l, lang, stamp, &t, &te),
         "games-lobby" | "matches" | "notifications" | "profile-badges" | "profile-cards" | "profile-contest" | "profile-periodic" | "profile-rewards" | "profile-vip" => views_user::night4::render(root, name, &l, lang, stamp, &t, &te),
+        "admin-agent-detail" | "admin-analytics" | "admin-bot-logs" | "admin-deposits" | "admin-popups" => views_admin::night4::render(root, name, &l, lang, stamp, &t, &te),
+        "admin-audit-logs" | "admin-fraud-monitoring" | "admin-password-resets" | "admin-security-overview" | "admin-system-diagnostics" | "admin-telegram" | "admin-withdrawals" | "admin-sms-deposit" => views_admin::night5::page(root, name, &l, locals_json, lang, stamp, &table, &t, &te).unwrap_or_default(),
+        "payment-admin-payment-methods" => views_payment::night5::page(root, name, &l, locals_json, lang, stamp, &table, &t, &te).unwrap_or_default(),
         _ => String::new(),
     }
 }

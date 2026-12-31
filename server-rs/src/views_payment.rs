@@ -1224,3 +1224,112 @@ mod tests {
 }
 
 }
+
+pub(crate) mod night5 {
+//! views_payment পেজ — native Rust rendering (আগে views/*.ejs ছিল)। partials::render থেকে ডাকা হয়।
+use super::super::*;
+use serde_json::{json, Value};
+use std::path::Path;
+
+#[inline(never)]
+#[allow(unused_variables)]
+pub(crate) fn page(root: &Path, name: &str, l: &Value, locals_json: &str, lang: &str, stamp: &str,
+                     table: &Value, t: &dyn Fn(&str) -> String, te: &dyn Fn(&str) -> String) -> Option<String> {
+    let l = l.clone();
+    Some(match name {
+        "payment-admin-payment-methods" => {
+
+            let eh = |v: &Value| esc_html_q(v);
+            let method_options = |selected: &Value| -> String {
+                get(&l, "methodKeys").as_array().cloned().unwrap_or_default().iter().map(|m|
+                    format!("<option value=\"{0}\"{1}>{0}</option>", eh(m),
+                        if strict_eq(Some(m), Some(selected)) { " selected" } else { "" })).collect() };
+            let account_type_options = |selected: &Value| -> String {
+                get(&l, "accountTypes").as_array().cloned().unwrap_or_default().iter().map(|a|
+                    format!("<option value=\"{0}\"{1}>{2}</option>", eh(a),
+                        if strict_eq(Some(a), Some(selected)) { " selected" } else { "" },
+                        eh(&json!(t(&format!("account_type_{}", text(a))))))).collect() };
+            let table_rows = {
+                let mut s = String::new();
+                for m in get(&l, "methods").as_array().cloned().unwrap_or_default() {
+                    let active = get(&m, "status").as_str() == Some("active");
+                    s += &format!("<tr><td><form class=\"pm-inline-form\" method=\"POST\" action=\"/payment/admin/payment-methods/{0}/update\" data-pm-2fa-form><input type=\"hidden\" name=\"twofa_code\" value=\"\" data-pm-2fa-target><select class=\"ui-select\" name=\"method\" aria-label=\"{1}\">{2}</select></td><td><input class=\"ui-input\" type=\"text\" name=\"account_number\" value=\"{3}\" aria-label=\"{4}\"></td><td><input class=\"ui-input\" type=\"text\" name=\"account_name\" value=\"{5}\" placeholder=\"—\"></td><td><select class=\"ui-select\" name=\"account_type\">{6}</select></td><td><span class=\"pm-badge {7}\">{8}</span></td><td class=\"pm-actions\"><input type=\"text\" class=\"ui-input pm-2fa-input pm-2fa-row\" data-pm-2fa-row inputmode=\"numeric\" autocomplete=\"one-time-code\" maxlength=\"11\" placeholder=\"🔐 {9}\" aria-label=\"{10}\"><input type=\"hidden\" name=\"status\" value=\"{11}\"><button type=\"submit\" class=\"ui-btn ui-btn-ghost pm-btn-sm\">{12}</button></form><form class=\"pm-inline-form\" method=\"POST\" action=\"/payment/admin/payment-methods/{0}/status\" data-pm-2fa-form><input type=\"hidden\" name=\"twofa_code\" value=\"\" data-pm-2fa-target><input type=\"hidden\" name=\"status\" value=\"{13}\"><button type=\"submit\" class=\"ui-btn ui-btn-ghost pm-btn-sm\">{14}</button></form><form class=\"pm-inline-form\" method=\"POST\" action=\"/payment/admin/payment-methods/{0}/delete\" data-pm-2fa-form data-confirm=\"{15}\"><input type=\"hidden\" name=\"twofa_code\" value=\"\" data-pm-2fa-target><button type=\"submit\" class=\"ui-btn ui-btn-danger pm-btn-sm\">{16}</button></form></td></tr>",
+                        string_of(m.get("id")), eh(&json!(t("payment_method_label"))),
+                        method_options(get(&m, "method")), eh(get(&m, "account_number")),
+                        eh(&json!(t("account_number_label"))), eh(&json!(or(get(&m, "account_name"), ""))),
+                        account_type_options(get(&m, "account_type")),
+                        if active { "pm-badge-on" } else { "pm-badge-off" },
+                        eh(&json!(t(if active { "status_active" } else { "status_inactive" }))),
+                        eh(&json!(t("admin_2fa_stepup_placeholder"))), eh(&json!(t("admin_2fa_stepup_label"))),
+                        eh(get(&m, "status")), eh(&json!(t("update_label"))),
+                        if active { "inactive" } else { "active" },
+                        eh(&json!(t(if active { "disable_label" } else { "enable_label" }))),
+                        eh(&json!(t("confirm_delete_payment_method"))), eh(&json!(t("delete_label"))));
+                }
+                if s.is_empty() { format!("<tr><td colspan=\"6\" class=\"ui-empty\">{}</td></tr>", eh(&json!(t("no_payment_methods")))) } else { s }
+            };
+            let flash_success = get(&l, "success").as_array().and_then(|a| a.first()).cloned().unwrap_or(Value::Null);
+            let flash_error = get(&l, "error").as_array().and_then(|a| a.first()).cloned().unwrap_or(Value::Null);
+            let body = { let mut out = String::new();
+                out += "\n<div class=\"pm-wrap\">\n  <div class=\"pm-head\">\n    <div>\n      <p class=\"pm-sub\">";
+                out += &(esc_html_q(&json!(t("admin_payment_methods_subtitle"))));
+                out += "</p>\n    </div>\n  </div>\n\n  ";
+                out += &(if truthy(&flash_success) { format!("<div class=\"pm-alert pm-alert-ok\">✅ {}</div>", eh(&flash_success)) } else { String::new() });
+                out += "\n  ";
+                out += &(if truthy(&flash_error) { format!("<div class=\"pm-alert pm-alert-err\">⚠️ {}</div>", eh(&flash_error)) } else { String::new() });
+                out += "\n\n  <p class=\"pm-note\">";
+                out += &(esc_html_q(&json!(t("payment_methods_display_only_note"))));
+                out += "</p>\n\n  <div class=\"ui-card pm-create-card\">\n    <h2 class=\"pm-h2\">";
+                out += &(esc_html_q(&json!(t("add_payment_method"))));
+                out += "</h2>\n    <form method=\"POST\" action=\"/payment/admin/payment-methods\" class=\"pm-create-form\" data-pm-2fa-form>\n      <select class=\"ui-select\" name=\"method\" aria-label=\"";
+                out += &(esc_html_q(&json!(t("payment_method_label"))));
+                out += "\" required>";
+                out += &(method_options(&json!("")));
+                out += "</select>\n      <input class=\"ui-input\" type=\"text\" name=\"account_number\" placeholder=\"";
+                out += &(esc_html_q(&json!(t("account_number_label"))));
+                out += "\" required>\n      <input class=\"ui-input\" type=\"text\" name=\"account_name\" placeholder=\"";
+                out += &(esc_html_q(&json!(t("payment_method_label"))));
+                out += " — name (optional)\">\n      <select class=\"ui-select\" name=\"account_type\" aria-label=\"";
+                out += &(t("ap5_account_type"));
+                out += "\">";
+                out += &(account_type_options(&json!("personal")));
+                out += "</select>\n      <select class=\"ui-select\" name=\"status\" aria-label=\"";
+                out += &(esc_html_q(&json!(t("status_label"))));
+                out += "\">\n        <option value=\"active\">";
+                out += &(esc_html_q(&json!(t("status_active"))));
+                out += "</option>\n        <option value=\"inactive\">";
+                out += &(esc_html_q(&json!(t("status_inactive"))));
+                out += "</option>\n      </select>\n      <div class=\"pm-2fa-submit\">\n        <input type=\"text\" name=\"twofa_code\" class=\"ui-input pm-2fa-input\" data-pm-2fa-input inputmode=\"numeric\" autocomplete=\"one-time-code\"\n               maxlength=\"11\" placeholder=\"🔐 ";
+                out += &(esc_html_q(&json!(t("admin_2fa_stepup_placeholder"))));
+                out += "\" aria-label=\"";
+                out += &(esc_html_q(&json!(t("admin_2fa_stepup_label"))));
+                out += "\">\n        <button type=\"submit\" class=\"ui-btn ui-btn-primary\">";
+                out += &(esc_html_q(&json!(t("add_payment_method"))));
+                out += "</button>\n      </div>\n    </form>\n    <p class=\"pm-2fa-hint\">";
+                out += &(esc_html_q(&json!(t("admin_2fa_stepup_hint"))));
+                out += "</p>\n  </div>\n  <p class=\"pm-2fa-missing\" id=\"pm-2fa-missing\" hidden>";
+                out += &(esc_html_q(&json!(t("admin_2fa_stepup_required"))));
+                out += "</p>\n\n  <div class=\"ui-card ui-table-wrap pm-table-card\">\n    <table class=\"ui-table ui-table--cards\">\n      <thead>\n        <tr>\n          <th>";
+                out += &(esc_html_q(&json!(t("payment_method_label"))));
+                out += "</th>\n          <th>";
+                out += &(esc_html_q(&json!(t("account_number_label"))));
+                out += "</th>\n          <th>";
+                out += &(t("ap5_name"));
+                out += "</th>\n          <th>";
+                out += &(t("ap5_type"));
+                out += "</th>\n          <th>";
+                out += &(esc_html_q(&json!(t("status_label"))));
+                out += "</th>\n          <th>";
+                out += &(esc_html_q(&json!(t("actions_label"))));
+                out += "</th>\n        </tr>\n      </thead>\n      <tbody>\n        ";
+                out += &(table_rows.clone());
+                out += "\n      </tbody>\n    </table>\n  </div>\n</div>\n\n<script src=\"/js/views/payment-admin-2fa.js\"></script>\n";
+                out };
+            let out = admin_layout(root, &l, lang, stamp, json!({"pageId": "payment-admin-payment-methods", "title": t("admin_payment_methods_title"), "active": "payment-methods", "body": body}));
+            format!("\n{out}\n")
+        }
+        _ => return None,
+    })
+}
+
+}
