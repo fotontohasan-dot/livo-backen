@@ -2313,3 +2313,2832 @@ mod tests {
 }
 
 }
+
+pub(crate) mod night3 {
+//! night-batch-3 views_user পেজ — native Rust rendering (partials.rs থেকে সরানো; helper duplicate, existing function অপরিবর্তিত)।
+use serde_json::{json, Value};
+use std::path::Path;
+
+#[inline(never)]
+pub(crate) fn render(root: &Path, name: &str, l: &Value, lang: &str, stamp: &str,
+                 t: &dyn Fn(&str) -> String, te: &dyn Fn(&str) -> String) -> String {
+    let l = l.clone();
+    match name {
+        "extra-promotion" => {
+let mut out = String::new();
+out += &inc(root, &l, lang, stamp, "head", json!({}));
+out += "\n";
+out += &inc(root, &l, lang, stamp, "navbar", json!({}));
+out += "\n\n<div class=\"container ix53-1\">\n    <!-- Promotion Header -->\n    <div class=\"ix53-2\">\n        <div class=\"im53-1\">🎁</div>\n        <h1 class=\"ix53-3\">";
+out += &(te("promotion_center"));
+out += "</h1>\n        <p class=\"dz53-1\">";
+out += &(te("best_offers_msg"));
+out += "</p>\n    </div>\n\n    <!-- Category Filter -->\n    <div class=\"ix53-4\">\n        <style nonce=\"";
+out += &(esc(get(&l, "cspNonce")));
+out += "\">\n  /* Inline style attributes migrated to classes (CSP style-src-attr\n     hardening). Every migrated declaration was proved cascade-equivalent:\n     see tools/cascade-check.js. */\n  .sp27-1.sp27-1 { display: grid; gap: 20px; }\n  .sp27-2.sp27-2 { height: 140px; background: linear-gradient(135deg, #f59e0b, #ef4444); display: flex; align-items: center; justify-content: center; position: relative; }\n  .sp27-3.sp27-3 { display: flex; justify-content: space-between; align-items: center; }\n  .sp27-4.sp27-4 { display: flex; align-items: center; gap: 5px; }\n  .sp27-5.sp27-5 { height: 140px; background: linear-gradient(135deg, #8b5cf6, #3b82f6); display: flex; align-items: center; justify-content: center; position: relative; }\n  .sp27-6.sp27-6 { height: 140px; background: linear-gradient(135deg, #10b981, #06b6d4); display: flex; align-items: center; justify-content: center; position: relative; }\n  /* Inline style attributes migrated to classes (CSP style-src-attr\n     hardening). Every migrated declaration was proved cascade-equivalent:\n     see tools/cascade-check.js. */\n  .dz53-1 { color: rgba(255,255,255,0.8); font-size: 13px; }\n  .dz53-2 { flex: 0 0 auto; padding: 10px 20px; background: var(--grad-gold); color: #000; border-radius: 12px; font-size: 13px; font-weight: 700; cursor: pointer; }\n  .dz53-3 { flex: 0 0 auto; padding: 10px 20px; background: rgba(255,255,255,0.05); color: var(--text-main); border-radius: 12px; font-size: 13px; font-weight: 700; cursor: pointer; border: 1px solid var(--border-glass); }\n  .dz53-4 { background: var(--bg-card); border-radius: 20px; overflow: hidden; border: 1px solid var(--border-glass); box-shadow: 0 5px 20px rgba(0,0,0,0.2); }\n  .dz53-5 { text-align: center; color: var(--text-main); text-shadow: 0 2px 10px rgba(0,0,0,0.3); }\n  .dz53-6 { font-size: 40px; font-weight: 900; line-height: 1; }\n  .dz53-7 { font-size: 14px; font-weight: 700; margin-top: 5px; text-transform: uppercase; letter-spacing: 1px; }\n  .dz53-8 { position: absolute; top: 15px; left: 15px; background: rgba(0,0,0,0.4); padding: 4px 10px; border-radius: 6px; font-size: 10px; font-weight: 700; color: #fff; }\n  .dz53-9 { padding: 20px; }\n  .dz53-10 { color: var(--text-main); font-size: 16px; font-weight: 700; margin-bottom: 8px; }\n  .dz53-11 { color: var(--text-muted); font-size: 12px; margin-bottom: 20px; line-height: 1.6; }\n  .dz53-12 { color: var(--text-accent); font-size: 11px; }\n  .dz53-13 { color: var(--text-muted); font-size: 11px; }\n  .dz53-14 { padding: 8px 20px; font-size: 12px; border-radius: 10px; background: var(--grad-gold); color: #000; }\n  .dz53-15 { padding: 8px 20px; font-size: 12px; border-radius: 10px; }\n  /* Inline style attributes migrated to classes (CSP style-src-attr\n     hardening). A declaration was moved only when no !important rule in\n     the site CSS can match this element for that property. */\n  .ix53-1 { padding: 15px; padding-bottom: 100px; }\n  .ix53-2 { background: linear-gradient(135deg, #009625, #006519); border-radius: 24px; padding: 30px 20px; margin-bottom: 25px; text-align: center; border: 1px solid rgba(255,255,255,0.1); position: relative; overflow: hidden; box-shadow: 0 10px 30px rgba(0,0,0,0.3); }\n  .ix53-3 { color: var(--text-main); font-size: 24px; font-weight: 800; margin-bottom: 8px; }\n  .ix53-4 { display: flex; gap: 10px; margin-bottom: 25px; overflow-x: auto; padding-bottom: 5px; scrollbar-width: none; }\n  /* Inline style attributes migrated to classes (CSP style-src-attr\n     hardening). Only declarations whose properties are free of any\n     !important rule in the site CSS were moved; otherwise such a rule\n     would suddenly start winning and change the layout. */\n  .im53-1 { position: absolute; right: -20px; bottom: -20px; font-size: 100px; opacity: 0.1; }div::-webkit-scrollbar { display: none; }</style>\n        <div class=\"promo-cat active dz53-2\">";
+out += &(te("all"));
+out += "</div>\n        <div class=\"promo-cat dz53-3\">";
+out += &(te("deposit"));
+out += "</div>\n        <div class=\"promo-cat dz53-3\">";
+out += &(te("football"));
+out += "</div>\n        <div class=\"promo-cat dz53-3\">";
+out += &(te("menu_slots"));
+out += "</div>\n    </div>\n\n    <!-- Promo Cards -->\n    <div class=\"sp27-1\">\n\n        <!-- Welcome Bonus -->\n        <div class=\"promo-card dz53-4\">\n            <div class=\"sp27-2\">\n                <div class=\"dz53-5\">\n                    <div class=\"dz53-6\">";
+out += &(te("promo_stat_pct100"));
+out += "</div>\n                    <div class=\"dz53-7\">";
+out += &(te("promo_welcome_bonus"));
+out += "</div>\n                </div>\n                <div class=\"dz53-8\">";
+out += &(te("ui_new_user"));
+out += "</div>\n            </div>\n            <div class=\"dz53-9\">\n                <h3 class=\"dz53-10\">";
+out += &(te("promo_welcome_title"));
+out += "</h3>\n                <p class=\"dz53-11\">";
+out += &(te("promo_welcome_desc"));
+out += "</p>\n                <div class=\"sp27-3\">\n                    <div class=\"sp27-4\">\n                        <i class=\"fas fa-clock dz53-12\"></i>\n                        <span class=\"dz53-13\">";
+out += &(te("valid_until"));
+out += ": ";
+out += &(te("lifetime"));
+out += "</span>\n                    </div>\n                    <a href=\"/payment/deposit\" class=\"btn btn-primary dz53-14\">";
+out += &(te("get_now"));
+out += "</a>\n                </div>\n            </div>\n        </div>\n\n        <!-- Referral Bonus -->\n        <div class=\"promo-card dz53-4\">\n            <div class=\"sp27-5\">\n                <div class=\"dz53-5\">\n                    <div class=\"dz53-6\">";
+out += &(te("promo_stat_amt3000"));
+out += "</div>\n                    <div class=\"dz53-7\">";
+out += &(te("promo_referral_bonus"));
+out += "</div>\n                </div>\n                <div class=\"dz53-8\">";
+out += &(te("ui_hot"));
+out += "</div>\n            </div>\n            <div class=\"dz53-9\">\n                <h3 class=\"dz53-10\">";
+out += &(te("promo_referral_title"));
+out += "</h3>\n                <p class=\"dz53-11\">";
+out += &(te("promo_referral_desc"));
+out += "</p>\n                <div class=\"sp27-3\">\n                    <div class=\"sp27-4\">\n                        <i class=\"fas fa-clock dz53-12\"></i>\n                        <span class=\"dz53-13\">";
+out += &(te("valid_until"));
+out += ": ";
+out += &(te("lifetime"));
+out += "</span>\n                    </div>\n                    <a href=\"/profile/referral\" class=\"btn btn-primary dz53-15\">";
+out += &(te("invite_friends_title"));
+out += "</a>\n                </div>\n            </div>\n        </div>\n\n        <!-- Cashback Bonus -->\n        <div class=\"promo-card dz53-4\">\n            <div class=\"sp27-6\">\n                <div class=\"dz53-5\">\n                    <div class=\"dz53-6\">";
+out += &(te("promo_stat_pct10"));
+out += "</div>\n                    <div class=\"dz53-7\">";
+out += &(te("promo_daily_cashback"));
+out += "</div>\n                </div>\n            </div>\n            <div class=\"dz53-9\">\n                <h3 class=\"dz53-10\">";
+out += &(te("promo_cashback_title"));
+out += "</h3>\n                <p class=\"dz53-11\">";
+out += &(te("promo_cashback_desc"));
+out += "</p>\n                <div class=\"sp27-3\">\n                    <div class=\"sp27-4\">\n                        <i class=\"fas fa-clock dz53-12\"></i>\n                        <span class=\"dz53-13\">";
+out += &(te("valid_until"));
+out += ": ";
+out += &(te("daily"));
+out += "</span>\n                    </div>\n                    <button class=\"btn btn-secondary dz53-15\">";
+out += &(te("details"));
+out += "</button>\n                </div>\n            </div>\n        </div>\n\n    </div>\n</div>\n\n";
+out += &inc(root, &l, lang, stamp, "bottom-nav", json!({}));
+out += "\n</body></html>\n";
+out
+        }
+        "profile-modals-referral" => {
+
+let en = get(&l, "lang").as_str() == Some("en");
+let stats = get(&l, "stats");
+let funnel = get(&l, "funnel");
+let share = get(&l, "share");
+let ns = get(stats, "nextStep");
+let prog = get(stats, "program");
+let ref_link = if truthy(share) { get(share, "link").clone() } else { Value::Null };
+let fmt_n = |v: Option<&Value>| locale_num(Some(&json!(js_num(v))), en);
+let mut out = String::new();
+out += "\n<div class=\"pm-frag\" data-pm-title=\"👥 ";
+out += &(te("invite_friends_title"));
+out += "\">\n  <div class=\"pm-tabs\" role=\"tablist\">\n    <button type=\"button\" role=\"tab\" class=\"pm-on\" aria-selected=\"true\" data-pm-tab=\"overview\">";
+out += &(te("pm_tab_overview"));
+out += "</button>\n    <button type=\"button\" role=\"tab\" aria-selected=\"false\" data-pm-tab=\"goal\">";
+out += &(te("pm_tab_bonus"));
+out += "</button>\n    <button type=\"button\" role=\"tab\" aria-selected=\"false\" data-pm-tab=\"team\">";
+out += &(te("pm_tab_team"));
+out += "</button>\n    <button type=\"button\" role=\"tab\" aria-selected=\"false\" data-pm-tab=\"history\">";
+out += &(te("pm_tab_history"));
+out += "</button>\n  </div>\n\n  <div data-pm-panel=\"overview\">\n    <div class=\"pm-hero\">\n      <div class=\"pm-hero-ico\" aria-hidden=\"true\">🏆</div>\n      <div class=\"pm-hero-lbl\">";
+out += &(te("eg_title"));
+out += "</div>\n      <div class=\"pm-hero-num\">৳ ";
+out += &(esc(&json!(fmt_n(stats.get("totalEarnings")))));
+out += "</div>\n      <div class=\"pm-hero-sub\">";
+out += &(te("ref_tagline"));
+out += "</div>\n    </div>\n    <div class=\"pm-stats\">\n      <div><b>";
+out += &(esc(&json!(fmt_n(funnel.get("clicks")))));
+out += "</b><span>";
+out += &(te("ref_funnel_clicks"));
+out += "</span></div>\n      <div><b>";
+out += &(esc(&json!(fmt_n(funnel.get("signups")))));
+out += "</b><span>";
+out += &(te("ref_funnel_signups"));
+out += "</span></div>\n      <div><b>";
+out += &(esc(&json!(fmt_n(funnel.get("deposits")))));
+out += "</b><span>";
+out += &(te("ref_funnel_deposits"));
+out += "</span></div>\n      <div><b>";
+out += &(esc(&json!(fmt_n(stats.get("totalReferrals")))));
+out += "</b><span>";
+out += &(te("total_referrals"));
+out += "</span></div>\n      <div><b>";
+out += &(esc(&json!(fmt_n(stats.get("successfulReferrals")))));
+out += "</b><span>";
+out += &(te("successful_referrals"));
+out += "</span></div>\n      <div><b>";
+out += &(esc(&json!(fmt_n(Some(&json!(if truthy(get(stats, "pendingReferrals")) { js_num(stats.get("pendingReferrals")) } else { 0.0 }))))));
+out += "</b><span>";
+out += &(te("ref_pending_label"));
+out += "</span></div>\n    </div>\n    ";
+if truthy(ns) {
+out += "\n    <div class=\"pm-note-card\"><strong>";
+out += &(te("ref_next_title"));
+out += "</strong>\n      <div>\n      ";
+if get(ns, "state").as_str() == Some("max") {
+out += &(esc(&json!(js_replace(&t("ref_next_max"), "{bonus}", &fmt_n(ns.get("bonus"))))));
+out += "\n      ";
+} else if get(ns, "state").as_str() == Some("up") {
+out += &(esc(&json!(js_replace(&js_replace(&t("ref_next_up"), "{need}", &fmt_n(ns.get("needDeposit"))), "{bonus}", &fmt_n(ns.get("bonus"))))));
+out += "\n      ";
+} else {
+out += &(esc(&json!(js_replace(&js_replace(&t("ref_next_first"), "{need}", &fmt_n(ns.get("needDeposit"))), "{bonus}", &fmt_n(ns.get("bonus"))))));
+}
+out += "\n      </div>\n    </div>\n    ";
+}
+out += "\n    <h3 class=\"pm-h\">";
+out += &(te("your_referral_link"));
+out += "</h3>\n    <div class=\"pm-copy\">\n      <code class=\"pm-copy-txt\">";
+out += &(esc(&json!(or(&ref_link, "N/A"))));
+out += "</code>\n      ";
+if truthy(&ref_link) {
+out += "<button type=\"button\" class=\"pm-btn pm-btn-gold\" data-pm-copy=\"";
+out += &(esc(&ref_link));
+out += "\" data-pm-copied=\"";
+out += &(te("ref_link_copied"));
+out += "\">";
+out += &(te("copy_short"));
+out += "</button>";
+}
+out += "\n    </div>\n    ";
+if truthy(share) {
+out += "\n    <p class=\"pm-sub\">";
+out += &(te("ref_share_via"));
+out += "</p>\n    <div class=\"pm-share\">\n      <a class=\"pm-btn\" href=\"";
+out += &(esc(get(share, "whatsapp")));
+out += "\" target=\"_blank\" rel=\"noopener noreferrer\">WhatsApp</a>\n      <a class=\"pm-btn\" href=\"";
+out += &(esc(get(share, "telegram")));
+out += "\" target=\"_blank\" rel=\"noopener noreferrer\">Telegram</a>\n      <a class=\"pm-btn\" href=\"";
+out += &(esc(get(share, "facebook")));
+out += "\" target=\"_blank\" rel=\"noopener noreferrer\">Facebook</a>\n      <a class=\"pm-btn\" href=\"";
+out += &(esc(get(share, "messenger")));
+out += "\" rel=\"noopener noreferrer\">Messenger</a>\n    </div>\n    <button type=\"button\" class=\"pm-btn pm-btn-gold pm-wide\" data-pm-share=\"";
+out += &(esc(&ref_link));
+out += "\" data-pm-share-title=\"";
+out += &(te("ref_share_title"));
+out += "\" data-pm-share-text=\"";
+out += &(te("ref_share_text"));
+out += "\">";
+out += &(te("share"));
+out += "</button>\n    ";
+}
+out += "\n  </div>\n\n  <div data-pm-panel=\"goal\" hidden>\n    ";
+if truthy(prog) && get(prog, "mode").as_str() == Some("slab") {
+out += "\n    <h3 class=\"pm-h\">";
+out += &(te("ref_slab_title"));
+out += "</h3>\n    <ul class=\"pm-list\">\n      ";
+for sl in get(prog, "slabs").as_array().cloned().unwrap_or_default() { let sl = &sl;
+out += "\n      <li class=\"pm-item\"><span class=\"pm-item-main\">";
+out += &(esc(&json!(if get(sl, "max").is_null() { js_replace(&t("ref_slab_plus"), "{from}", &fmt_n(sl.get("min"))) } else { js_replace(&js_replace(&t("ref_slab_range"), "{from}", &fmt_n(sl.get("min"))), "{to}", &fmt_n(sl.get("max"))) })));
+out += "</span><span class=\"pm-chip pm-chip-gold\">";
+out += &(esc(&json!(fmt_n(sl.get("amount")))));
+out += " ";
+out += &(te("ref_taka"));
+out += "</span></li>\n      ";
+}
+out += "\n    </ul>\n    ";
+} else {
+out += "\n    <h3 class=\"pm-h\">";
+out += &(te("next_referral_reward"));
+out += "</h3>\n    <p class=\"pm-note-card\"><strong>";
+out += &(esc(&json!(match stats.get("nextBonus") { None | Some(Value::Null) => String::new(), Some(v) => format!("{} {}", fmt_n(Some(v)), t("ref_taka")) })));
+out += "</strong></p>\n    ";
+}
+out += "\n    ";
+if truthy(prog) {
+out += "\n    <p class=\"pm-foot\">";
+out += &(esc(&json!(js_replace(&t("ref_condition_min"), "{min}", &fmt_n(prog.get("minDeposit"))))));
+out += "<br>";
+out += &(esc(&json!(js_replace(&js_replace(&t("ref_turnover_note"), "{s}", &fmt_n(get(prog, "turnover").get("sports"))), "{c}", &fmt_n(get(prog, "turnover").get("casino"))))));
+out += "</p>\n    ";
+}
+out += "\n    <p class=\"pm-foot\">";
+out += &(te("ref_first_deposit_info"));
+out += "</p>\n  </div>\n\n  <div data-pm-panel=\"team\" hidden>\n    ";
+if get(stats, "team").as_array().is_some_and(|a| !a.is_empty()) {
+out += "\n    <ul class=\"pm-list\">\n      ";
+for m in get(stats, "team").as_array().cloned().unwrap_or_default() { let m = &m;
+out += "\n      <li class=\"pm-item\"><span class=\"pm-item-main\">";
+out += &(esc(get(m, "username")));
+out += "<small>";
+out += &(esc(&json!(locale_day(m.get("created_at"), en))));
+out += "</small></span>\n        ";
+if truthy(get(m, "signup_bonus_paid")) && !truthy(get(m, "bonus_held")) {
+out += "<span class=\"pm-chip pm-chip-green\">";
+out += &(te("ref_status_bonus_received"));
+out += "</span>";
+} else {
+out += "<span class=\"pm-chip\">";
+out += &(te("ref_status_pending"));
+out += "</span>";
+}
+out += "</li>\n      ";
+}
+out += "\n    </ul>\n    ";
+} else {
+out += "<p class=\"pm-empty\">";
+out += &(te("no_referrals_yet"));
+out += "</p>";
+}
+out += "\n  </div>\n\n  <div data-pm-panel=\"history\" hidden>\n    ";
+if get(stats, "history").as_array().is_some_and(|a| !a.is_empty()) {
+out += "\n    <ul class=\"pm-list\">\n      ";
+for h in get(stats, "history").as_array().cloned().unwrap_or_default() { let h = &h;
+out += "\n      <li class=\"pm-item\"><span class=\"pm-item-main\">";
+out += &(esc(&json!(match get(h, "reason").as_str() {
+        Some("signup" | "first_deposit") => format!("🎁 {}", t("ref_signup_bonus")),
+        Some("loss_commission") => format!("💸 {}", t("ref_deposit_rate_commission")),
+        _ => format!("💸 {}", js_replace(&t("ref_commission"), "{level}", &js_str(h, "level"))),
+    })));
+out += "\n        <small>";
+out += &(esc(&json!(or(get(h, "from_username"), &t("ref_user")))));
+out += " · ";
+out += &(esc(&json!(locale_day(h.get("created_at"), en))));
+out += "</small></span>\n        <span class=\"pm-chip pm-chip-green\">+";
+out += &(esc(&json!(fmt_n(h.get("amount")))));
+out += "</span></li>\n      ";
+}
+out += "\n    </ul>\n    ";
+} else {
+out += "<p class=\"pm-empty\">";
+out += &(te("no_earnings_yet"));
+out += "</p>";
+}
+out += "\n  </div>\n</div>\n";
+out
+        }
+        "profile-security" => {
+
+let en = get(&l, "lang").as_str() == Some("en");
+let user = get(&l, "user");
+let pin = get(&l, "pinStatus");
+let pin_on = truthy(pin) && truthy(get(pin, "configured"));
+let email_status = get(&l, "emailStatus");
+let is_detail = truthy(get(&l, "isDetail"));
+let active_tab = get(&l, "activeTab").as_str().unwrap_or("");
+let sc_score = if get(&l, "safetyScore").is_number() { js_num(l.get("safetyScore")) } else { 0.0 };
+let sc_level = or(get(&l, "safetyLevel"), "low");
+let sc_level_label = match sc_level.as_str() {
+    "high" => t("sec_safety_high"), "medium" => t("sec_safety_medium"), _ => t("sec_safety_low"),
+};
+let sc_bolts = (sc_score / 20.0).round() as i64;
+let checklist: Vec<(&str, bool, String, String, &str, &str)> = vec![
+    ("fa-user", truthy(get(&l, "personalInfoComplete")), t("sec_personal_info_title"),
+     if truthy(get(&l, "personalInfoComplete")) { t("sec_personal_info_complete") } else { t("sec_personal_info_incomplete") },
+     "tab", "personal"),
+    ("fa-coins", truthy(get(&l, "hasCryptoWallet")), t("sec_add_crypto_wallet"),
+     if truthy(get(&l, "hasCryptoWallet")) { t("sec_crypto_wallet_added") } else { t("sec_add_crypto_wallet_desc") },
+     "link", "/profile/cards"),
+    ("fa-wallet", truthy(get(&l, "hasEwallet")), t("sec_bind_ewallet"),
+     if truthy(get(&l, "hasEwallet")) { t("sec_ewallet_added") } else { t("sec_bind_ewallet_desc") },
+     "link", "/profile/cards"),
+    ("fa-lock", truthy(get(&l, "passwordChangedAt")), t("sec_change_login_password"),
+     t("sec_password_mix_hint"), "tab", "security"),
+    ("fa-shield-halved", pin_on, t("sec_transaction_password"),
+     if pin_on { t("sec_transaction_password_set") } else { t("sec_transaction_password_desc") },
+     "tab", "security"),
+];
+let bank_cards = get(&l, "bankCards").as_array().cloned().unwrap_or_default();
+let sessions = get(&l, "activeSessions").as_array().cloned().unwrap_or_default();
+let recent_logins = get(&l, "recentLogins").as_array().cloned().unwrap_or_default();
+let recent_activity = get(&l, "recentActivity").as_array().cloned().unwrap_or_default();
+let short_dt = |v: Option<&Value>| -> String {
+    let Some(ms) = date_ms(v) else { return "Invalid Date".into() };
+    let (_, m, d, h, min, _) = ymd_hms(ms);
+    let h12 = if h % 12 == 0 { 12 } else { h % 12 };
+    if get(&l, "lang").as_str() == Some("bn") {
+        const MON: [&str; 12] = ["জানু", "ফেব", "মার্চ", "এপ্রি", "মে", "জুন", "জুল", "আগ", "সেপ", "অক্টো", "নভে", "ডিসে"];
+        bangla_digits(&format!("{d} {}, {h12:02}:{min:02} {}", MON[(m - 1) as usize], if h < 12 { "AM" } else { "PM" }))
+    } else {
+        const MON: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+        format!("{} {d}, {h12:02}:{min:02} {}", MON[(m - 1) as usize], if h < 12 { "AM" } else { "PM" })
+    }
+};
+let mut out = String::new();
+out += &inc(root, &l, lang, stamp, "head", json!({}));
+out += "\n<style nonce=\"";
+out += &(esc(get(&l, "cspNonce")));
+out += "\">\n  /* এই সাতটা ঘোষণা আগে ইনলাইন `style=\"...\"`-এ ছিল, কারণ প্রতিটাতে একটা\n     শর্তনির্ভর রঙ ছিল (it.ok, pinStatus.configured, d.is_current)। শর্তটা রঙের বদলে ক্লাসের নামে\n     সরিয়ে দিলে ঘোষণাগুলো স্থির হয়ে যায় এবং পুরোপুরি CSS-এ রাখা যায় —\n     style-src-attr ছাড়াই। */\n  .sc-card { cursor: pointer; background: rgba(255,255,255,0.03); border-radius: 14px; padding: 12px; border: 1px solid var(--border-glass); display: flex; gap: 10px; align-items: flex-start; }\n  .sc-card.is-ok { border-color: rgba(16,185,129,0.25); }\n  .sc-card.is-bad { border-color: rgba(239,68,68,0.3); }\n  .sc-card-icon { font-size: 16px; margin-top: 2px; }\n  .sc-card-badge { font-size: 10px; }\n  .sc-card-icon.is-ok, .sc-card-badge.is-ok { color: #10b981; }\n  .sc-card-icon.is-bad, .sc-card-badge.is-bad { color: var(--red-text); }\n  .sc-input { width: 100%; background: rgba(255,255,255,0.05); border: 1px solid var(--border-glass); border-radius: 12px; padding: 12px 15px; color: var(--text-main); font-size: 14px; outline: none; }\n  .sc-input.needs-attention { border-color: rgba(245,158,11,0.3); }\n  .sc-pin-state { font-weight: 700; font-size: 14px; }\n  .sc-pin-state.is-ok { color: #10b981; }\n  .sc-pin-state.is-bad { color: var(--red-text); }\n  .sc-pin-icon { font-size: 30px; flex-shrink: 0; }\n  .sc-pin-icon.is-ok { color: #10b981; }\n  .sc-pin-icon.is-idle { color: var(--text-muted); }\n  .sc-device { background: rgba(255,255,255,0.03); border-radius: 14px; padding: 15px; margin-bottom: 12px; border: 1px solid var(--border-glass); }\n  .sc-device.is-current { border-color: rgba(16,185,129,0.3); }\n\n  /* ==================== Safety Score card + Checklist — fixed light surface, স্ক্রিনশট অনুযায়ী ==================== */\n  /* সাইটের ডার্ক-গ্রিন থিম টোকেন (--bg-card, --border-glass, --text-main ইত্যাদি)\n     ব্যবহার করে — আগে এই কার্ডগুলো #fff হার্ডকোড করা ছিল, যেটা সাইটের বাকি\n     অংশের সাথে না মিলে আলাদা \"সাদা\" প্যাচের মতো দেখাচ্ছিল। */\n  .sc-score-card { background: var(--bg-card); border: 1px solid var(--border-glass); border-radius: 20px; padding: 20px; display: flex; align-items: center; gap: 16px; margin-bottom: 16px; }\n  .sc-gauge { width: 92px; height: 92px; border-radius: 50%; flex-shrink: 0; display: flex; align-items: center; justify-content: center; background: conic-gradient(var(--text-accent) calc(var(--sc-pct) * 1%), rgba(255,255,255,0.08) 0); }\n  .sc-gauge-inner { width: 72px; height: 72px; border-radius: 50%; background: var(--bg-surface-elevated); display: flex; align-items: center; justify-content: center; font-size: 20px; font-weight: 800; color: var(--text-main); }\n  .sc-gauge-inner span { font-size: 12px; font-weight: 700; margin-left: 2px; }\n  .sc-score-body { flex: 1; min-width: 0; }\n  .sc-score-title { display: flex; align-items: center; gap: 6px; font-size: 15px; font-weight: 800; color: var(--text-main); flex-wrap: wrap; }\n  .sc-score-title .lvl-low { color: var(--red-text); }\n  .sc-score-title .lvl-medium { color: var(--warning); }\n  .sc-score-title .lvl-high { color: var(--green); }\n  .sc-bolt { font-size: 13px; }\n  .sc-bolt.is-on.lvl-low { color: var(--red-text); }\n  .sc-bolt.is-on.lvl-medium { color: var(--warning); }\n  .sc-bolt.is-on.lvl-high { color: var(--green); }\n  .sc-bolt.is-off { color: rgba(255,255,255,0.15); }\n  .sc-score-meta { color: var(--text-muted); font-size: 12.5px; margin-top: 6px; line-height: 1.6; }\n  .sc-warning-banner { color: var(--red-text); font-weight: 800; font-size: 14px; text-align: center; padding: 4px 10px 16px; line-height: 1.6; }\n  .sc-checklist { background: var(--bg-card); border: 1px solid var(--border-glass); border-radius: 20px; overflow: hidden; margin-bottom: 20px; }\n  .sc-check-row { display: flex; align-items: center; gap: 14px; padding: 16px 18px; border-bottom: 1px solid var(--border-glass); text-decoration: none; }\n  .sc-check-row:last-child { border-bottom: none; }\n  .sc-check-icon { font-size: 22px; width: 32px; text-align: center; flex-shrink: 0; color: var(--text-muted); }\n  .sc-check-icon.is-ok { color: var(--green); }\n  .sc-check-body { flex: 1; min-width: 0; }\n  .sc-check-title { display: flex; align-items: center; gap: 6px; font-size: 14.5px; font-weight: 800; color: var(--text-main); }\n  .sc-check-badge { font-size: 13px; }\n  .sc-check-badge.is-bad { color: var(--red-text); }\n  .sc-check-badge.is-ok { color: var(--green); }\n  .sc-check-sub { color: var(--text-muted); font-size: 12.5px; margin-top: 3px; }\n  .sc-check-chevron { color: var(--text-muted); font-size: 14px; flex-shrink: 0; }\n</style>\n\n<div class=\"container ix71-1\">\n  <div class=\"im72-1\">\n    <a class=\"ix71-2\" href=\"";
+out += &(esc(&json!(if is_detail { "/profile/security" } else { "/profile" })));
+out += "\">\n      <i class=\"fas fa-chevron-left\"></i>\n    </a>\n    <h1 class=\"ix71-3\">";
+out += &(te("security_center"));
+out += "</h1>\n  </div>\n\n  ";
+out += &inc(root, &l, lang, stamp, "flash", json!({}));
+out += "\n  ";
+if truthy(get(&l, "resetHoldMessage")) {
+out += "<div class=\"alert alert-error\" role=\"status\" data-reset-hold>";
+out += &(esc(get(&l, "resetHoldMessage")));
+out += "</div>";
+}
+out += "\n\n  ";
+out += "\n";
+if !is_detail {
+out += "\n<!-- ==================== Safety Score + Checklist — নিরাপত্তা শতাংশ ও উন্নতির তালিকা ==================== -->\n  ";
+out += "\n  <style nonce=\"";
+out += &(esc(get(&l, "cspNonce")));
+out += "\">\n    /* স্কোর অনুযায়ী গেজের পূরণ — শতাংশ প্রতি রিকোয়েস্টে বদলায় বলে ক্লাসে না রেখে\n       এই ছোট nonce ব্লকে; ইনলাইন style=\"...\" অ্যাট্রিবিউট নয়, তাই CSP ratchet অক্ষত থাকে। */\n    #sc-gauge-fill { background: conic-gradient(var(--text-accent) ";
+out += &(esc(&json!(num_str(sc_score))));
+out += "%, rgba(255,255,255,0.08) 0); }\n  </style>\n  <div class=\"sc-score-card\">\n    <div id=\"sc-gauge-fill\" class=\"sc-gauge\">\n      <div class=\"sc-gauge-inner\">";
+out += &(esc(&json!(num_str(sc_score))));
+out += "<span>%</span></div>\n    </div>\n    <div class=\"sc-score-body\">\n      <div class=\"sc-score-title\">\n        ";
+out += &(te("sec_safety_score"));
+out += ": <span class=\"lvl-";
+out += &(esc(&json!(sc_level)));
+out += "\">";
+out += &(esc(&json!(sc_level_label)));
+out += "</span>\n        ";
+for b in 1..=5 {
+out += "\n          <i class=\"fas fa-bolt sc-bolt ";
+out += &(esc(&json!(if b <= sc_bolts { format!("is-on lvl-{sc_level}") } else { "is-off".into() })));
+out += "\"></i>\n        ";
+}
+out += "\n      </div>\n      <div class=\"sc-score-meta\">\n        ";
+out += &(te("sec_last_login_ip"));
+out += ": ";
+out += &(esc(&json!(if truthy(get(get(&l, "lastLogin"), "ip")) { text(get(get(&l, "lastLogin"), "ip")) } else { "—".into() })));
+out += "<br>\n        ";
+out += &(te("sec_last_login_time"));
+out += ": ";
+out += &(esc(&json!(if truthy(get(get(&l, "lastLogin"), "created_at")) { locale_date(get(&l, "lastLogin").get("created_at"), en) } else { "—".into() })));
+out += "\n      </div>\n    </div>\n  </div>\n\n  ";
+if sc_score < 80.0 {
+out += "\n    <div class=\"sc-warning-banner\">";
+out += &(te("sec_improve_warning"));
+out += "</div>\n  ";
+}
+out += "\n\n  <div class=\"sc-checklist\">\n    ";
+for (it_icon, it_ok, it_label, it_sub, it_kind, it_target) in &checklist { let (it_ok, it_kind, it_target) = (*it_ok, *it_kind, *it_target);
+out += "\n      ";
+if it_kind == "tab" {
+out += "\n        <a href=\"/profile/security/";
+out += &(esc(&json!(it_target)));
+out += "\" class=\"sc-check-row\"";
+out += if it_target == "personal" { " data-pm=\"security-personal\"" } else { "" };
+out += ">\n      ";
+} else {
+out += "\n        <a href=\"";
+out += &(esc(&json!(it_target)));
+out += "\" class=\"sc-check-row\">\n      ";
+}
+out += "\n        <i class=\"fas ";
+out += &(esc(&json!(it_icon)));
+out += " sc-check-icon ";
+out += &(esc(&json!(if it_ok { "is-ok" } else { "" })));
+out += "\"></i>\n        <div class=\"sc-check-body\">\n          <div class=\"sc-check-title\">\n            ";
+out += &(esc(&json!(it_label)));
+out += "\n            <i class=\"fas ";
+out += &(esc(&json!(if it_ok { "fa-circle-check" } else { "fa-circle-exclamation" })));
+out += " sc-check-badge ";
+out += &(esc(&json!(if it_ok { "is-ok" } else { "is-bad" })));
+out += "\"></i>\n          </div>\n          <div class=\"sc-check-sub\">";
+out += &(esc(&json!(it_sub)));
+out += "</div>\n        </div>\n        <i class=\"fas fa-chevron-right sc-check-chevron\"></i>\n      </a>\n    ";
+}
+out += "\n    <a href=\"/logout\" class=\"sc-check-row\" data-confirm=\"";
+out += &(te("auth_logout_confirm_body"));
+out += "\" data-confirm-danger data-confirm-ok=\"";
+out += &(te("auth_logout_confirm_button"));
+out += "\">\n      <i class=\"fas fa-power-off sc-check-icon\"></i>\n      <div class=\"sc-check-body\">\n        <div class=\"sc-check-title\">";
+out += &(te("sec_logout_title"));
+out += "</div>\n        <div class=\"sc-check-sub\">";
+out += &(te("sec_logout_desc"));
+out += "</div>\n      </div>\n      <i class=\"fas fa-chevron-right sc-check-chevron\"></i>\n    </a>\n  </div>\n\n  ";
+}
+out += "\n\n";
+if is_detail {
+out += "\n<!-- ট্যাব বার সরানো: প্রতিটি অপশন নিজস্ব পেজে খোলে, অন্য ফিচারের ট্যাব দেখায় না -->\n  <!-- Personal Information Tab -->\n  <div id=\"tab-personal\" class=\"sec-content ";
+out += &(esc(&json!(if active_tab == "personal" { "active-tab" } else { "" })));
+out += "\">\n    <div class=\"ix71-7\">\n      <h3 class=\"ix71-8\">\n        <i class=\"fas fa-id-card\"></i> ";
+out += &(te("personal_info"));
+out += "\n      </h3>\n      <a class=\"pm-btn pm-btn-gold pm-wide pm-only\" href=\"/profile/security/personal\" class=\"sc-check-row\" data-pm=\"security-personal\">";
+out += &(te("update_info"));
+out += "</a>\n      <form class=\"im72-4 pm-old\" action=\"/profile/update-personal\" method=\"POST\">\n        <div>\n          <label class=\"ix71-9\">";
+out += &(te("username_fixed"));
+out += "</label>\n          <input class=\"dz71-4\" type=\"text\" value=\"";
+out += &(esc(get(user, "username")));
+out += "\" disabled>\n        </div>\n        <div>\n          <label class=\"ix71-9\">";
+out += &(te("email"));
+out += "</label>\n          <input class=\"dz71-4\" type=\"email\" value=\"";
+out += &(esc(get(user, "email")));
+out += "\" disabled>\n        </div>\n        <div>\n          <label class=\"ix71-9\">";
+out += &(te("full_name"));
+out += "</label>\n          <input type=\"text\" name=\"full_name\" value=\"";
+out += &(esc(&json!(or(get(user, "full_name"), ""))));
+out += "\" placeholder=\"";
+out += &(te("full_name_placeholder"));
+out += "\" class=\"sc-input ";
+out += &(esc(&json!(if truthy(get(user, "full_name")) { "" } else { "needs-attention" })));
+out += "\">\n        </div>\n        <div>\n          <label class=\"ix71-9\">";
+out += &(te("phone"));
+out += "</label>\n          <input class=\"dz71-5\" type=\"text\" name=\"phone\" value=\"";
+out += &(esc(&json!(or(get(user, "phone"), ""))));
+out += "\" placeholder=\"01XXXXXXXXX\">\n        </div>\n        <div>\n          <label class=\"ix71-9\">";
+out += &(te("current_password"));
+out += "</label>\n          <input class=\"dz71-5\" type=\"password\" name=\"current_password\" autocomplete=\"current-password\">\n        </div>\n        <button type=\"submit\" class=\"btn btn-primary ix71-10\">";
+out += &(te("update_info"));
+out += "</button>\n      </form>\n    </div>\n  </div>\n\n  <!-- Bank Card Tab -->\n  <div id=\"tab-bank\" class=\"sec-content ";
+out += &(esc(&json!(if active_tab == "bank" { "active-tab" } else { "" })));
+out += "\">\n    <div class=\"ix71-7\">\n      <h3 class=\"ix71-8\">\n        <i class=\"fas fa-credit-card\"></i> ";
+out += &(te("bank_cards_wallets"));
+out += "\n      </h3>\n      ";
+if truthy(get(&l, "bankCards")) && !bank_cards.is_empty() {
+out += "\n        ";
+for card in &bank_cards {
+out += "\n          <div class=\"ix71-11\">\n            <div>\n              <div class=\"dz71-7\">";
+out += &(esc(get(card, "bank_name")));
+out += "</div>\n              <div class=\"dz71-8\">";
+out += &(esc(get(card, "account_number")));
+out += "</div>\n            </div>\n            <form action=\"/profile/delete-bank-card/";
+out += &(esc(get(card, "id")));
+out += "\" method=\"POST\" data-confirm=\"";
+out += &(te("delete_card_confirm"));
+out += "\" data-confirm-danger>\n              <button class=\"dz71-9\" type=\"submit\">\n                <i class=\"fas fa-trash-alt\"></i>\n              </button>\n            </form>\n          </div>\n        ";
+}
+out += "\n      ";
+} else if truthy(get(&l, "loadError")) {
+out += "\n        <div role=\"alert\" class=\"data-load-error-box\">\n          <i class=\"fas fa-triangle-exclamation\"></i>\n          <p>";
+out += &(te("cards_load_error"));
+out += "</p>\n        </div>\n      ";
+} else {
+out += "\n        <div class=\"ix71-12\">\n          <i class=\"fas fa-university dz71-10\"></i>\n          <p class=\"dz71-11\">";
+out += &(te("no_cards_msg"));
+out += "</p>\n        </div>\n      ";
+}
+out += "\n\n      <!-- Add Card Form -->\n      <div class=\"ix71-13\">\n        <h4 class=\"ix71-14\">";
+out += &(te("add_new_card"));
+out += "</h4>\n        <a class=\"pm-btn pm-btn-gold pm-wide pm-only\" href=\"/profile/security/bank\" data-pm=\"security-card-add\">";
+out += &(te("add_new_card"));
+out += "</a>\n        <form class=\"im72-5 pm-old\" action=\"/profile/add-bank-card\" method=\"POST\">\n          <input type=\"hidden\" name=\"wallet_kind\" value=\"ewallet\">\n          <select class=\"ix71-15\" name=\"bank_name\" required>\n            <option class=\"ix71-16\" value=\"\">";
+out += &(te("select_payment_method"));
+out += "</option>\n            <option class=\"ix71-16\" value=\"bKash\">bKash</option>\n            <option class=\"ix71-16\" value=\"Nagad\">Nagad</option>\n            <option class=\"ix71-16\" value=\"Rocket\">Rocket</option>\n            <option class=\"ix71-16\" value=\"Bank Account\">";
+out += &(te("ui_local_bank"));
+out += "</option>\n          </select>\n          <input class=\"dz71-5\" type=\"text\" name=\"account_number\" placeholder=\"";
+out += &(te("account_number_placeholder_alt"));
+out += "\" required>\n          <button type=\"submit\" class=\"btn btn-secondary dz71-12\">";
+out += &(te("add_card_btn"));
+out += "</button>\n        </form>\n      </div>\n    </div>\n  </div>\n\n  <!-- Security Tab -->\n  <div id=\"tab-security\" class=\"sec-content ";
+out += &(esc(&json!(if active_tab == "security" { "active-tab" } else { "" })));
+out += "\">\n\n    <!-- ==================== Email Verification কার্ড ==================== -->\n    <div class=\"ix71-7\">\n      <h3 class=\"ix71-17\">\n        <i class=\"fas fa-envelope-circle-check\"></i> ";
+out += &(te("sec_email_verification"));
+out += "\n      </h3>\n      <p class=\"dz71-13\">";
+out += &(te("sec_verify_email_desc"));
+out += "</p>\n\n      <div class=\"ix71-18\">\n        <div class=\"im72-3\">\n          <div class=\"dz71-14\">";
+out += &(esc(&json!(or(get(user, "email"), &t("sec_no_email_on_account")))));
+out += "</div>\n          ";
+if !truthy(email_status) || !truthy(get(email_status, "hasEmail")) {
+out += "\n            <div class=\"dz71-15\"><i class=\"fas fa-circle-minus\"></i> ";
+out += &(te("sec_not_applicable"));
+out += "</div>\n          ";
+} else if truthy(get(email_status, "verified")) {
+out += "\n            <div class=\"dz71-16\"><i class=\"fas fa-circle-check\"></i> ";
+out += &(te("sec_verified"));
+out += "</div>\n          ";
+} else {
+out += "\n            <div class=\"dz71-17\"><i class=\"fas fa-circle-xmark\"></i> ";
+out += &(te("sec_not_verified"));
+out += "</div>\n          ";
+}
+out += "\n        </div>\n        ";
+if truthy(email_status) && truthy(get(email_status, "hasEmail")) && !truthy(get(email_status, "verified")) {
+out += "\n          <form method=\"POST\" action=\"/resend-verification\">\n            <button type=\"submit\" class=\"btn btn-primary ix71-19\">";
+out += &(te("sec_resend"));
+out += "</button>\n          </form>\n        ";
+}
+out += "\n      </div>\n\n      ";
+if !truthy(email_status) || !truthy(get(email_status, "hasEmail")) {
+out += "\n        <form method=\"POST\" action=\"/profile/add-email\" class=\"ix71-21\">\n          <input type=\"email\" name=\"email\" class=\"dz71-4 ix71-22\" placeholder=\"";
+out += &(te("profile_add_email_placeholder"));
+out += "\"\n                 autocomplete=\"email\" required>\n          <button type=\"submit\" class=\"btn btn-primary\">";
+out += &(te("profile_add_email_btn"));
+out += "</button>\n        </form>\n      ";
+}
+out += "\n    </div>\n\n    <div class=\"ix71-7\">\n      <h3 class=\"ix71-8\">\n        <i class=\"fas fa-lock\"></i> ";
+out += &(te("change_password_title"));
+out += "\n      </h3>\n      <a class=\"pm-btn pm-btn-gold pm-wide pm-only\" href=\"/profile/security/login-password\" data-pm=\"security-password\">";
+out += &(te("change_password_title"));
+out += "</a>\n      <form class=\"im72-4 pm-old\" action=\"/profile/change-password\" method=\"POST\">\n        <div>\n          <label class=\"ix71-9\">";
+out += &(te("current_password"));
+out += "</label>\n          <input class=\"ix71-15\" type=\"password\" name=\"currentPassword\" required>\n        </div>\n        <div>\n          <label class=\"ix71-9\">";
+out += &(te("new_password"));
+out += "</label>\n          <input class=\"ix71-15\" type=\"password\" name=\"newPassword\" required>\n        </div>\n        <div>\n          <label class=\"ix71-9\">";
+out += &(te("confirm_new_password"));
+out += "</label>\n          <input class=\"ix71-15\" type=\"password\" name=\"confirmPassword\" required>\n        </div>\n        <button type=\"submit\" class=\"btn btn-primary ix71-10\">";
+out += &(te("change_password_btn"));
+out += "</button>\n      </form>\n    </div>\n\n    <!-- ==================== Withdraw PIN কার্ড ==================== -->\n    <div class=\"ix71-7\">\n      <h3 class=\"ix71-17\">\n        <i class=\"fas fa-shield-alt\"></i> ";
+out += &(te("withdraw_pin_title"));
+out += "\n      </h3>\n      <p class=\"dz71-13\">";
+out += &(te("withdraw_pin_subtitle"));
+out += "</p>\n\n      <!-- Status -->\n      <div class=\"ix71-20\">\n        <div>\n          <div class=\"dz71-14\">";
+out += &(te("withdraw_pin_status"));
+out += "</div>\n          <div class=\"sc-pin-state ";
+out += &(esc(&json!(if pin_on { "is-ok" } else { "is-bad" })));
+out += "\">\n            <i class=\"fas ";
+out += &(esc(&json!(if pin_on { "fa-circle-check" } else { "fa-circle-xmark" })));
+out += "\"></i>\n            ";
+out += &(esc(&json!(if pin_on { t("pin_configured") } else { t("pin_not_configured") })));
+out += "\n          </div>\n          <div class=\"dz71-18\">\n            ";
+out += &(te("pin_last_changed"));
+out += ":\n            ";
+out += &(esc(&json!(if truthy(pin) && truthy(get(pin, "updatedAt")) { us_date(pin.get("updatedAt"), false) } else { t("pin_never_changed") })));
+out += "\n          </div>\n          ";
+if truthy(pin) && truthy(get(pin, "locked")) {
+out += "\n            <div class=\"dz71-19\">\n              <i class=\"fas fa-lock\"></i> ";
+out += &(te("pin_locked_msg"));
+out += "\n              (";
+out += &(esc(&json!(num_str(((if truthy(get(pin, "remainingMs")) { js_num(pin.get("remainingMs")) } else { 0.0 }) / 60000.0).ceil().max(1.0)))));
+out += " ";
+out += &(te("sec_min_left"));
+out += ")\n            </div>\n          ";
+}
+out += "\n        </div>\n        <i class=\"fas fa-shield-halved sc-pin-icon ";
+out += &(esc(&json!(if pin_on { "is-ok" } else { "is-idle" })));
+out += "\"></i>\n      </div>\n\n      ";
+out += "\n      <noscript><style nonce=\"";
+out += &(esc(get(&l, "cspNonce")));
+out += "\">";
+out += if pin_on { "#pinFormchange, #pinFormreset" } else { "#pinFormcreate" };
+out += " { display: flex; } #pinToggleBtn-create, #pinToggleBtn-change, #pinToggleBtn-reset { display: none; }</style></noscript>\n\n      <!-- Action Buttons -->\n      <div class=\"im72-6\">\n        ";
+if !pin_on {
+out += "\n          <button type=\"button\" data-pin-form=\"create\" id=\"pinToggleBtn-create\" data-pm=\"security-pin-create\" data-pm-inline=\"pinFormcreate\" class=\"btn btn-primary dz71-20\">";
+out += &(te("create_pin_btn"));
+out += "</button>\n        ";
+} else {
+out += "\n          <button type=\"button\" data-pin-form=\"change\" id=\"pinToggleBtn-change\" data-pm=\"security-pin-change\" data-pm-inline=\"pinFormchange\" class=\"btn btn-primary dz71-20\">";
+out += &(te("change_pin_btn"));
+out += "</button>\n          <button type=\"button\" data-pin-form=\"reset\" id=\"pinToggleBtn-reset\" data-pm=\"security-pin-reset\" data-pm-inline=\"pinFormreset\" class=\"btn btn-secondary dz71-21\">";
+out += &(te("reset_pin_btn"));
+out += "</button>\n        ";
+}
+out += "\n      </div>\n\n      <p class=\"dz71-22\"><i class=\"fas fa-circle-info\"></i> ";
+out += &(te("pin_rules_hint"));
+out += "</p>\n\n      <!-- Create PIN Form -->\n      <form class=\"dz71-23\" id=\"pinFormcreate\" action=\"/profile/withdraw-pin/create\" method=\"POST\" data-pin-submit>\n        <input type=\"hidden\" name=\"_csrf\" value=\"";
+out += &(esc(&json!(or(get(&l, "csrfToken"), ""))));
+out += "\">\n        <div>\n          <label class=\"ix71-9\">";
+out += &(te("new_pin"));
+out += "</label>\n          <input class=\"ix71-21\" type=\"password\" name=\"pin\" inputmode=\"numeric\" pattern=\"\\d{6}\" maxlength=\"6\" minlength=\"6\" required autocomplete=\"off\">\n        </div>\n        <div>\n          <label class=\"ix71-9\">";
+out += &(te("confirm_new_pin"));
+out += "</label>\n          <input class=\"ix71-21\" type=\"password\" name=\"confirmPin\" inputmode=\"numeric\" pattern=\"\\d{6}\" maxlength=\"6\" minlength=\"6\" required autocomplete=\"off\">\n        </div>\n        <div class=\"im72-7\">\n          <button type=\"submit\" class=\"btn btn-primary pin-submit-btn ix71-22\">";
+out += &(te("create_pin_btn"));
+out += "</button>\n          <button class=\"dz71-24\" type=\"button\" data-pin-cancel>";
+out += &(te("cancel_btn"));
+out += "</button>\n        </div>\n      </form>\n\n      <!-- Change PIN Form -->\n      <form class=\"dz71-23\" id=\"pinFormchange\" action=\"/profile/withdraw-pin/change\" method=\"POST\" data-pin-submit>\n        <input type=\"hidden\" name=\"_csrf\" value=\"";
+out += &(esc(&json!(or(get(&l, "csrfToken"), ""))));
+out += "\">\n        <div>\n          <label class=\"ix71-9\">";
+out += &(te("current_pin"));
+out += "</label>\n          <input class=\"ix71-21\" type=\"password\" name=\"currentPin\" inputmode=\"numeric\" pattern=\"\\d{6}\" maxlength=\"6\" minlength=\"6\" required autocomplete=\"off\">\n        </div>\n        <div>\n          <label class=\"ix71-9\">";
+out += &(te("new_pin"));
+out += "</label>\n          <input class=\"ix71-21\" type=\"password\" name=\"newPin\" inputmode=\"numeric\" pattern=\"\\d{6}\" maxlength=\"6\" minlength=\"6\" required autocomplete=\"off\">\n        </div>\n        <div>\n          <label class=\"ix71-9\">";
+out += &(te("confirm_new_pin"));
+out += "</label>\n          <input class=\"ix71-21\" type=\"password\" name=\"confirmNewPin\" inputmode=\"numeric\" pattern=\"\\d{6}\" maxlength=\"6\" minlength=\"6\" required autocomplete=\"off\">\n        </div>\n        <div class=\"im72-7\">\n          <button type=\"submit\" class=\"btn btn-primary pin-submit-btn ix71-22\">";
+out += &(te("change_pin_btn"));
+out += "</button>\n          <button class=\"dz71-24\" type=\"button\" data-pin-cancel>";
+out += &(te("cancel_btn"));
+out += "</button>\n        </div>\n      </form>\n\n      <!-- Reset PIN Form (PIN ভুলে গেলে — অ্যাকাউন্ট পাসওয়ার্ড দিয়ে যাচাই) -->\n      <form class=\"dz71-23\" id=\"pinFormreset\" action=\"/profile/withdraw-pin/reset\" method=\"POST\" data-pin-submit>\n        <input type=\"hidden\" name=\"_csrf\" value=\"";
+out += &(esc(&json!(or(get(&l, "csrfToken"), ""))));
+out += "\">\n        <div>\n          <label class=\"ix71-9\">";
+out += &(te("account_password"));
+out += "</label>\n          <input class=\"ix71-15\" type=\"password\" name=\"accountPassword\" required autocomplete=\"off\">\n        </div>\n        <div>\n          <label class=\"ix71-9\">";
+out += &(te("new_pin"));
+out += "</label>\n          <input class=\"ix71-21\" type=\"password\" name=\"newPin\" inputmode=\"numeric\" pattern=\"\\d{6}\" maxlength=\"6\" minlength=\"6\" required autocomplete=\"off\">\n        </div>\n        <div>\n          <label class=\"ix71-9\">";
+out += &(te("confirm_new_pin"));
+out += "</label>\n          <input class=\"ix71-21\" type=\"password\" name=\"confirmNewPin\" inputmode=\"numeric\" pattern=\"\\d{6}\" maxlength=\"6\" minlength=\"6\" required autocomplete=\"off\">\n        </div>\n        <div class=\"im72-7\">\n          <button type=\"submit\" class=\"btn btn-primary pin-submit-btn dz71-25\">";
+out += &(te("reset_pin_btn"));
+out += "</button>\n          <button class=\"dz71-24\" type=\"button\" data-pin-cancel>";
+out += &(te("cancel_btn"));
+out += "</button>\n        </div>\n      </form>\n    </div>\n  </div>\n\n  <!-- Devices Tab -->\n  <div id=\"tab-devices\" class=\"sec-content ";
+out += &(esc(&json!(if active_tab == "devices" { "active-tab" } else { "" })));
+out += "\">\n    <div class=\"ix71-7\">\n      <h3 class=\"ix71-17\">\n        <i class=\"fas fa-mobile-screen-button\"></i> ";
+out += &(te("active_devices_title"));
+out += "\n      </h3>\n      <p class=\"dz71-13\">";
+out += &(te("active_devices_subtitle"));
+out += "</p>\n\n      ";
+if truthy(get(&l, "activeSessions")) && !sessions.is_empty() {
+out += "\n        ";
+for d in &sessions {
+out += "\n          <div class=\"sc-device ";
+out += &(esc(&json!(if truthy(get(d, "is_current")) { "is-current" } else { "" })));
+out += "\">\n            <div class=\"im72-8\">\n              <div class=\"im72-9\">\n                <div class=\"im72-10\">\n                  <span class=\"ix71-23\"><i class=\"fas ";
+out += &(esc(&json!(match get(d, "device_type").as_str() { Some("Mobile") => "fa-mobile-screen", Some("Tablet") => "fa-tablet-screen-button", _ => "fa-desktop" })));
+out += "\"></i> ";
+out += &(esc(get(d, "device_name")));
+out += "</span>\n                  ";
+if truthy(get(d, "is_current")) {
+out += "<span class=\"ix71-24\">";
+out += &(te("current_device_badge"));
+out += "</span>";
+}
+out += "\n                  ";
+if truthy(get(d, "is_new_device")) {
+out += "<span class=\"ix71-25\">";
+out += &(te("new_device_badge"));
+out += "</span>";
+}
+out += "\n                </div>\n                <div class=\"dz71-18\">";
+out += &(esc(get(d, "ip")));
+out += "</div>\n                <div class=\"dz71-26\">";
+out += &(te("device_last_active"));
+out += ": ";
+out += &(esc(&json!(locale_date(d.get("last_activity"), get(&l, "lang").as_str() != Some("bn")))));
+out += "</div>\n              </div>\n              ";
+if !truthy(get(d, "is_current")) {
+out += "\n                <form method=\"POST\" action=\"/profile/devices/";
+out += &(esc(get(d, "id")));
+out += "/logout\" data-confirm=\"";
+out += &(te("logout_device_confirm"));
+out += "\" data-confirm-danger>\n                  <button class=\"dz71-27\" type=\"submit\">";
+out += &(te("logout_this_device"));
+out += "</button>\n                </form>\n              ";
+}
+out += "\n            </div>\n          </div>\n        ";
+}
+out += "\n      ";
+} else {
+out += "\n        <div class=\"dz71-28\">";
+out += &(te("no_active_devices"));
+out += "</div>\n      ";
+}
+out += "\n\n      ";
+if truthy(get(&l, "activeSessions")) && sessions.iter().any(|d| !truthy(get(d, "is_current"))) {
+out += "\n        <a class=\"pm-btn pm-btn-gold pm-wide pm-only\" href=\"/profile/security/devices\" data-pm=\"security-devices\">";
+out += &(te("logout_all_other_devices"));
+out += "</a>\n        <form class=\"dz71-29 pm-old\" method=\"POST\" action=\"/profile/devices/logout-all-others\" data-confirm=\"";
+out += &(te("logout_all_confirm"));
+out += "\">\n          <button class=\"dz71-30\" type=\"submit\"><i class=\"fas fa-right-from-bracket\"></i> ";
+out += &(te("logout_all_other_devices"));
+out += "</button>\n        </form>\n      ";
+}
+out += "\n    </div>\n\n    <div class=\"ix71-7\">\n      <div class=\"im72-11\">\n        <h3 class=\"ix71-26\">\n          <i class=\"fas fa-clock-rotate-left\"></i> ";
+out += &(te("recent_login_activity"));
+out += "\n        </h3>\n        <a class=\"ix71-27\" href=\"/profile/login-history\" data-pm=\"login-history\">";
+out += &(te("view_full_login_history"));
+out += " <i class=\"fas fa-chevron-right\"></i></a>\n      </div>\n      ";
+if truthy(get(&l, "recentLogins")) && !recent_logins.is_empty() {
+out += "\n        ";
+for lg in &recent_logins {
+out += "\n          <div class=\"ix71-28\">\n            <div>\n              <div class=\"dz71-31\">";
+out += &(esc(get(lg, "browser")));
+out += " · ";
+out += &(esc(get(lg, "os")));
+out += " ";
+if truthy(get(lg, "is_new_device")) {
+out += "<span class=\"ix71-29\">• ";
+out += &(te("new_device_badge"));
+out += "</span>";
+}
+out += "</div>\n              <div class=\"dz71-2\">";
+out += &(esc(get(lg, "ip")));
+out += "</div>\n            </div>\n            <div class=\"dz71-32\">";
+out += &(esc(&json!(locale_date(lg.get("created_at"), get(&l, "lang").as_str() != Some("bn")))));
+out += "</div>\n          </div>\n        ";
+}
+out += "\n      ";
+} else {
+out += "\n        <div class=\"dz71-33\">";
+out += &(te("no_login_history"));
+out += "</div>\n      ";
+}
+out += "\n    </div>\n\n    ";
+if l.get("recentActivity").is_some() && !recent_activity.is_empty() {
+out += "\n    <div class=\"ix71-7\">\n      <h3 class=\"ix71-30\">\n        <i class=\"fas fa-list-check\"></i> ";
+out += &(te("sec_recent_activity"));
+out += "\n      </h3>\n      ";
+for a in &recent_activity {
+    let (icon, label) = match get(a, "kind").as_str() {
+        Some("login") => ("fa-right-to-bracket", t("sec_activity_login")),
+        Some("deposit") => ("fa-plus-circle", t("sec_activity_deposit")),
+        Some("withdraw") => ("fa-hand-holding-usd", t("sec_activity_withdraw")),
+        Some("vip_upgrade") => ("fa-crown", t("sec_activity_vip_upgrade")),
+        Some("reward_claim") => ("fa-gift", t("sec_activity_reward_claim")),
+        _ => ("fa-circle-info", t("sec_activity_generic")),
+    };
+out += "\n      <div class=\"ix71-31\">\n        <span class=\"ix71-32\"><i class=\"fas ";
+out += &(esc(&json!(icon)));
+out += "\"></i></span>\n        <span class=\"ix71-33\">";
+out += &(esc(&json!(label)));
+if truthy(get(a, "amount")) {
+out += " — ৳";
+out += &(esc(&json!(locale_num(Some(&json!(js_num(a.get("amount")))), get(&l, "lang").as_str() != Some("bn")))));
+}
+out += "</span>\n        <span class=\"ix71-34\">";
+out += &(esc(&json!(short_dt(a.get("created_at")))));
+out += "</span>\n      </div>\n      ";
+}
+out += "\n    </div>\n    ";
+}
+out += "\n  </div>\n\n</div>\n\n\n<style nonce=\"";
+out += &(esc(get(&l, "cspNonce")));
+out += "\">\n  /* Inline style attributes migrated to classes (CSP style-src-attr\n     hardening). Every migrated declaration was proved cascade-equivalent:\n     see tools/cascade-check.js. */\n  .dz71-1 { color: var(--text-main); font-size: 12px; font-weight: 700; display: flex; align-items: center; gap: 6px; }\n  .dz71-2 { color: var(--text-muted); font-size: 11px; margin-top: 3px; }\n  .dz71-3 { flex: 1; padding: 10px; border-radius: 8px; border: none; font-size: 13px; font-weight: 700; cursor: pointer; transition: 0.3s; }\n  .dz71-4 { width: 100%; background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.1); border-radius: 12px; padding: 12px 15px; color: var(--text-muted); font-size: 14px; }\n  .ix71-21 { margin-top: 12px; display: flex; gap: 8px; flex-wrap: wrap; }\n  .ix71-22 { flex: 1; min-width: 200px; }\n  .dz71-5 { width: 100%; background: rgba(255,255,255,0.05); border: 1px solid var(--border-glass); border-radius: 12px; padding: 12px 15px; color: var(--text-main); font-size: 14px; outline: none; }\n  .dz71-6 { display: none; }\n  /* এখন ট্যাব সিলেকশন সার্ভার-সাইডে (activeTab) ঠিক হয়, তাই ভিজিবিলিটিও\n     সার্ভার-রেন্ডারড ক্লাসে — .active-tab না থাকলে হাইড, থাকলে শো। */\n  .sec-content { display: none; }\n  .sec-content.active-tab { display: block; }\n  .sec-tab { text-decoration: none; display: flex; align-items: center; justify-content: center; }\n  .dz71-7 { color: var(--text-main); font-size: 14px; font-weight: 600; }\n  .dz71-8 { color: var(--text-muted); font-size: 12px; }\n  .dz71-9 { background: rgba(239, 68, 68, 0.1); border: none; width: 32px; height: 32px; border-radius: 8px; color: var(--red-text); cursor: pointer; }\n  .dz71-10 { font-size: 40px; color: var(--text-muted); margin-bottom: 15px; }\n  .dz71-11 { color: var(--text-muted); font-size: 13px; }\n  .dz71-12 { margin-top: 5px; border-radius: 12px; padding: 14px; font-weight: 800; background: var(--grad-gold); color: #000; }\n  .dz71-13 { color: var(--text-muted); font-size: 12px; margin-bottom: 18px; }\n  .dz71-14 { color: var(--text-muted); font-size: 12px; margin-bottom: 4px; }\n  .dz71-15 { font-weight: 700; font-size: 14px; color: var(--text-muted); }\n  .dz71-16 { font-weight: 700; font-size: 14px; color: #10b981; }\n  .dz71-17 { font-weight: 700; font-size: 14px; color: var(--red-text); }\n  .dz71-18 { color: var(--text-muted); font-size: 11px; margin-top: 6px; }\n  .dz71-19 { color: var(--red-text); font-size: 11px; margin-top: 6px; font-weight: 700; }\n  .dz71-20 { flex: 1; min-width: 130px; border-radius: 12px; padding: 12px; font-weight: 800; }\n  .dz71-21 { flex: 1; min-width: 130px; border-radius: 12px; padding: 12px; font-weight: 800; background: var(--grad-gold); color: #000; }\n  .dz71-22 { color: var(--text-muted); font-size: 11px; margin-bottom: 15px; }\n  .dz71-23 { display: none; flex-direction: column; gap: 15px; }\n  .dz71-24 { flex: 0 0 auto; padding: 14px 18px; border-radius: 12px; font-weight: 700; background: rgba(255,255,255,0.05); color: var(--text-muted); border: 1px solid var(--border-glass); cursor: pointer; }\n  .dz71-25 { flex: 1; border-radius: 12px; padding: 14px; font-weight: 800; background: var(--grad-gold); color: #000; }\n  .dz71-26 { color: var(--text-muted); font-size: 11px; margin-top: 2px; }\n  .dz71-27 { background: rgba(239,68,68,0.1); border: none; color: var(--red-text); padding: 8px 12px; border-radius: 10px; font-size: 11px; font-weight: 700; cursor: pointer; white-space: nowrap; }\n  .dz71-28 { text-align: center; padding: 30px 0; color: var(--text-muted); font-size: 13px; }\n  .dz71-29 { margin-top: 10px; }\n  .dz71-30 { width: 100%; background: rgba(239,68,68,0.1); border: 1px solid rgba(239,68,68,0.3); color: var(--red-text); padding: 12px; border-radius: 12px; font-size: 13px; font-weight: 800; cursor: pointer; }\n  .dz71-31 { color: var(--text-main); font-size: 13px; font-weight: 600; }\n  .dz71-32 { color: var(--text-muted); font-size: 11px; text-align: right; }\n  .dz71-33 { text-align: center; padding: 20px 0; color: var(--text-muted); font-size: 13px; }\n  /* Inline style attributes migrated to classes (CSP style-src-attr\n     hardening). A declaration was moved only when no !important rule in\n     the site CSS can match this element for that property. */\n  .ix71-1 { padding: 16px; padding-bottom: 100px; }\n  .ix71-2 { color: var(--text-main); text-decoration: none; width: 40px; height: 40px; background: rgba(255,255,255,0.05); border-radius: 50%; display: flex; align-items: center; justify-content: center; }\n  .ix71-3 { color: var(--text-main); font-size: 20px; font-weight: 800; letter-spacing: 0.5px; }\n  .ix71-4 { background: var(--bg-card); border-radius: 20px; padding: 18px; border: 1px solid var(--border-glass); margin-bottom: 20px; }\n  .ix71-5 { color: var(--text-accent); font-size: 14px; margin: 0 0 14px; display: flex; align-items: center; gap: 8px; }\n  .ix71-6 { display: flex; gap: 10px; margin-bottom: 20px; background: rgba(255,255,255,0.03); padding: 5px; border-radius: 12px; border: 1px solid var(--border-glass); }\n  .ix71-7 { background: var(--bg-card); border-radius: 20px; padding: 25px; border: 1px solid var(--border-glass); margin-bottom: 20px; }\n  .ix71-8 { color: var(--text-accent); font-size: 16px; margin-bottom: 20px; display: flex; align-items: center; gap: 10px; }\n  .ix71-9 { color: var(--text-muted); font-size: 12px; display: block; margin-bottom: 8px; }\n  .ix71-10 { margin-top: 10px; border-radius: 12px; padding: 14px; font-weight: 800; }\n  .ix71-11 { background: rgba(255,255,255,0.03); border-radius: 12px; padding: 15px; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; }\n  .ix71-12 { text-align: center; padding: 40px 20px; background: rgba(255,255,255,0.02); border-radius: 16px; margin-bottom: 25px; border: 1px dashed var(--border-glass); }\n  .ix71-13 { border-top: 1px solid var(--border-glass); padding-top: 25px; }\n  .ix71-14 { color: var(--text-main); font-size: 14px; margin-bottom: 15px; }\n  .ix71-15 { width: 100%; background: rgba(255,255,255,0.05); border: 1px solid var(--border-glass); border-radius: 12px; padding: 12px 15px; color: var(--text-main); font-size: 14px; outline: none; }\n  .ix71-16 { background: #121212; }\n  .ix71-17 { color: var(--text-accent); font-size: 16px; margin-bottom: 6px; display: flex; align-items: center; gap: 10px; }\n  .ix71-18 { display: flex; justify-content: space-between; align-items: center; background: rgba(255,255,255,0.03); border-radius: 12px; padding: 15px; gap: 12px; }\n  .ix71-19 { border-radius: 10px; padding: 10px 16px; font-weight: 800; font-size: 12px; white-space: nowrap; }\n  .ix71-20 { display: flex; justify-content: space-between; align-items: center; background: rgba(255,255,255,0.03); border-radius: 12px; padding: 15px; margin-bottom: 20px; gap: 12px; }\n  .ix71-21 { width: 100%; background: rgba(255,255,255,0.05); border: 1px solid var(--border-glass); border-radius: 12px; padding: 12px 15px; color: var(--text-main); font-size: 16px; outline: none; letter-spacing: 6px; text-align: center; }\n  .ix71-22 { flex: 1; border-radius: 12px; padding: 14px; font-weight: 800; }\n  .ix71-23 { color: var(--text-main); font-size: 14px; font-weight: 700; }\n  .ix71-24 { background: rgba(16,185,129,0.15); color: #10b981; font-size: 10px; font-weight: 800; padding: 2px 8px; border-radius: 20px; }\n  .ix71-25 { background: rgba(245,158,11,0.15); color: var(--text-accent); font-size: 10px; font-weight: 800; padding: 2px 8px; border-radius: 20px; }\n  .ix71-26 { color: var(--text-accent); font-size: 16px; display: flex; align-items: center; gap: 10px; margin: 0; }\n  .ix71-27 { color: var(--text-muted); font-size: 12px; text-decoration: none; }\n  .ix71-28 { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid rgba(255,255,255,0.05); }\n  .ix71-29 { color: var(--text-accent); font-size: 10px; font-weight: 800; }\n  .ix71-30 { color: var(--text-accent); font-size: 16px; display: flex; align-items: center; gap: 10px; margin: 0 0 18px 0; }\n  .ix71-31 { display: flex; align-items: center; gap: 12px; padding: 9px 0; border-bottom: 1px solid rgba(255,255,255,0.05); }\n  .ix71-32 { width: 34px; height: 34px; border-radius: 50%; background: rgba(245,158,11,0.12); color: var(--text-accent); display: flex; align-items: center; justify-content: center; font-size: 13px; flex-shrink: 0; }\n  .ix71-33 { flex: 1; color: var(--text-main); font-size: 12.5px; font-weight: 600; }\n  .ix71-34 { color: var(--text-muted); font-size: 11px; white-space: nowrap; }\n  /* Inline style attributes migrated to classes (CSP style-src-attr\n     hardening). Only declarations whose properties are free of any\n     !important rule in the site CSS were moved; otherwise such a rule\n     would suddenly start winning and change the layout. */\n  .im72-1 { display: flex; align-items: center; gap: 12px; margin-bottom: 20px; }\n  .im72-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }\n  .im72-3 { min-width: 0; }\n  .im72-4 { display: flex; flex-direction: column; gap: 15px; }\n  .im72-5 { display: flex; flex-direction: column; gap: 12px; }\n  .im72-6 { display: flex; gap: 10px; margin-bottom: 20px; flex-wrap: wrap; }\n  .im72-7 { display: flex; gap: 10px; }\n  .im72-8 { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }\n  .im72-9 { flex: 1; min-width: 0; }\n  .im72-10 { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }\n  .im72-11 { display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px; }\n.sec-tab {\n  background: transparent;\n  color: var(--text-muted);\n}\n.sec-tab.active {\n  background: var(--grad-gold);\n  color: #000;\n  box-shadow: 0 5px 15px rgba(245, 158, 11, 0.2);\n}\n</style>\n\n";
+}
+out += "\n\n";
+out += &inc(root, &l, lang, stamp, "profile-modal-assets", json!({}));
+out += "\n<script src=\"/js/profile-security.js\"></script>\n\n";
+out += &inc(root, &l, lang, stamp, "navbar", json!({}));
+out += "\n";
+out
+        }
+        "tournaments" => {
+
+let tournaments = get(&l, "tournaments").as_array().cloned().unwrap_or_default();
+let en = get(&l, "lang").as_str() != Some("bn");
+let mut out = String::new();
+out += &inc(root, &l, lang, stamp, "head", json!({}));
+out += "\n<style nonce=\"";
+out += &(esc(get(&l, "cspNonce")));
+out += "\">\n  /* Inline style attributes migrated to classes (CSP style-src-attr\n     hardening). Every migrated declaration was proved cascade-equivalent:\n     see tools/cascade-check.js. */\n  .dz99-1 { padding: 0; margin-bottom: 1.5rem; }\n  .dz99-2 { text-align: center; padding: 3rem; color: var(--text-muted); }\n  .dz99-3 { padding: 15px; border-bottom: 1px solid var(--border-glass); display: flex; justify-content: space-between; align-items: center; }\n  .dz99-4 { font-size: 1rem; font-weight: 700; color: var(--text-main); }\n  .dz99-5 { padding: 15px; }\n  .dz99-6 { padding: 5px 12px; border-radius: 8px; font-size: 13px; color: var(--text-accent); border-color: rgba(245,158,11,0.2); }\n  .dz99-7 { padding: 5px 12px; border-radius: 8px; font-size: 13px; color: var(--text-accent); border-color: rgba(139,92,246,0.2); }\n  .dz99-8 { font-size: .85rem; color: var(--text-muted); margin-bottom: 15px; }\n  .dz99-9 { font-size: .8rem; color: var(--text-muted); display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 15px; }\n  .dz99-10 { width: 100%; border-radius: 12px; }\n  /* Inline style attributes migrated to classes (CSP style-src-attr\n     hardening). Only declarations whose properties are free of any\n     !important rule in the site CSS were moved; otherwise such a rule\n     would suddenly start winning and change the layout. */\n  .im100-1 { font-size: 1.8rem; }\n  .im100-2 { display: flex; flex-direction: column; gap: 15px; }\n  .im100-3 { font-size: 3rem; margin-bottom: 1rem; opacity: 0.3; }\n  .im100-4 { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 15px; }\n  .im100-5 { grid-column: 1/-1; }\n</style>\n\n";
+out += &inc(root, &l, lang, stamp, "navbar", json!({}));
+out += "\n<div class=\"container page\">\n  <div class=\"section-header dz99-1\">\n    <h1 class=\"section-title im100-1\"><i class=\"fas fa-trophy\"></i> ";
+out += &(te("menu_tournament"));
+out += "</h1>\n    <button type=\"button\" class=\"btn btn-primary\" data-rm2=\"tournaments\"";
+out += if truthy(get(&l, "user")) { "" } else { " data-login=\"1\"" };
+out += ">";
+out += &(te("rm_tn_title"));
+out += "</button>\n  </div>\n\n  ";
+out += &inc(root, &l, lang, stamp, "partials-tournament-showcase", json!({}));
+out += "\n\n  <div class=\"im100-2\">\n    ";
+if tournaments.is_empty() {
+out += "\n      <div class=\"card glass dz99-2\">\n        <i class=\"fas fa-ghost im100-3\"></i>\n        <div>";
+out += &(te("no_tournaments"));
+out += "</div>\n      </div>\n    ";
+} else {
+out += "\n      ";
+for tour in &tournaments {
+out += "\n        <div class=\"card glass\">\n          <div class=\"dz99-3\">\n            <h3 class=\"dz99-4\">";
+out += &(esc(get(tour, "name")));
+out += "</h3>\n            <span class=\"status-badge status-";
+out += &(esc(get(tour, "status")));
+out += "\">";
+out += &(esc(&json!(if get(tour, "status").as_str() == Some("open") { t("running") } else { text(get(tour, "status")) })));
+out += "</span>\n          </div>\n          <div class=\"card-body dz99-5\">\n            <div class=\"im100-4\">\n              <div class=\"glass dz99-6\">\n                <i class=\"fas fa-coins\"></i> ";
+out += &(te("prize"));
+out += ": ";
+out += &(esc(get(tour, "prize_pool")));
+out += "\n              </div>\n              <div class=\"glass dz99-7\">\n                <i class=\"fas fa-futbol\"></i> ";
+out += &(esc(&json!(or(get(tour, "sport"), "").to_uppercase())));
+out += "\n              </div>\n            </div>\n            <p class=\"dz99-8\">\n              ";
+out += &(esc(get(tour, "description")));
+out += "\n            </p>\n            <div class=\"dz99-9\">\n              <div><i class=\"fas fa-users\"></i> ";
+out += &(esc(get(tour, "participant_count")));
+out += " / ";
+out += &(esc(get(tour, "max_participants")));
+out += " ";
+out += &(te("participants"));
+out += "</div>\n              <div><i class=\"fas fa-ticket-alt\"></i> ";
+out += &(te("entry_fee_label"));
+out += ": ";
+out += &(esc(&json!(if js_num(tour.get("entry_fee")) > 0.0 { text(get(tour, "entry_fee")) } else { t("free") })));
+out += "</div>\n              <div class=\"im100-5\"><i class=\"fas fa-calendar-alt\"></i> ";
+out += &(te("start"));
+out += ": ";
+out += &(esc(&json!(locale_day(tour.get("start_date"), en))));
+out += "</div>\n            </div>\n            <a href=\"/tournaments/";
+out += &(esc(get(tour, "id")));
+out += "\" class=\"btn btn-primary dz99-10\">";
+out += &(te("details"));
+out += "</a>\n          </div>\n        </div>\n      ";
+}
+out += "\n    ";
+}
+out += "\n  </div>\n</div>\n";
+out += &inc(root, &l, lang, stamp, "reward-modal-assets", json!({}));
+out += "\n";
+out += "\n";
+out += &inc(root, &l, lang, stamp, "partials-floating-promo", json!({}));
+out += "\n</body></html>\n";
+out
+        }
+        _ => String::new(),
+    }
+}
+
+fn truthy(v: &Value) -> bool {
+    match v { Value::Null => false, Value::Bool(b) => *b, Value::Number(n) => n.as_f64().is_some_and(|x| x != 0.0), Value::String(s) => !s.is_empty(), _ => true }
+}
+
+fn text(v: &Value) -> String {
+    match v { Value::Null => String::new(), Value::String(s) => s.clone(), Value::Bool(b) => b.to_string(),
+        Value::Number(n) => { let f = n.as_f64().unwrap_or(0.0); if f == f.trunc() && f.abs() < 1e15 { format!("{}", f as i64) } else { n.to_string() } }
+        Value::Array(a) => a.iter().map(|x| if x.is_null() { String::new() } else { text(x) }).collect::<Vec<_>>().join(","),
+        _ => "[object Object]".into() }
+}
+
+fn esc(v: &Value) -> String {
+    text(v).replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&#34;").replace('\'', "&#39;")
+}
+
+fn get<'a>(l: &'a Value, k: &str) -> &'a Value { l.get(k).unwrap_or(&Value::Null) }
+
+fn or<'a>(v: &'a Value, fallback: &'a str) -> String { if truthy(v) { text(v) } else { fallback.into() } }
+
+fn us_date(v: Option<&Value>, second: bool) -> String {
+    let Some(ms) = date_ms(v) else { return "Invalid Date".into() };
+    let (y, m, d, h, min, sec) = ymd_hms(ms);
+    const MON: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    let h12 = if h % 12 == 0 { 12 } else { h % 12 };
+    format!("{} {d}, {y}, {h12}:{min:02}{} {}", MON[(m - 1) as usize],
+        if second { format!(":{sec:02}") } else { String::new() }, if h < 12 { "AM" } else { "PM" })
+}
+
+fn inc(root: &Path, l: &Value, lang: &str, stamp: &str, name: &str, extra: Value) -> String {
+    super::super::render(root, name, &merged(l, extra).to_string(), lang, stamp)
+}
+
+fn locale_num(v: Option<&Value>, en: bool) -> String {
+    let n = js_num(v);
+    if n.is_nan() { return "NaN".into(); }
+    if !n.is_finite() { return format!("{}∞", if n < 0.0 { "-" } else { "" }); }
+    let s = format!("{:.3}", n.abs());
+    let (whole, frac) = s.split_once('.').unwrap_or((&s, ""));
+    let frac = frac.trim_end_matches('0');
+    let out = format!("{}{}{}", if n.is_sign_negative() { "-" } else { "" }, group_num(whole, en),
+        if frac.is_empty() { String::new() } else { format!(".{frac}") });
+    if en { out } else { bangla_digits(&out) }
+}
+
+fn bangla_digits(s: &str) -> String {
+    s.chars().map(|c| if c.is_ascii_digit() { char::from_u32('০' as u32 + c as u32 - '0' as u32).unwrap() } else { c }).collect()
+}
+
+fn locale_date(v: Option<&Value>, en: bool) -> String {
+    let Some(ms) = date_ms(v) else { return "Invalid Date".into() };
+    let (y, m, d, h, min, sec) = ymd_hms(ms);
+    let h12 = if h % 12 == 0 { 12 } else { h % 12 };
+    let date = if en { format!("{m}/{d}/{y}") } else { format!("{d}/{m}/{y}") };
+    let out = format!("{date}, {h12}:{min:02}:{sec:02} {}", if h < 12 { "AM" } else { "PM" });
+    if en { out } else { bangla_digits(&out) }
+}
+
+fn parse_iso_ms(s: &str) -> Option<i64> {
+    let b = s.as_bytes();
+    let num = |a: usize, z: usize| -> Option<i64> {
+        let t = s.get(a..z)?;
+        if t.is_empty() || !t.bytes().all(|c| c.is_ascii_digit()) { return None; }
+        t.parse().ok()
+    };
+    if b.len() < 10 || b.get(4) != Some(&b'-') || b.get(7) != Some(&b'-') { return None; }
+    let (y, mo, d) = (num(0, 4)?, num(5, 7)?, num(8, 10)?);
+    let leap = y % 4 == 0 && (y % 100 != 0 || y % 400 == 0);
+    let last = match mo { 2 => if leap { 29 } else { 28 }, 4 | 6 | 9 | 11 => 30, 1..=12 => 31, _ => return None };
+    if d < 1 || d > last { return None; }
+    let (mut h, mut min, mut sec, mut ms, mut off) = (0i64, 0i64, 0i64, 0i64, 0i64);
+    if b.len() > 10 {
+        if !matches!(b[10], b'T' | b' ') || b.get(13) != Some(&b':') { return None; }
+        h = num(11, 13)?;
+        min = num(14, 16)?;
+        let mut i = 16;
+        if b.get(i) == Some(&b':') { sec = num(17, 19)?; i = 19; }
+        if b.get(i) == Some(&b'.') {
+            let start = i + 1;
+            let mut end = start;
+            while b.get(end).is_some_and(u8::is_ascii_digit) { end += 1; }
+            if end == start { return None; }
+            ms = format!("{:0<3}", &s[start..end.min(start + 3)]).parse().ok()?;
+            i = end;
+        }
+        match b.get(i) {
+            None => {}
+            Some(b'Z') if i + 1 == b.len() => {}
+            Some(&sign @ (b'+' | b'-')) => {
+                let rest = s.get(i + 1..)?.replace(':', "");
+                if rest.len() != 4 || !rest.bytes().all(|c| c.is_ascii_digit()) { return None; }
+                off = rest[..2].parse::<i64>().ok()? * 60 + rest[2..].parse::<i64>().ok()?;
+                if sign == b'-' { off = -off; }
+            }
+            _ => return None,
+        }
+        if h > 23 || min > 59 || sec > 59 { return None; }
+    }
+    let yy = if mo <= 2 { y - 1 } else { y };
+    let era = yy.div_euclid(400);
+    let yoe = yy - era * 400;
+    let doy = (153 * (mo + if mo > 2 { -3 } else { 9 }) + 2) / 5 + d - 1;
+    let days = era * 146_097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719_468;
+    Some((((days * 24 + h) * 60 + min - off) * 60 + sec) * 1000 + ms)
+}
+
+fn js_num(v: Option<&Value>) -> f64 {
+    match v {
+        None => f64::NAN,
+        Some(Value::Null) => 0.0,
+        Some(Value::Bool(b)) => f64::from(u8::from(*b)),
+        Some(Value::Number(x)) => x.as_f64().unwrap_or(f64::NAN),
+        Some(Value::String(s)) => js_num_str(s),
+        Some(Value::Array(a)) => js_num_str(&a.iter()
+            .map(|x| if x.is_null() { String::new() } else { text(x) })
+            .collect::<Vec<_>>().join(",")),
+        Some(_) => f64::NAN,
+    }
+}
+
+fn js_num_str(s: &str) -> f64 {
+    let s = s.trim();
+    if s.is_empty() { return 0.0; }
+    match s {
+        "Infinity" | "+Infinity" => return f64::INFINITY,
+        "-Infinity" => return f64::NEG_INFINITY,
+        _ => {}
+    }
+    for (prefix, radix) in [("0x", 16), ("0X", 16), ("0b", 2), ("0B", 2), ("0o", 8), ("0O", 8)] {
+        if let Some(rest) = s.strip_prefix(prefix) {
+            return i64::from_str_radix(rest, radix).map_or(f64::NAN, |n| n as f64);
+        }
+    }
+    s.parse().unwrap_or(f64::NAN)
+}
+
+fn js_str(obj: &Value, k: &str) -> String {
+    match obj.get(k) { None => "undefined".into(), Some(Value::Null) => "null".into(), Some(v) => text(v) }
+}
+
+fn locale_day(v: Option<&Value>, en: bool) -> String {
+    let s = locale_date(v, en);
+    s.split(", ").next().unwrap_or(&s).to_string()
+}
+
+fn num_str(n: f64) -> String {
+    if n.is_nan() { "NaN".into() }
+    else if n.is_infinite() { if n < 0.0 { "-Infinity".into() } else { "Infinity".into() } }
+    else { text(&json!(n)) }
+}
+
+fn js_replace(s: &str, pat: &str, repl: &str) -> String {
+    let Some(i) = s.find(pat) else { return s.into() };
+    let (pre, post) = (&s[..i], &s[i + pat.len()..]);
+    let mut r = String::new();
+    let mut chars = repl.chars();
+    while let Some(c) = chars.next() {
+        if c != '$' { r.push(c); continue; }
+        match chars.next() {
+            Some('$') => r.push('$'),
+            Some('&') => r += pat,
+            Some('`') => r += pre,
+            Some('\'') => r += post,
+            Some(other) => { r.push('$'); r.push(other); }
+            None => r.push('$'),
+        }
+    }
+    format!("{pre}{r}{post}")
+}
+
+fn group_num(whole: &str, en: bool) -> String {
+    if en {
+        let mut g = String::new();
+        for (i, c) in whole.chars().enumerate() {
+            if i > 0 && (whole.len() - i) % 3 == 0 { g.push(','); }
+            g.push(c);
+        }
+        g
+    } else if whole.len() > 3 {
+        let (head, tail) = whole.split_at(whole.len() - 3);
+        let mut g = String::new();
+        for (i, c) in head.chars().enumerate() {
+            if i > 0 && (head.len() - i) % 2 == 0 { g.push(','); }
+            g.push(c);
+        }
+        format!("{g},{tail}")
+    } else { whole.to_string() }
+}
+
+fn date_ms(v: Option<&Value>) -> Option<i64> {
+    match v {
+        None => None,
+        Some(Value::Null) => Some(0),
+        Some(Value::Bool(b)) => Some(i64::from(*b)),
+        Some(Value::Number(x)) => x.as_f64().filter(|f| f.is_finite()).map(|f| f as i64),
+        Some(Value::String(s)) => parse_iso_ms(s),
+        Some(_) => None,
+    }
+}
+
+fn ymd_hms(ms: i64) -> (i64, i64, i64, i64, i64, i64) {
+    let (days, rest) = (ms.div_euclid(86_400_000), ms.rem_euclid(86_400_000));
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let (d, m) = (doy - (153 * mp + 2) / 5 + 1, if mp < 10 { mp + 3 } else { mp - 9 });
+    let y = yoe + era * 400 + i64::from(m <= 2);
+    (y, m, d, rest / 3_600_000, rest / 60_000 % 60, rest / 1000 % 60)
+}
+
+fn merged(l: &Value, extra: Value) -> Value {
+    let mut inner = l.clone();
+    if let (Some(o), Some(e)) = (inner.as_object_mut(), extra.as_object()) {
+        for (k, v) in e { o.insert(k.clone(), v.clone()); }
+    }
+    inner
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn r(name: &str, locals: Value) -> String { super::super::super::render(Path::new("/nonexistent"), name, &locals.to_string(), "bn", "") }
+
+    #[test]
+    fn parity_night3_user() {
+        let out = r("extra-promotion", json!({"cspNonce": "n"}));
+        assert!(out.contains("promotion_center") && out.contains("/payment/deposit")
+            && out.contains("nonce=\"n\""), "{out}");
+        let out = r("profile-modals-referral", json!({
+            "stats": {"totalEarnings": 1500, "totalReferrals": 3, "successfulReferrals": 2,
+                "pendingReferrals": 1, "nextStep": {"state": "up", "needDeposit": 500, "bonus": 100},
+                "program": {"mode": "slab", "slabs": [{"min": 0, "max": 1000, "amount": 50},
+                    {"min": 1001, "max": null, "amount": 100}],
+                    "minDeposit": 200, "turnover": {"sports": 3, "casino": 5}},
+                "team": [{"username": "m<x>", "created_at": "2026-01-02T00:00:00.000Z",
+                    "signup_bonus_paid": true}],
+                "history": [{"reason": "signup", "from_username": "f<x>",
+                    "created_at": "2026-01-02T00:00:00.000Z", "amount": 50}]},
+            "funnel": {"clicks": 10, "signups": 3, "deposits": 2},
+            "share": {"link": "https://x/?a=<b>", "whatsapp": "https://wa", "telegram": "https://tg",
+                "facebook": "https://fb", "messenger": "https://ms"}}));
+        assert!(out.contains("১,৫০০") && out.contains("m&lt;x&gt;") && out.contains("f&lt;x&gt;")
+            && out.contains("data-pm-copy=\"https://x/?a=&lt;b&gt;\""), "{out}");
+        let out = r("profile-security", json!({"cspNonce": "n", "csrfToken": "c", "isDetail": true,
+            "activeTab": "security",
+            "user": {"username": "u<x>", "email": "e@x", "full_name": "F", "phone": "01"},
+            "pinStatus": {"configured": true, "updatedAt": "2026-01-02T15:04:05.000Z",
+                "locked": true, "remainingMs": 90000},
+            "emailStatus": {"hasEmail": true, "verified": false}, "bankCards": [],
+            "activeSessions": [{"id": 1, "device_type": "Mobile", "device_name": "Ph<x>",
+                "ip": "1.2.3.4", "is_current": true, "last_activity": "2026-01-02T15:04:05.000Z"}],
+            "recentLogins": [{"browser": "Ch<x>", "os": "Android", "ip": "1.2.3.4",
+                "created_at": "2026-01-02T15:04:05.000Z"}],
+            "recentActivity": [{"kind": "deposit", "amount": 500,
+                "created_at": "2026-01-02T15:04:05.000Z"}]}));
+        assert!(out.contains("u&lt;x&gt;") && out.contains("pin_configured")
+            && out.contains("Jan 2, 2026, 3:04 PM") && out.contains("(2 sec_min_left)")
+            && out.contains("Ph&lt;x&gt;") && out.contains("Ch&lt;x&gt;"), "{out}");
+        let out = r("profile-security", json!({"cspNonce": "n", "safetyScore": 60,
+            "safetyLevel": "medium", "personalInfoComplete": true, "hasCryptoWallet": false,
+            "hasEwallet": true, "passwordChangedAt": "x", "pinStatus": {"configured": false},
+            "lastLogin": {"ip": "9.9.9.9", "created_at": "2026-01-02T15:04:05.000Z"}}));
+        assert!(out.contains("60<span>%</span>") && out.contains("sec_safety_medium")
+            && out.contains("sc-warning-banner")
+            && out.contains("href=\"/profile/security/personal\" class=\"sc-check-row\" data-pm=\"security-personal\""), "{out}");
+        let out = r("tournaments", json!({"cspNonce": "n", "lang": "bn", "user": {"id": 1},
+            "tournaments": [{"id": 3, "name": "Cup<x>", "status": "open", "prize_pool": 1000,
+                "sport": "football", "description": "d", "participant_count": 2,
+                "max_participants": 10, "entry_fee": 0, "start_date": "2026-01-02T00:00:00.000Z"}]}));
+        assert!(out.contains("Cup&lt;x&gt;") && out.contains("FOOTBALL")
+            && out.contains("/tournaments/3") && out.contains("২/১/২০২৬"), "{out}");
+        for p in ["extra/promotion", "profile/modals/referral", "profile/security", "tournaments"] {
+            assert!(super::super::super::name_for_path(&format!("/app/views/{p}.ejs")).is_some(), "{p}");
+        }
+    }
+}
+
+}
+
+pub(crate) mod night4 {
+//! night-batch-4 পেজ — native Rust rendering (partials.rs থেকে সরানো; helper duplicate, যাতে partials-এ শুধু registration থাকে)।
+use serde_json::{json, Value};
+use std::path::Path;
+
+#[inline(never)]
+#[allow(unused_mut, unused_variables)]
+pub(crate) fn render(root: &Path, name: &str, l: &Value, lang: &str, stamp: &str,
+                     t: &dyn Fn(&str) -> String, te: &dyn Fn(&str) -> String) -> String {
+    let l = l.clone();
+    match name {
+        "games-lobby" => {
+            let en = get(&l, "lang").as_str() == Some("en");
+            let mut out = String::new();
+            out += &text(&json!(inc(root, &l, lang, stamp, "head", json!({}))));
+            out += "\n";
+            out += &text(&json!(inc(root, &l, lang, stamp, "navbar", json!({}))));
+            out += "\n\n";
+            out += "\n\n<style nonce=\"";
+            out += &esc(&get(&l, "cspNonce").clone());
+            out += "\">\n  .lobby-wrap { padding: 14px 12px 90px; }\n  .lobby-title { font-size: 1.5rem; font-weight: 800; margin-bottom: 12px; }\n  .lobby-controls { display: flex; flex-direction: column; gap: 10px; margin-bottom: 14px; }\n  .lobby-search { width: 100%; padding: 10px 14px; border-radius: 12px;\n    border: 1px solid var(--border-glass); background: var(--bg-card);\n    color: var(--text-main); font-size: 14px; outline: none; }\n  .lobby-tabs { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; }\n  .lobby-tab { flex: 0 0 auto; padding: 7px 14px; border-radius: 999px; font-size: 13px;\n    border: 1px solid var(--border-glass); background: var(--bg-card);\n    color: var(--text-muted); cursor: pointer; white-space: nowrap; }\n  .lobby-tab.active { background: var(--gold); color: #000; font-weight: 700; border-color: var(--gold); }\n  .game-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 10px; }\n  .game-card { display: block; border-radius: 12px; overflow: hidden;\n    background: var(--bg-card); border: 1px solid var(--border-glass); text-decoration: none; }\n  .game-card img { width: 100%; aspect-ratio: 1/1; object-fit: cover; display: block; }\n  .game-thumb-fallback { width: 100%; aspect-ratio: 1/1; display: flex; align-items: center;\n    justify-content: center; font-size: 26px; background: rgba(255,255,255,.04); }\n  /* ফলব্যাক আর্টের ওপর গেমের নাম */\n  .art-box { position: relative; }\n  .art-name { display: none; position: absolute; left: 0; right: 0; top: 0; padding: 6px; text-align: center; font-size: 11px; font-weight: 800; line-height: 1.25; color: #fff; text-shadow: 0 1px 3px #000; overflow: hidden; max-height: 2.5em; }\n  .art-box.noimg .art-name { display: block; }\n  .game-meta { padding: 7px 8px; }\n  .game-name { font-size: 12px; font-weight: 700; color: var(--text-main);\n    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }\n  .game-provider { font-size: 10px; color: var(--text-muted); }\n  .game-suspended { opacity: .55; cursor: not-allowed; filter: grayscale(.7); }\n  .lobby-empty { grid-column: 1/-1; text-align: center; padding: 48px 16px;\n    color: var(--text-muted); font-size: 13px; }\n  .lobby-more { display: block; width: 100%; margin-top: 16px; padding: 11px;\n    border-radius: 12px; border: 1px solid var(--border-glass);\n    background: var(--bg-card); color: var(--text-main); font-size: 13px; cursor: pointer; }\n</style>\n\n<div class=\"lobby-wrap\">\n  <div class=\"lobby-title\">";
+            out += &esc(&json!(t("menu_casino")));
+            out += "</div>\n\n  <div class=\"lobby-controls\">\n    <input id=\"lobbySearch\" class=\"lobby-search\" type=\"search\"\n           placeholder=\"";
+            out += &esc(&({ let a = json!(t("search")); if truthy(&a) { a } else { json!("Search") } }));
+            out += "\" value=\"";
+            out += &esc(&jget(get(&l, "selected").clone(), "q"));
+            out += "\">\n\n    ";
+            out += "\n    <div class=\"lobby-tabs\" id=\"categoryTabs\">\n      <button type=\"button\" class=\"lobby-tab ";
+            out += &esc(&(if truthy(&json!(strict_eq(Some(&jget(get(&l, "selected").clone(), "category")), Some(&json!("all"))))) { json!("active") } else { json!("") }));
+            out += "\"\n              data-filter=\"category\" data-value=\"all\">";
+            out += &esc(&json!(t("all")));
+            out += "</button>\n      ";
+            for c in jarr(get(&l, "categories").clone()) { let c = &c;
+            out += "\n        <button type=\"button\" class=\"lobby-tab ";
+            out += &esc(&(if truthy(&json!(strict_eq(Some(&jget(get(&l, "selected").clone(), "category")), Some(&(*c).clone())))) { json!("active") } else { json!("") }));
+            out += "\"\n                data-filter=\"category\" data-value=\"";
+            out += &esc(&(*c).clone());
+            out += "\">";
+            out += &esc(&(*c).clone());
+            out += "</button>\n      ";
+            }
+            out += "\n    </div>\n\n    ";
+            out += "\n  </div>\n\n  <div class=\"game-grid\" id=\"gameGrid\">\n    ";
+            if truthy(&json!(!truthy(&json!(jlen(&get(&l, "games").clone()) as i64)))) {
+            out += "\n      <div class=\"lobby-empty\">";
+            out += &esc(&json!(t("no_games_found")));
+            out += "</div>\n    ";
+            }
+            out += "\n    ";
+            for g in jarr(get(&l, "games").clone()) { let g = &g;
+            out += "\n      ";
+            if truthy(&jget((*g).clone(), "suspended")) {
+            out += "\n      <div class=\"game-card game-suspended\" aria-disabled=\"true\" title=\"";
+            out += &esc(&json!(t("auto_suspend_badge")));
+            out += "\">\n        <div class=\"art-box";
+            out += &esc(&(if truthy(&jget((*g).clone(), "thumbnail_url")) { json!("") } else { json!(" noimg") }));
+            out += "\"><img src=\"";
+            out += &esc(&({ let a = jget((*g).clone(), "thumbnail_url"); if truthy(&a) { a } else { jget((*g).clone(), "fallback_art") } }));
+            out += "\" data-fallback=\"";
+            out += &esc(&jget((*g).clone(), "fallback_art"));
+            out += "\" alt=\"\" aria-hidden=\"true\" loading=\"lazy\" decoding=\"async\"><span class=\"art-name\" aria-hidden=\"true\">";
+            out += &esc(&jget((*g).clone(), "name"));
+            out += "</span></div>\n        <div class=\"game-meta\">\n          <div class=\"game-name\">";
+            out += &esc(&jget((*g).clone(), "name"));
+            out += "</div>\n          <div class=\"game-provider\"><strong>";
+            out += &esc(&json!(t("auto_suspend_badge")));
+            out += "</strong></div>\n        </div>\n      </div>\n      ";
+            } else {
+            out += "\n      <a class=\"game-card\" href=\"/games/launch/";
+            out += &esc(&json!(encode_uri(&text(&jget((*g).clone(), "provider")))));
+            out += "/";
+            out += &esc(&json!(encode_uri(&text(&jget((*g).clone(), "provider_game_id")))));
+            out += "\">\n        <div class=\"art-box";
+            out += &esc(&(if truthy(&jget((*g).clone(), "thumbnail_url")) { json!("") } else { json!(" noimg") }));
+            out += "\"><img src=\"";
+            out += &esc(&({ let a = jget((*g).clone(), "thumbnail_url"); if truthy(&a) { a } else { jget((*g).clone(), "fallback_art") } }));
+            out += "\" data-fallback=\"";
+            out += &esc(&jget((*g).clone(), "fallback_art"));
+            out += "\" alt=\"\" aria-hidden=\"true\" loading=\"lazy\" decoding=\"async\"><span class=\"art-name\" aria-hidden=\"true\">";
+            out += &esc(&jget((*g).clone(), "name"));
+            out += "</span></div>\n        <div class=\"game-meta\">\n          <div class=\"game-name\">";
+            out += &esc(&jget((*g).clone(), "name"));
+            out += "</div>\n        </div>\n      </a>\n      ";
+            }
+            out += "\n    ";
+            }
+            out += "\n  </div>\n\n  ";
+            if truthy(&get(&l, "hasMore").clone()) {
+            out += "\n    <button type=\"button\" class=\"lobby-more\" id=\"lobbyMore\">";
+            out += &esc(&({ let a = json!(t("load_more")); if truthy(&a) { a } else { json!("Load more") } }));
+            out += "</button>\n  ";
+            }
+            out += "\n</div>\n\n";
+            out += &text(&json!(inc(root, &l, lang, stamp, "bottom-nav", json!({}))));
+            out += "\n";
+            out += "\n";
+            out += &text(&json!(inc(root, &l, lang, stamp, "partials-floating-promo", json!({}))));
+            out += "\n\n<script type=\"application/json\" id=\"lobbyConfig\">";
+            out += &text(&json!(json_safe(json!({"page": get(&l, "page").clone(), "hasMore": get(&l, "hasMore").clone(), "selected": get(&l, "selected").clone(), "noGamesFound": json!(t("no_games_found")), "suspendedLabel": json!(t("auto_suspend_badge"))}))));
+            out += "</script>\n<script src=\"/js/game-img-fallback.js\"></script>\n<script src=\"/js/views/games-lobby.js\"></script>\n</body>\n</html>\n";
+            out
+        }
+        "matches" => {
+            let en = get(&l, "lang").as_str() == Some("en");
+            let mut out = String::new();
+            out += &text(&json!(inc(root, &l, lang, stamp, "head", json!({}))));
+            out += "\n\n";
+            out += &text(&json!(inc(root, &l, lang, stamp, "navbar", json!({}))));
+            out += "\n\n<style nonce=\"";
+            out += &esc(&get(&l, "cspNonce").clone());
+            out += "\">\n  /* Inline style attributes migrated to classes (CSP style-src-attr\n     hardening). Every migrated declaration was proved cascade-equivalent:\n     see tools/cascade-check.js. */\n  .dz82-1 { padding-top: 14px; }\n  .dz82-2 { display: flex; align-items: center; justify-content: space-between; background: var(--grad-primary); border-radius: 14px; padding: 14px 16px; margin-bottom: 14px; text-decoration: none; }\n  .dz82-3 { color: var(--text-white); font-size: 15px; font-weight: bold; }\n  .dz82-4 { color: rgba(255,255,255,0.85); font-size: 12px; margin-top: 2px; }\n  .dz82-5 { color: var(--text-white); font-size: 22px; }\n  .dz82-6 { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 12px; margin-bottom: 8px; }\n  .dz82-7 { min-width: 75px; text-decoration: none; padding: 10px 6px; flex-shrink: 0; }\n  .dz82-8 { min-width: 90px; text-decoration: none; padding: 10px 6px; flex-shrink: 0; }\n  .dz82-9 { min-width: 85px; text-decoration: none; padding: 10px 6px; flex-shrink: 0; }\n  .dz82-10 { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; font-size: 11px; color: var(--text-muted); }\n  .dz82-11 { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #10b981; }\n  .dz82-12 { display: none; }\n  .dz82-13 { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--red); animation: livedot 1.5s infinite; }\n  .dz82-14 { margin-left: auto; background: var(--red); color: var(--text-white); padding: 2px 8px; border-radius: 6px; font-size: 11px; }\n  .dz82-15 { margin-top: 18px; }\n  .dz82-16 { margin-left: auto; background: var(--grad-gold); color: #000; padding: 2px 8px; border-radius: 6px; font-size: 11px; }\n  .dz82-17 { display: none; text-align: center; padding: 40px 20px; }\n  .dz82-18 { font-size: 48px; margin-bottom: 12px; }\n  .dz82-19 { font-size: 16px; font-weight: 600; color: var(--text-main); }\n  .dz82-20 { font-size: 13px; color: var(--text-muted); margin-top: 6px; }\n  @keyframes livedot {\n    0%, 100% { opacity: 1; transform: scale(1); }\n    50% { opacity: 0.4; transform: scale(1.5); }\n  }\n  .match-card {\n    background: var(--bg-card);\n    border: 1px solid var(--border-glass);\n    border-radius: 14px;\n    padding: 14px;\n    margin-bottom: 12px;\n    transition: 0.2s;\n  }\n  .match-card.live { border-left: 3px solid #ef4444; }\n  .match-card:hover { border-color: var(--gold); }\n  .jersey {\n    width: 36px; height: 36px;\n    border-radius: 50%;\n    display: flex;\n    align-items: center;\n    justify-content: center;\n    font-size: 18px;\n    flex-shrink: 0;\n  }\n  .jersey-a { background: linear-gradient(135deg,#0ea5e9,#0284c7); }\n  .jersey-b { background: linear-gradient(135deg,#f97316,#ea580c); }\n  .live-badge {\n    display: inline-flex; align-items: center; gap: 5px;\n    background: rgba(239,68,68,0.15);\n    color: var(--red-text);\n    padding: 3px 10px;\n    border-radius: 12px;\n    font-size: 11px;\n    font-weight: 700;\n  }\n  .upcoming-badge {\n    background: rgba(245,158,11,0.15);\n    color: var(--text-accent);\n    padding: 3px 10px;\n    border-radius: 12px;\n    font-size: 11px;\n    font-weight: 700;\n    display: inline-block;\n  }\n  .predict-btn-card {\n    background: var(--grad-gold);\n    color: #000;\n    border: none;\n    border-radius: 10px;\n    padding: 10px;\n    width: 100%;\n    margin-top: 12px;\n    font-weight: 700;\n    font-size: 13px;\n    cursor: pointer;\n    text-decoration: none;\n    text-align: center;\n    display: block;\n  }\n  .skeleton {\n    background: linear-gradient(90deg, rgba(255,255,255,0.05) 25%, rgba(255,255,255,0.1) 50%, rgba(255,255,255,0.05) 75%);\n    background-size: 200% 100%;\n    animation: skel 1.5s infinite;\n    border-radius: 8px;\n    height: 100px;\n    margin-bottom: 12px;\n  }\n  @keyframes skel {\n    0% { background-position: 200% 0; }\n    100% { background-position: -200% 0; }\n  }\n  .cnt { display: inline-block; min-width: 16px; padding: 0 5px; border-radius: 9px; background: var(--red); color: #fff; font-size: 10px; font-weight: 800; }\n  .cnt:empty { display: none; }\n  .flt-row { display: flex; gap: 8px; margin-bottom: 14px; overflow-x: auto; }\n  .flt { flex-shrink: 0; padding: 7px 14px; border-radius: 999px; border: 1px solid var(--border-glass); background: var(--bg-card); color: var(--text-muted); font-weight: 700; font-size: 12px; cursor: pointer; }\n  .flt.active { background: var(--grad-gold); color: #000; border-color: transparent; }\n  .flt-select { appearance: none; padding-right: 14px; max-width: 220px; }\n  .lg-badge { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 2px 8px; border-radius: 6px; background: rgba(148,163,184,.15); color: var(--text-muted); font-size: 10px; font-weight: 700; letter-spacing: .4px; text-transform: uppercase; }\n  .team-logo { width: 36px; height: 36px; border-radius: 50%; object-fit: contain; background: rgba(255,255,255,.06); flex-shrink: 0; }\n  .mc-overs { font-size: 12px; color: var(--text-muted); margin-top: 6px; text-align: center; }\n</style>\n\n<div class=\"container dz82-1\">\n  <!-- Accumulator Banner -->\n  <a class=\"dz82-2\" href=\"/accumulator\">\n    <div>\n      <div class=\"dz82-3\">🎯 ";
+            out += &esc(&json!(t("accumulator_bet")));
+            out += "</div>\n      <div class=\"dz82-4\">";
+            out += &esc(&json!(t("accumulator_desc")));
+            out += "</div>\n    </div>\n    <span class=\"dz82-5\">›</span>\n  </a>\n\n  <!-- Sport Tabs (counts = live matches, filled by matches.js) -->\n  <div class=\"dz82-6\">\n    <a href=\"/matches\" class=\"cat-item ";
+            out += &esc(&(if truthy(&json!(strict_eq(Some(&get(&l, "sport").clone()), Some(&json!("all"))))) { json!("active") } else { json!("") }));
+            out += " dz82-7\" data-sport=\"all\">\n      <div>&#127942;</div>";
+            out += &esc(&json!(t("all")));
+            out += " <span class=\"cnt\" data-cnt=\"all\"></span>\n    </a>\n    <a href=\"/matches/cricket\" class=\"cat-item ";
+            out += &esc(&(if truthy(&json!(strict_eq(Some(&get(&l, "currentPage").clone()), Some(&json!("cricket"))))) { json!("active") } else { json!("") }));
+            out += " dz82-9\" data-sport=\"cricket\">\n      <div>&#127951;</div>";
+            out += &esc(&json!(t("sport_cricket")));
+            out += " <span class=\"cnt\" data-cnt=\"cricket\"></span>\n    </a>\n    <a href=\"/matches/football\" class=\"cat-item ";
+            out += &esc(&(if truthy(&({ let a = json!(strict_eq(Some(&get(&l, "currentPage").clone()), Some(&json!("football")))); if truthy(&a) { json!(strict_eq(Some(&get(&l, "sport").clone()), Some(&json!("football")))) } else { a } })) { json!("active") } else { json!("") }));
+            out += " dz82-9\" data-sport=\"football\">\n      <div>&#9917;</div>";
+            out += &esc(&json!(t("sport_football")));
+            out += " <span class=\"cnt\" data-cnt=\"football\"></span>\n    </a>\n    <a href=\"/matches/tennis\" class=\"cat-item ";
+            out += &esc(&(if truthy(&json!(strict_eq(Some(&get(&l, "currentPage").clone()), Some(&json!("tennis"))))) { json!("active") } else { json!("") }));
+            out += " dz82-9\" data-sport=\"tennis\">\n      <div>&#127934;</div>";
+            out += &esc(&json!(t("sport_tennis")));
+            out += " <span class=\"cnt\" data-cnt=\"tennis\"></span>\n    </a>\n    <a href=\"/matches/worldcup\" class=\"cat-item ";
+            out += &esc(&(if truthy(&json!(strict_eq(Some(&get(&l, "currentPage").clone()), Some(&json!("worldcup"))))) { json!("active") } else { json!("") }));
+            out += " dz82-8\">\n      <div>&#127775;</div>";
+            out += &esc(&json!(t("world_cup")));
+            out += "\n    </a>\n  </div>\n\n  <!-- Status filters -->\n  <div class=\"flt-row\" id=\"statusFilters\">\n    <button type=\"button\" class=\"flt active\" data-filter=\"all\">";
+            out += &esc(&json!(t("filter_all")));
+            out += "</button>\n    <button type=\"button\" class=\"flt\" data-filter=\"live\">";
+            out += &esc(&json!(t("filter_inplay")));
+            out += "</button>\n    <button type=\"button\" class=\"flt\" data-filter=\"today\">";
+            out += &esc(&json!(t("stat_today")));
+            out += "</button>\n    <button type=\"button\" class=\"flt\" data-filter=\"tomorrow\">";
+            out += &esc(&json!(t("filter_tomorrow")));
+            out += "</button>\n    <select class=\"flt flt-select\" id=\"leagueFilter\" aria-label=\"";
+            out += &esc(&json!(t("filter_competitions")));
+            out += "\">\n      <option value=\"\">";
+            out += &esc(&json!(t("filter_competitions")));
+            out += "</option>\n    </select>\n  </div>\n\n  <!-- Live connection status -->\n  <div class=\"dz82-10\">\n    <span class=\"dz82-11\" id=\"liveDot\"></span>\n    <span id=\"liveStatus\">";
+            out += &esc(&json!(t("connection_status")));
+            out += "</span>\n  </div>\n\n  <!-- Live section -->\n  <div class=\"dz82-12\" id=\"liveSection\">\n    <div class=\"section-title\">\n      <span class=\"dz82-13\"></span>\n      ";
+            out += &esc(&json!(t("live_now")));
+            out += "\n      <span id=\"liveCount\" class=\"badge dz82-14\">0</span>\n    </div>\n    <div id=\"liveList\"></div>\n  </div>\n\n  <!-- Upcoming section -->\n  <div class=\"dz82-15\" id=\"upcomingSection\">\n    <div class=\"section-title\">\n      📅 ";
+            out += &esc(&json!(t("upcoming_matches")));
+            out += "\n      <span id=\"upcomingCount\" class=\"badge dz82-16\">0</span>\n    </div>\n    <div id=\"upcomingList\">\n      <div class=\"skeleton\"></div>\n      <div class=\"skeleton\"></div>\n      <div class=\"skeleton\"></div>\n    </div>\n  </div>\n\n  <!-- Empty state -->\n  <div id=\"emptyState\" class=\"card dz82-17\">\n    <div class=\"dz82-18\">⚽🏏</div>\n    <div class=\"dz82-19\">";
+            out += &esc(&json!(t("no_matches_found")));
+            out += "</div>\n    <div class=\"dz82-20\">";
+            out += &esc(&json!(t("check_back_later")));
+            out += "</div>\n  </div>\n\n</div>\n\n<script src=\"/socket.io/socket.io.js\"></script>\n  <script src=\"/js/socket-client.js\"></script>\n<script type=\"application/json\" id=\"matchesConfig\">";
+            out += &text(&json!(json_safe(json!({"sport": get(&l, "sport").clone(), "loggedIn": json!(!truthy(&json!(!truthy(&get(&l, "user").clone())))), "matchLabel": json!(t("match")), "teamA": json!(t("team_a")), "teamB": json!(t("team_b")), "locale": (if truthy(&json!(strict_eq(Some(&get(&l, "lang").clone()), Some(&json!("bn"))))) { json!("bn-BD") } else { json!("en-US") }), "liveLabel": json!(t("live_label")), "upcoming": json!(t("upcoming_matches")), "predictNow": json!(t("predict_now")), "loginToPredict": json!(t("login_to_predict")), "lastUpdate": ({ let a = json!(t("last_update_label")); if truthy(&a) { a } else { json!("Last Update") } }), "statusOk": json!(t("live_status_ok")), "statusError": json!(t("live_status_error"))}))));
+            out += "</script>\n<script src=\"/js/views/matches.js\"></script>\n\n";
+            out += &text(&json!(inc(root, &l, lang, stamp, "partials-footer", json!({}))));
+            out += "\n";
+            out += &text(&json!(inc(root, &l, lang, stamp, "bottom-nav", json!({}))));
+            out += "\n";
+            out += "\n";
+            out += &text(&json!(inc(root, &l, lang, stamp, "partials-floating-promo", json!({}))));
+            out += "\n\n</body>\n</html>\n";
+            out
+        }
+        "notifications" => {
+            let en = get(&l, "lang").as_str() == Some("en");
+            let mut out = String::new();
+            out += &text(&json!(inc(root, &l, lang, stamp, "head", json!({}))));
+            out += "\n<style nonce=\"";
+            out += &esc(&get(&l, "cspNonce").clone());
+            out += "\">\n  /* Inline style attributes migrated to classes (CSP style-src-attr\n     hardening). Every migrated declaration was proved cascade-equivalent:\n     see tools/cascade-check.js. */\n  body .container.dz85-1 { padding: calc(18px + env(safe-area-inset-top, 0px)) 16px 110px !important; max-width: 800px; margin: 0 auto; }\n  .dz85-2 { font-size: 0.75rem; color: var(--text-muted); }\n  .dz85-3 { width: 8px; height: 8px; background: var(--gold); border-radius: 50%; }\n  .dz85-4 { color: var(--text-main); font-weight: 600; margin-bottom: 2px; }\n  .dz85-5 { color: var(--text-muted); font-size: 0.9rem; }\n  .dz85-6 { padding: 3rem; text-align: center; color: var(--text-muted); }\n  /* Inline style attributes migrated to classes (CSP style-src-attr\n     hardening). Only declarations whose properties are free of any\n     !important rule in the site CSS were moved; otherwise such a rule\n     would suddenly start winning and change the layout. */\n  .im86-1 { font-size: 1.8rem; font-weight: 800; margin-bottom: 1.5rem; }\n  .im86-2 { display: flex; flex-direction: column; gap: 12px; }\n  .im86-3 { font-size: 1.5rem; margin-top: 4px; }\n  .im86-4 { flex: 1; }\n  .im86-5 { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }\n  .im86-6 { font-size: 3rem; margin-bottom: 1rem; }\n</style>\n\n";
+            out += &text(&json!(inc(root, &l, lang, stamp, "navbar", json!({}))));
+            out += "\n\n<div class=\"container dz85-1\">\n  ";
+            out += &text(&json!(inc(root, &l, lang, stamp, "flash", json!({}))));
+            out += "\n\n  <h1 class=\"im86-1\">✉️ ";
+            out += &esc(&json!(t("sm_messages")));
+            out += "</h1>\n\n  <div class=\"layout-grid im86-2\">\n    ";
+            if truthy(&({ let a = get(&l, "notifications").clone(); if truthy(&a) { json!(jcmp(&json!(jlen(&get(&l, "notifications").clone()) as i64), &json!(0), ">")) } else { a } })) {
+            out += "\n      ";
+            for n in jarr(get(&l, "notifications").clone()) { let n = &n;
+            out += "\n        ";
+            out += "\n        <div class=\"glass-card pm-rowlink\" role=\"button\" tabindex=\"0\" data-pm-row=\"";
+            out += &esc(&json!(js_json(&json!({"title": json!(string_of(Some(&({ let a = jget((*n).clone(), "title"); if truthy(&a) { a } else { json!("") } })))), "tone": (if truthy(&json!(strict_eq(Some(&jget((*n).clone(), "type")), Some(&json!("success"))))) { json!("won") } else { (if truthy(&json!(strict_eq(Some(&jget((*n).clone(), "type")), Some(&json!("warning"))))) { json!("lost") } else { json!("") }) }), "rows": Value::Array(vec![Value::Array(vec![json!(t("type")), json!(string_of(Some(&({ let a = jget((*n).clone(), "type"); if truthy(&a) { a } else { json!("-") } }))))]), Value::Array(vec![json!(t("description")), json!(string_of(Some(&({ let a = jget((*n).clone(), "message"); if truthy(&a) { a } else { json!("-") } }))))]), Value::Array(vec![json!(t("date")), json!(locale_date(Some(&jget((*n).clone(), "created_at")), en))])])}))));
+            out += "\" style=\"padding:1rem;display:flex;gap:15px;align-items:start;opacity:";
+            out += &esc(&(if truthy(&jget((*n).clone(), "is_read")) { json!("0.7") } else { json!("1") }));
+            out += ";border-left:4px solid ";
+            out += &esc(&(if truthy(&json!(strict_eq(Some(&jget((*n).clone(), "type")), Some(&json!("success"))))) { json!("#10b981") } else { (if truthy(&json!(strict_eq(Some(&jget((*n).clone(), "type")), Some(&json!("warning"))))) { json!("#f59e0b") } else { json!("var(--secondary)") }) }));
+            out += "\">\n          <div class=\"im86-3\">\n            ";
+            out += &esc(&(if truthy(&json!(strict_eq(Some(&jget((*n).clone(), "type")), Some(&json!("success"))))) { json!("✅") } else { (if truthy(&json!(strict_eq(Some(&jget((*n).clone(), "type")), Some(&json!("warning"))))) { json!("⚠️") } else { json!("ℹ️") }) }));
+            out += "\n          </div>\n          <div class=\"im86-4\">\n            <div class=\"im86-5\">\n              <div class=\"dz85-2\">\n                ";
+            out += &esc(&json!(locale_date(Some(&jget((*n).clone(), "created_at")), en)));
+            out += "\n              </div>\n              ";
+            if truthy(&json!(!truthy(&jget((*n).clone(), "is_read")))) {
+            out += "\n                <span class=\"dz85-3\"></span>\n              ";
+            }
+            out += "\n            </div>\n            <div class=\"dz85-4\">";
+            out += &esc(&jget((*n).clone(), "title"));
+            out += "</div>\n            <div class=\"dz85-5\">";
+            out += &esc(&jget((*n).clone(), "message"));
+            out += "</div>\n          </div>\n        </div>\n      ";
+            }
+            out += "\n    ";
+            } else {
+            out += "\n      <div class=\"glass-card dz85-6\">\n        <div class=\"im86-6\">✉️</div>\n        <p>";
+            out += &esc(&json!(t("sm_no_messages")));
+            out += "</p>\n      </div>\n    ";
+            }
+            out += "\n  </div>\n</div>\n\n";
+            out += &text(&json!(inc(root, &l, lang, stamp, "bottom-nav", json!({}))));
+            out += "\n";
+            out += &text(&json!(inc(root, &l, lang, stamp, "profile-modal-assets", json!({}))));
+            out += "\n";
+            out += "\n";
+            out += &text(&json!(inc(root, &l, lang, stamp, "partials-floating-promo", json!({}))));
+            out += "\n</body>\n</html>\n";
+            out
+        }
+        "profile-badges" => {
+            let en = get(&l, "lang").as_str() == Some("en");
+            let mut earnedCount = Value::Null;
+            let mut total = Value::Null;
+            let mut out = String::new();
+            out += &text(&json!(inc(root, &l, lang, stamp, "head", json!({}))));
+            out += "\n<link rel=\"stylesheet\" href=\"/css/reward-pages-b.css?v=";
+            out += &esc(&({ let a = get(&l, "assetVersion").clone(); if truthy(&a) { a } else { json!("dev") } }));
+            out += "\">\n<style nonce=\"";
+            out += &esc(&get(&l, "cspNonce").clone());
+            out += "\">\n  /* Inline style attributes migrated to classes (CSP style-src-attr\n     hardening). Every migrated declaration was proved cascade-equivalent:\n     see tools/cascade-check.js. */\n  .dz73-1 { padding: 16px; padding-bottom: 100px; max-width: 600px; margin: 0 auto; }\n  .dz73-2 { color: var(--text-main); text-decoration: none; font-size: 20px; }\n  .dz73-3 { color: var(--text-main); font-size: 18px; font-weight: bold; }\n  .dz73-4 { background: var(--grad-primary); border-radius: 16px; padding: 20px; margin-bottom: 16px; text-align: center; }\n  .dz73-5 { color: var(--text-white); font-size: 22px; font-weight: 900; }\n  .dz73-6 { color: rgba(255,255,255,0.9); font-size: 13px; }\n  .dz73-7 { color: var(--text-main); font-size: 13px; font-weight: bold; }\n  .dz73-8 { color: var(--text-muted); font-size: 11px; margin-top: 3px; line-height: 1.4; }\n  .dz73-9 { color: #10b981; font-size: 11px; font-weight: bold; }\n  .dz73-10 { color: var(--text-muted); font-size: 11px; }\n  .dz73-11 { font-size: .75rem; color: var(--text-muted); text-align: center; margin-top: 1rem; line-height: 1.6; }\n  /* Inline style attributes migrated to classes (CSP style-src-attr\n     hardening). Only declarations whose properties are free of any\n     !important rule in the site CSS were moved; otherwise such a rule\n     would suddenly start winning and change the layout. */\n  .im74-1 { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }\n  .im74-2 { font-size: 40px; margin-bottom: 6px; }\n  .im74-3 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }\n  .im74-4 { margin-top: 8px; }\n  .rwd-claim-form { margin: 0; }\n  .rwd-claim-btn { background: var(--grad-primary); color: var(--text-white); border: 0; border-radius: 999px; padding: 6px 16px; font-size: 12px; font-weight: 700; cursor: pointer; }\n</style>\n\n";
+            out += &text(&json!(inc(root, &l, lang, stamp, "navbar", json!({}))));
+            out += "\n<div class=\"container dz73-1\">\n  ";
+            out += &text(&json!(inc(root, &l, lang, stamp, "flash", json!({}))));
+            out += "\n\n  ";
+            if truthy(&({ let a = json!(!strict_eq(Some(&json!(if l.get("loadError").is_none() { "undefined" } else { jtypeof(get(&l, "loadError")) })), Some(&json!("undefined")))); if truthy(&a) { get(&l, "loadError").clone() } else { a } })) {
+            out += "\n    <div role=\"alert\" class=\"data-load-error\">\n      ";
+            out += &esc(&json!(t("common_stats_load_failed")));
+            out += "\n    </div>\n  ";
+            }
+            out += "\n\n  <div class=\"im74-1\">\n    <a class=\"dz73-2\" href=\"/profile\" data-back>←</a>\n    <h1 class=\"dz73-3\">🏆 ";
+            out += &esc(&json!(t("bdg_title")));
+            out += "</h1>\n  </div>\n\n  ";
+            earnedCount = json!(jlen(&Value::Array(jarr(({ let a = get(&l, "badges").clone(); if truthy(&a) { a } else { Value::Array(vec![]) } })).into_iter().filter(|b| truthy(&{ jget((*b).clone(), "earned") })).collect())) as i64);
+            total = json!(jlen(&({ let a = get(&l, "badges").clone(); if truthy(&a) { a } else { Value::Array(vec![]) } })) as i64);
+            out += "\n\n  <!-- সারাংশ -->\n  <div class=\"dz73-4\">\n    <div class=\"im74-2\">🏆</div>\n    <div class=\"dz73-5\">";
+            out += &esc(&earnedCount.clone());
+            out += " / ";
+            out += &esc(&total.clone());
+            out += "</div>\n    <div class=\"dz73-6\">";
+            out += &esc(&json!(t("bdg_earned")));
+            out += "</div>\n  </div>\n\n  <!-- ব্যাজ গ্রিড -->\n  <div class=\"im74-3\">\n    ";
+            for b in jarr(({ let a = get(&l, "badges").clone(); if truthy(&a) { a } else { Value::Array(vec![]) } })) { let b = &b;
+            out += "\n      <div style=\"background:";
+            out += &esc(&(if truthy(&jget((*b).clone(), "earned")) { json!("rgba(16,185,129,0.1)") } else { json!("rgba(255,255,255,0.04)") }));
+            out += ";border:1px solid ";
+            out += &esc(&(if truthy(&jget((*b).clone(), "earned")) { json!("#10b981") } else { json!("rgba(255,255,255,0.08)") }));
+            out += ";border-radius:14px;padding:16px;text-align:center;";
+            out += &esc(&(if truthy(&jget((*b).clone(), "earned")) { json!("") } else { json!("opacity:0.55;") }));
+            out += "\">\n        <div style=\"font-size:38px;margin-bottom:6px;";
+            out += &esc(&(if truthy(&jget((*b).clone(), "earned")) { json!("") } else { json!("filter:grayscale(1);") }));
+            out += "\">";
+            out += &esc(&jget((*b).clone(), "icon"));
+            out += "</div>\n        <div class=\"dz73-7\">";
+            out += &esc(&(if truthy(&({ let a = json!(strict_eq(Some(&get(&l, "lang").clone()), Some(&json!("en")))); if truthy(&a) { jget((*b).clone(), "code") } else { a } })) { json!(t(&text(&jadd(json!("bdg_n_"), jget((*b).clone(), "code"))))) } else { jget((*b).clone(), "name") }));
+            out += "</div>\n        <div class=\"dz73-8\">";
+            out += &esc(&(if truthy(&({ let a = json!(strict_eq(Some(&get(&l, "lang").clone()), Some(&json!("en")))); if truthy(&a) { jget((*b).clone(), "code") } else { a } })) { json!(t(&text(&jadd(json!("bdg_d_"), jget((*b).clone(), "code"))))) } else { jget((*b).clone(), "desc") }));
+            out += "</div>\n        <div class=\"im74-4\">\n          ";
+            if truthy(&({ let a = jget((*b).clone(), "earned"); if truthy(&a) { jget((*b).clone(), "claimable") } else { a } })) {
+            out += "\n            <form method=\"POST\" action=\"/profile/badges/";
+            out += &esc(&json!(encode_uri(&text(&jget((*b).clone(), "code")))));
+            out += "/claim\" class=\"rwd-claim-form\">\n              <input type=\"hidden\" name=\"_csrf\" value=\"";
+            out += &esc(&({ let a = get(&l, "csrfToken").clone(); if truthy(&a) { a } else { json!("") } }));
+            out += "\">\n              <button type=\"submit\" class=\"rwd-claim-btn\">";
+            out += &esc(&json!(t("claim")));
+            out += " +";
+            out += &esc(&jget((*b).clone(), "reward"));
+            out += "</button>\n            </form>\n          ";
+            } else if truthy(&jget((*b).clone(), "earned")) {
+            out += "\n            <span class=\"dz73-9\">✅ ";
+            out += &esc(&json!(t("badge_earned")));
+            out += " (+";
+            out += &esc(&jget((*b).clone(), "reward"));
+            out += ")</span>\n          ";
+            } else {
+            out += "\n            <span class=\"dz73-10\">🔒 +";
+            out += &esc(&jget((*b).clone(), "reward"));
+            out += " ";
+            out += &esc(&json!(t("taka")));
+            out += "</span>\n          ";
+            }
+            out += "\n        </div>\n      </div>\n    ";
+            }
+            out += "\n  </div>\n\n  <p class=\"dz73-11\">\n    ";
+            out += &esc(&json!(t("bdg_info_1")));
+            out += "<br>\n    ";
+            out += &esc(&json!(t("bdg_info_2")));
+            out += "\n  </p>\n\n</div>\n";
+            out += &text(&json!(inc(root, &l, lang, stamp, "bottom-nav", json!({}))));
+            out += "\n</body></html>\n";
+            out
+        }
+        "profile-cards" => {
+            let en = get(&l, "lang").as_str() == Some("en");
+            let mut LOGO_MAP = Value::Null;
+            let mut closeBtn = Value::Null;
+            let mut fabBtn = Value::Null;
+            let mut img = Value::Null;
+            let mut k = Value::Null;
+            let mut kE = Value::Null;
+            let mut kindCrypto = Value::Null;
+            let mut kindEwallet = Value::Null;
+            let mut modal = Value::Null;
+            let mut nm = Value::Null;
+            let mut overlay = Value::Null;
+            let mut sel = Value::Null;
+            let mut typeField = Value::Null;
+            let mut v = Value::Null;
+            let mut out = String::new();
+            out += &text(&json!(inc(root, &l, lang, stamp, "head", json!({}))));
+            out += "\n<style nonce=\"";
+            out += &esc(&get(&l, "cspNonce").clone());
+            out += "\">\n\n  body { background-color: var(--bg-dark) !important; color: var(--text-main) !important; font-family: 'Hind Siliguri', sans-serif; }\n  .cd-wrap { max-width: 480px; margin: 0 auto; padding-bottom: 110px; }\n  .cd-topbar { background: #000; color: #fff; padding: 14px 16px; display: flex; align-items: center; gap: 14px; position: sticky; top: 0; z-index: 50; }\n  .cd-topbar a { color: #fff; text-decoration: none; }\n  .cd-topbar h1 { font-size: 16px; font-weight: 700; margin: 0; }\n\n  .cd-section { padding: 18px 16px 0; }\n  .cd-count { font-size: 13px; font-weight: 600; margin-bottom: 14px; }\n  .cd-count b { color: #e61e26; }\n\n  .cd-item { background: var(--bg-surface); border: 1px solid var(--border-glass); border-radius: 18px; padding: 16px; display: flex; align-items: center; gap: 14px; margin-bottom: 12px; position: relative; overflow: hidden; }\n  .cd-item .ic { width: 48px; height: 48px; border-radius: 14px; background: rgba(230,30,38,0.12); color: #e61e26; display: flex; align-items: center; justify-content: center; font-size: 20px; }\n  .cd-item h3 { font-size: 16px; margin: 0 0 2px; }\n  .cd-item p { color: var(--text-muted); font-family: monospace; font-size: 13px; margin: 0; letter-spacing: 1px; }\n  .cd-item .del { color: #e61e26; background: none; border: none; font-size: 18px; margin-left: auto; }\n\n  .cd-empty { text-align: center; padding: 40px 20px; color: var(--text-muted); }\n  .cd-empty .icon-circle { width: 110px; height: 110px; border-radius: 50%; background: var(--bg-surface); display: flex; align-items: center; justify-content: center; margin: 0 auto 20px; }\n  .cd-empty h3 { color: var(--text-main); font-size: 18px; margin-bottom: 6px; }\n  .cd-load-error { text-align: center; padding: 40px; color: #f87171; }\n  .cd-load-error-icon { font-size: 48px; margin-bottom: 12px; }\n\n  .fab-container { position: fixed; bottom: 100px; left: 0; right: 0; display: flex; justify-content: center; z-index: 50; pointer-events: none; }\n  .fab-btn { width: 58px; height: 58px; border-radius: 50%; background: #e61e26; color: #fff; display: flex; align-items: center; justify-content: center; font-size: 22px; border: none; box-shadow: 0 8px 22px rgba(230,30,38,0.4); pointer-events: auto; }\n\n  .overlay { opacity: 0; visibility: hidden; transition: all 0.3s ease; position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 1000; }\n  .overlay.active { opacity: 1; visibility: visible; }\n  /* z-index ১০১ ছিল, কিন্তু .pub-bottom-nav-এর z-index ৯০০ — নেভ শিটের ওপরে বসে Save বাটন ঢেকে দিত।\n     এখন overlay ও শিট দুটোই নেভের ওপরে; শিটের উচ্চতা সীমিত + ভেতরে স্ক্রল, তাই ছোট স্ক্রিনেও বাটন পৌঁছানো যায়। */\n  .bottom-sheet { transform: translateY(100%); transition: transform 0.35s cubic-bezier(0.4,0,0.2,1); position: fixed; bottom: 0; left: 0; right: 0; max-width: 480px; margin: 0 auto; background: var(--bg-surface); border-radius: 28px 28px 0 0; z-index: 1001; border-top: 1px solid var(--border-glass); max-height: 92vh; max-height: 92dvh; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }\n  .bottom-sheet.active { transform: translateY(0); }\n  .sheet-inner { padding: 26px 26px 12px; }\n  .sheet-handle { width: 44px; height: 5px; background: var(--border-glass); border-radius: 10px; margin: 0 auto 20px; }\n  .sheet-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }\n  .sheet-head h2 { font-size: 20px; margin: 0; }\n  .sheet-head p { color: var(--text-muted); font-size: 11px; text-transform: uppercase; letter-spacing: 1px; margin: 2px 0 0; }\n  .sheet-head button { width: 38px; height: 38px; border-radius: 50%; border: none; background: var(--bg-dark); color: var(--text-muted); }\n\n  .kind-toggle { display: flex; gap: 8px; margin-bottom: 18px; }\n  .kind-btn { flex: 1; text-align: center; padding: 10px; border-radius: 12px; border: 2px solid var(--border-glass); font-weight: 700; cursor: pointer; color: var(--text-muted); }\n  .kind-btn.active { border-color: #e61e26; color: #e61e26; }\n\n  .sheet-field { margin-bottom: 16px; }\n  .sheet-field label { display: block; font-size: 12px; font-weight: 700; margin-bottom: 6px; text-transform: uppercase; letter-spacing: 1px; color: var(--text-muted); }\n  .sheet-field select, .sheet-field input { width: 100%; padding: 14px; border-radius: 16px; border: 2px solid var(--border-glass); background: var(--bg-dark); color: var(--text-main); font-weight: 700; }\n  .sheet-field select:focus, .sheet-field input:focus { outline: none; border-color: #e61e26; }\n  /* Save বাটন শিটের নিচে sticky — স্ক্রল করলেও সবসময় দেখা যায়; নিচে safe-area জায়গা */\n  .sheet-actions { position: sticky; bottom: 0; z-index: 2; margin: 0 -26px; padding: 12px 26px calc(16px + env(safe-area-inset-bottom, 0px)); background: var(--bg-surface); border-top: 1px solid var(--border-glass); }\n  .sheet-submit { width: 100%; padding: 15px; border: none; border-radius: 16px; background: #e61e26; color: #fff; font-weight: 800; font-size: 16px; }\n\n  /* ওয়ালেট তালিকার আইটেমে লোগো (পেজে যেমন আছে তেমন আইকনের জায়গায়) */\n  .cd-item .ic.has-logo { background: transparent; padding: 0; overflow: hidden; }\n  .cd-item .ic.has-logo img { width: 100%; height: 100%; object-fit: cover; border-radius: inherit; display: block; }\n\n  /* Add-new শিটে নির্বাচিত ওয়ালেটের লোগো প্রিভিউ */\n  .wallet-logo-preview { display: none; align-items: center; gap: 10px; margin-top: 10px; }\n  .wallet-logo-preview.show { display: flex; }\n  .wallet-logo-preview img { width: 40px; height: 40px; border-radius: 10px; object-fit: cover; }\n  .wallet-logo-preview span { font-weight: 700; font-size: 14px; }\n</style>\n<link rel=\"stylesheet\" href=\"/css/modal-unify.css?v=";
+            out += &esc(&({ let a = get(&l, "assetVersion").clone(); if truthy(&a) { a } else { json!("dev") } }));
+            out += "\">\n\n";
+            out += "\n<div class=\"cd-wrap\">\n  <div class=\"cd-topbar\">\n    ";
+            if truthy(&get(&l, "returnToWithdraw").clone()) {
+            out += "<a href=\"/payment/withdraw\" data-back><i class=\"fas fa-chevron-left\"></i></a>";
+            } else {
+            out += "<a href=\"/profile\" data-back><i class=\"fas fa-chevron-left\"></i></a>";
+            }
+            out += "\n    <h1>";
+            out += &esc(&json!(t("cw_title")));
+            out += "</h1>\n  </div>\n\n  ";
+            out += &text(&json!(inc(root, &l, lang, stamp, "flash", json!({}))));
+            out += "\n\n  ";
+            if truthy(&({ let a = json!(!strict_eq(Some(&json!(if l.get("loadError").is_none() { "undefined" } else { jtypeof(get(&l, "loadError")) })), Some(&json!("undefined")))); if truthy(&a) { get(&l, "loadError").clone() } else { a } })) {
+            out += "\n    ";
+            out += "\n    <div class=\"cd-section\">\n      <div id=\"cardsLoadError\" role=\"alert\" class=\"cd-load-error\">\n        <div class=\"cd-load-error-icon\">⚠️</div>\n        <div>";
+            out += &esc(&json!(t("common_cards_load_failed")));
+            out += "</div>\n      </div>\n    </div>\n  ";
+            } else {
+            out += "\n  <div class=\"cd-section\">\n    <div class=\"cd-count\">";
+            out += &esc(&json!(t("cw_ewallet_count")));
+            out += " <b>";
+            out += &esc(&(if truthy(&get(&l, "cards").clone()) { json!(jlen(&get(&l, "cards").clone()) as i64) } else { json!(0) }));
+            out += "</b></div>\n    ";
+            if truthy(&({ let a = get(&l, "cards").clone(); if truthy(&a) { json!(jcmp(&json!(jlen(&get(&l, "cards").clone()) as i64), &json!(0), ">")) } else { a } })) {
+            out += "\n      ";
+            for c in jarr(get(&l, "cards").clone()) { let c = &c;
+            out += "\n        <div class=\"cd-item\">\n          <div class=\"ic";
+            if truthy(&json!(wallet_logo(&jget((*c).clone(), "bank_name")))) {
+            out += " has-logo";
+            }
+            out += "\">";
+            if truthy(&json!(wallet_logo(&jget((*c).clone(), "bank_name")))) {
+            out += "<img src=\"/images/";
+            out += &esc(&json!(wallet_logo(&jget((*c).clone(), "bank_name"))));
+            out += ".png\" alt=\"";
+            out += &esc(&jget((*c).clone(), "bank_name"));
+            out += "\">";
+            } else {
+            out += "<i class=\"fas fa-wallet\"></i>";
+            }
+            out += "</div>\n          <div><h3>";
+            out += &esc(&jget((*c).clone(), "bank_name"));
+            out += "</h3><p>";
+            out += &esc(&jget((*c).clone(), "account_number"));
+            out += "</p></div>\n          <form action=\"/profile/cards/delete/";
+            out += &esc(&jget((*c).clone(), "id"));
+            out += "\" method=\"POST\" class=\"card-delete-form\" data-confirm=\"";
+            out += &esc(&json!(t("cw_are_you_sure")));
+            out += "\" data-confirm-danger>\n            <button type=\"submit\" class=\"del\"><i class=\"far fa-times-circle\"></i></button>\n          </form>\n        </div>\n      ";
+            }
+            out += "\n    ";
+            } else {
+            out += "\n      <div class=\"cd-empty\">\n        <div class=\"icon-circle\"><i class=\"fas fa-wallet\" style=\"font-size:36px; opacity:0.25;\"></i></div>\n        <h3>";
+            out += &esc(&json!(t("cw_empty_ewallet")));
+            out += "</h3>\n      </div>\n    ";
+            }
+            out += "\n  </div>\n\n  <div class=\"cd-section\">\n    <div class=\"cd-count\">";
+            out += &esc(&json!(t("cw_crypto_count")));
+            out += " <b>";
+            out += &esc(&(if truthy(&get(&l, "cryptoCards").clone()) { json!(jlen(&get(&l, "cryptoCards").clone()) as i64) } else { json!(0) }));
+            out += "</b></div>\n    ";
+            if truthy(&({ let a = get(&l, "cryptoCards").clone(); if truthy(&a) { json!(jcmp(&json!(jlen(&get(&l, "cryptoCards").clone()) as i64), &json!(0), ">")) } else { a } })) {
+            out += "\n      ";
+            for c in jarr(get(&l, "cryptoCards").clone()) { let c = &c;
+            out += "\n        <div class=\"cd-item\">\n          <div class=\"ic";
+            if truthy(&json!(wallet_logo(&jget((*c).clone(), "bank_name")))) {
+            out += " has-logo";
+            }
+            out += "\">";
+            if truthy(&json!(wallet_logo(&jget((*c).clone(), "bank_name")))) {
+            out += "<img src=\"/images/";
+            out += &esc(&json!(wallet_logo(&jget((*c).clone(), "bank_name"))));
+            out += ".png\" alt=\"";
+            out += &esc(&jget((*c).clone(), "bank_name"));
+            out += "\">";
+            } else {
+            out += "<i class=\"fab fa-bitcoin\"></i>";
+            }
+            out += "</div>\n          <div><h3>";
+            out += &esc(&jget((*c).clone(), "bank_name"));
+            out += "</h3><p>";
+            out += &esc(&jget((*c).clone(), "account_number"));
+            out += "</p></div>\n          <form action=\"/profile/cards/delete/";
+            out += &esc(&jget((*c).clone(), "id"));
+            out += "\" method=\"POST\" class=\"card-delete-form\" data-confirm=\"";
+            out += &esc(&json!(t("cw_are_you_sure")));
+            out += "\" data-confirm-danger>\n            <button type=\"submit\" class=\"del\"><i class=\"far fa-times-circle\"></i></button>\n          </form>\n        </div>\n      ";
+            }
+            out += "\n    ";
+            } else {
+            out += "\n      <div class=\"cd-empty\">\n        <div class=\"icon-circle\"><i class=\"fab fa-bitcoin\" style=\"font-size:36px; opacity:0.25;\"></i></div>\n        <h3>";
+            out += &esc(&json!(t("cw_empty_wallets")));
+            out += "</h3>\n      </div>\n    ";
+            }
+            out += "\n  </div>\n  ";
+            }
+            out += "\n</div>\n\n<div class=\"fab-container\">\n  <button id=\"fabAddBtn\" class=\"fab-btn\"><i class=\"fas fa-plus\"></i></button>\n</div>\n\n<div id=\"modalOverlay\" class=\"overlay pu-overlay\"></div>\n<div id=\"bottomSheet\" class=\"bottom-sheet pu-sheet\">\n  <div class=\"sheet-inner\">\n    <div class=\"sheet-handle\"></div>\n    <div class=\"sheet-head\">\n      <div><h2 class=\"pu-title\">";
+            out += &esc(&json!(t("cw_add_new")));
+            out += "</h2><p>";
+            out += &esc(&json!(t("ui_add_new_wallet")));
+            out += "</p></div>\n      <button id=\"closeSheetBtn\" class=\"pu-close\"><i class=\"fas fa-times\"></i></button>\n    </div>\n\n    <form action=\"/profile/cards/add\" method=\"POST\">\n      ";
+            if truthy(&get(&l, "returnToWithdraw").clone()) {
+            out += "<input type=\"hidden\" name=\"from\" value=\"withdraw\">";
+            }
+            out += "\n      <div class=\"kind-toggle\">\n        <div class=\"kind-btn active\" id=\"kindEwallet\">";
+            out += &esc(&json!(t("cw_ewallet")));
+            out += "</div>\n        <div class=\"kind-btn\" id=\"kindCrypto\">";
+            out += &esc(&json!(t("cw_crypto")));
+            out += "</div>\n      </div>\n      <input type=\"hidden\" name=\"wallet_kind\" id=\"walletKindInput\" value=\"ewallet\">\n\n      <div class=\"sheet-field\" id=\"ewalletTypeField\">\n        <label>";
+            out += &esc(&json!(t("cw_wallet_type")));
+            out += "</label>\n        <select name=\"bank_name\" class=\"pu-input\" required>\n          <option value=\"\" disabled selected>";
+            out += &esc(&json!(t("cw_select_ewallet")));
+            out += "</option>\n          <option value=\"bKash\">bKash</option>\n          <option value=\"Nagad\">Nagad</option>\n          <option value=\"Rocket\">Rocket</option>\n          <option value=\"Upay\">Upay</option>\n          <option value=\"Bank Account\">";
+            out += &esc(&json!(t("ui_bank_account")));
+            out += "</option>\n        </select>\n        <div class=\"wallet-logo-preview\" id=\"walletLogoPreview\"><img alt=\"\" id=\"walletLogoImg\"><span id=\"walletLogoName\"></span></div>\n      </div>\n\n      <div class=\"sheet-field\">\n        <label>";
+            out += &esc(&json!(t("cw_account_label")));
+            out += "</label>\n        <input type=\"text\" name=\"account_number\" class=\"pu-input\" placeholder=\"";
+            out += &esc(&json!(t("cw_account_placeholder")));
+            out += "\" required>\n      </div>\n\n\n      <div class=\"sheet-actions\">\n        <button type=\"submit\" class=\"sheet-submit pu-btn-gold\">";
+            out += &esc(&json!(t("cw_confirm_wallet")));
+            out += "</button>\n      </div>\n    </form>\n  </div>\n</div>\n\n<script nonce=\"";
+            out += &esc(&get(&l, "cspNonce").clone());
+            out += "\">\n  function toggleModal(show) {\n    var modal = document.getElementById('bottomSheet');\n    var overlay = document.getElementById('modalOverlay');\n    if (!modal || !overlay) return;\n    modal.classList.toggle('active', show);\n    overlay.classList.toggle('active', show);\n    document.body.style.overflow = show ? 'hidden' : '';\n  }\n  function setKind(kind) {\n    document.getElementById('walletKindInput').value = kind;\n    document.getElementById('kindEwallet').classList.toggle('active', kind === 'ewallet');\n    document.getElementById('kindCrypto').classList.toggle('active', kind === 'crypto');\n    var sel = document.querySelector('#ewalletTypeField select');\n    if (kind === 'crypto') {\n      sel.innerHTML = '<option value=\"USDT (TRC20)\">USDT (TRC20)</option><option value=\"USDT (BEP20)\">USDT (BEP20)</option><option value=\"Bitcoin\">Bitcoin</option>';\n    } else {\n      sel.innerHTML = '<option value=\"\" disabled selected>";
+            out += &esc(&json!(t("cw_select_ewallet")));
+            out += "</option><option value=\"bKash\">bKash</option><option value=\"Nagad\">Nagad</option><option value=\"Rocket\">Rocket</option><option value=\"Upay\">Upay</option><option value=\"Bank Account\">";
+            out += &esc(&json!(t("ui_bank_account")));
+            out += "</option>';\n    }\n  }\n\n  document.addEventListener('DOMContentLoaded', function(){\n    var fabBtn = document.getElementById('fabAddBtn');\n    if (fabBtn) fabBtn.addEventListener('click', function(){ toggleModal(true); });\n\n    var overlay = document.getElementById('modalOverlay');\n    if (overlay) overlay.addEventListener('click', function(){ toggleModal(false); });\n\n    if (document.querySelector('#bottomSheet input[name=\"from\"]')) toggleModal(true);\n    var closeBtn = document.getElementById('closeSheetBtn');\n    if (closeBtn) closeBtn.addEventListener('click', function(){ toggleModal(false); });\n\n    var kindEwallet = document.getElementById('kindEwallet');\n    if (kindEwallet) kindEwallet.addEventListener('click', function(){ setKind('ewallet'); });\n\n    var kindCrypto = document.getElementById('kindCrypto');\n    if (kindCrypto) kindCrypto.addEventListener('click', function(){ setKind('crypto'); });\n\n    // লোগো প্রিভিউ: select বদলালে (এবং ই-ওয়ালেট/ক্রিপ্টো টগলে options রিসেট হলেও) আপডেট হয়।\n    var LOGO_MAP = { bkash: 'bkash', nagad: 'nagad', rocket: 'rocket', upay: 'upay', usdt: 'usdt', tether: 'usdt' };\n    function updateLogoPreview() {\n      var sel = document.querySelector('#ewalletTypeField select');\n      var box = document.getElementById('walletLogoPreview');\n      var img = document.getElementById('walletLogoImg');\n      var nm = document.getElementById('walletLogoName');\n      if (!sel || !box || !img || !nm) return;\n      var v = (sel.value || '').toLowerCase(), file = '';\n      for (var k in LOGO_MAP) { if (v.indexOf(k) !== -1) { file = LOGO_MAP[k]; break; } }\n      if (!file) { box.classList.remove('show'); return; }\n      img.src = '/images/' + file + '.png';\n      nm.textContent = sel.value;\n      box.classList.add('show');\n    }\n    var typeField = document.getElementById('ewalletTypeField');\n    if (typeField) typeField.addEventListener('change', updateLogoPreview);\n    var kE = document.getElementById('kindEwallet'), kC = document.getElementById('kindCrypto');\n    if (kE) kE.addEventListener('click', updateLogoPreview);\n    if (kC) kC.addEventListener('click', updateLogoPreview);\n    updateLogoPreview();\n\n    // কার্ড মোছার নিশ্চিতকরণ এখন গ্লোবাল data-confirm মডাল (ui-hooks.js) সামলায়\n  });\n</script>\n\n";
+            out += &text(&json!(inc(root, &l, lang, stamp, "bottom-nav", json!({}))));
+            out += "\n</body></html>\n";
+            out
+        }
+        "profile-contest" => {
+            let en = get(&l, "lang").as_str() == Some("en");
+            let mut medal = Value::Null;
+            let mut out = String::new();
+            out += &text(&json!(inc(root, &l, lang, stamp, "head", json!({}))));
+            out += "\n<style nonce=\"";
+            out += &esc(&get(&l, "cspNonce").clone());
+            out += "\">\n  /* Inline style attributes migrated to classes (CSP style-src-attr\n     hardening). Every migrated declaration was proved cascade-equivalent:\n     see tools/cascade-check.js. */\n  .dz59-1 { padding: 16px; padding-bottom: 100px; max-width: 600px; margin: 0 auto; }\n  .dz59-2 { color: var(--text-main); text-decoration: none; font-size: 20px; }\n  .dz59-3 { color: var(--text-main); font-size: 18px; font-weight: bold; }\n  .dz59-4 { background: linear-gradient(135deg,#f59e0b,#d97706); border-radius: 16px; padding: 20px; margin-bottom: 16px; text-align: center; }\n  .dz59-5 { color: var(--text-main); font-size: 16px; font-weight: bold; }\n  .dz59-6 { color: rgba(255,255,255,0.9); font-size: 13px; margin-top: 2px; }\n  .dz59-7 { color: rgba(255,255,255,0.9); font-size: 12px; margin-top: 6px; }\n  .dz59-8 { background: rgba(255,255,255,0.05); border-radius: 16px; padding: 18px; margin-bottom: 16px; }\n  .dz59-9 { color: var(--text-main); font-weight: bold; margin-bottom: 12px; }\n  .dz59-10 { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid rgba(255,255,255,0.05); }\n  .dz59-11 { color: var(--text-main); font-size: 13px; }\n  .dz59-12 { color: #f59e0b; font-size: 13px; font-weight: bold; }\n  .dz59-13 { background: rgba(255,255,255,0.05); border-radius: 16px; padding: 18px; }\n  .dz59-14 { color: var(--text-muted); font-size: 14px; font-weight: bold; min-width: 24px; }\n  .dz59-15 { color: #10b981; font-size: 13px; font-weight: bold; }\n  .dz59-16 { color: var(--text-muted); font-size: 13px; text-align: center; padding: 10px; }\n  .dz59-17 { margin-top: 12px; padding-top: 12px; border-top: 1px solid rgba(255,255,255,0.1); text-align: center; color: var(--text-muted); font-size: 12px; }\n  .dz59-18 { color: #f59e0b; }\n  .dz59-19 { font-size: .75rem; color: var(--text-muted); text-align: center; margin-top: 1rem; line-height: 1.6; }\n  .dz59-20 { display: block; text-align: center; background: var(--gold,#f59e0b); color: #000; text-decoration: none; padding: 12px; border-radius: 10px; font-weight: bold; margin-top: 12px; }\n  .dz59-21 { color: var(--text-main); font-weight: bold; font-size: 15px; margin-bottom: 12px; }\n  .dz59-22 { background: rgba(255,255,255,0.05); border-radius: 14px; padding: 16px; margin-bottom: 12px; }\n  .dz59-23 { color: var(--text-muted); font-size: 12px; margin-bottom: 8px; }\n  .dz59-24 { background: rgba(255,255,255,0.05); border-radius: 16px; padding: 30px; text-align: center; color: var(--text-muted); }\n  /* Inline style attributes migrated to classes (CSP style-src-attr\n     hardening). Only declarations whose properties are free of any\n     !important rule in the site CSS were moved; otherwise such a rule\n     would suddenly start winning and change the layout. */\n  .im60-1 { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }\n  .im60-2 { font-size: 40px; margin-bottom: 6px; }\n  .im60-3 { display: flex; align-items: center; gap: 10px; }\n  .im60-4 { margin-top: 24px; }\n</style>\n\n";
+            out += &text(&json!(inc(root, &l, lang, stamp, "navbar", json!({}))));
+            out += "\n<div class=\"container dz59-1\">\n  ";
+            out += &text(&json!(inc(root, &l, lang, stamp, "flash", json!({}))));
+            out += "\n\n  ";
+            if truthy(&({ let a = json!(!strict_eq(Some(&json!(if l.get("loadError").is_none() { "undefined" } else { jtypeof(get(&l, "loadError")) })), Some(&json!("undefined")))); if truthy(&a) { get(&l, "loadError").clone() } else { a } })) {
+            out += "\n    <div role=\"alert\" class=\"data-load-error\">\n      ";
+            out += &esc(&json!(t("common_stats_load_failed")));
+            out += "\n    </div>\n  ";
+            }
+            out += "\n\n  <div class=\"im60-1\">\n    <a class=\"dz59-2\" href=\"/profile\" data-back>←</a>\n    <h1 class=\"dz59-3\">";
+            out += &esc(&json!(t("ct_title")));
+            out += "</h1>\n  </div>\n\n  ";
+            if truthy(&get(&l, "contest").clone()) {
+            out += "\n    <!-- ব্যানার -->\n    <div class=\"dz59-4\">\n      <div class=\"im60-2\">🏆</div>\n      <div class=\"dz59-5\">";
+            out += &esc(&json!(t("ct_monthly")));
+            out += "</div>\n      <div class=\"dz59-6\">";
+            out += &esc(&jget(get(&l, "contest").clone(), "monthName"));
+            out += "</div>\n      <div class=\"dz59-7\">";
+            out += &esc(&json!(t("ct_tagline")));
+            out += "</div>\n    </div>\n\n    <!-- প্রাইজ তালিকা -->\n    <div class=\"dz59-8\">\n      <div class=\"dz59-9\">";
+            out += &esc(&json!(t("ct_prizes")));
+            out += "</div>\n      ";
+            for p in jarr(jget(get(&l, "contest").clone(), "prizes")) { let p = &p;
+            medal = (if truthy(&json!(strict_eq(Some(&jget((*p).clone(), "rank")), Some(&json!(1))))) { json!("🥇") } else { (if truthy(&json!(strict_eq(Some(&jget((*p).clone(), "rank")), Some(&json!(2))))) { json!("🥈") } else { (if truthy(&json!(strict_eq(Some(&jget((*p).clone(), "rank")), Some(&json!(3))))) { json!("🥉") } else { json!("🏅") }) }) });
+            out += "\n        <div class=\"dz59-10\">\n          <span class=\"dz59-11\">";
+            out += &esc(&medal.clone());
+            out += " ";
+            out += &esc(&jget((*p).clone(), "rank"));
+            out += &esc(&json!(t("ct_place_suffix")));
+            out += "</span>\n          <span class=\"dz59-12\">";
+            out += &esc(&jget((*p).clone(), "prize"));
+            out += "</span>\n        </div>\n      ";
+            }
+            out += "\n    </div>\n\n    <!-- লিডারবোর্ড -->\n    <div class=\"dz59-13\">\n      <div class=\"dz59-9\">";
+            out += &esc(&json!(t("ct_leaderboard")));
+            out += "</div>\n\n      ";
+            if truthy(&json!(jcmp(&json!(jlen(&jget(get(&l, "contest").clone(), "leaders")) as i64), &json!(0), ">"))) {
+            out += "\n        ";
+            for lv in jarr(jget(get(&l, "contest").clone(), "leaders")) { let lv = &lv;
+            medal = (if truthy(&json!(strict_eq(Some(&jget((*lv).clone(), "rank")), Some(&json!(1))))) { json!("🥇") } else { (if truthy(&json!(strict_eq(Some(&jget((*lv).clone(), "rank")), Some(&json!(2))))) { json!("🥈") } else { (if truthy(&json!(strict_eq(Some(&jget((*lv).clone(), "rank")), Some(&json!(3))))) { json!("🥉") } else { jadd(jget((*lv).clone(), "rank"), json!(".")) }) }) });
+            out += "\n          <div style=\"display:flex;justify-content:space-between;align-items:center;padding:10px 12px;margin-bottom:6px;border-radius:10px;background:";
+            out += &esc(&(if truthy(&jget((*lv).clone(), "isMe")) { json!("rgba(245,158,11,0.15)") } else { json!("rgba(255,255,255,0.03)") }));
+            out += ";border:1px solid ";
+            out += &esc(&(if truthy(&jget((*lv).clone(), "isMe")) { json!("#f59e0b") } else { json!("transparent") }));
+            out += ";\">\n            <div class=\"im60-3\">\n              <span class=\"dz59-14\">";
+            out += &esc(&medal.clone());
+            out += "</span>\n              <span class=\"dz59-11\">";
+            out += &esc(&jget((*lv).clone(), "username"));
+            out += &esc(&(if truthy(&jget((*lv).clone(), "isMe")) { json!(t("ct_you_suffix")) } else { json!("") }));
+            out += "</span>\n            </div>\n            <span class=\"dz59-15\">";
+            out += &esc(&jget((*lv).clone(), "referrals"));
+            out += &esc(&json!(t("ct_referrals_suffix")));
+            out += "</span>\n          </div>\n        ";
+            }
+            out += "\n      ";
+            } else {
+            out += "\n        <div class=\"dz59-16\">";
+            out += &esc(&json!(t("ct_nobody_yet")));
+            out += "</div>\n      ";
+            }
+            out += "\n\n      <!-- আমার অবস্থান (টপ ২০-তে না থাকলে) -->\n      ";
+            if truthy(&jget(get(&l, "contest").clone(), "myRank")) {
+            out += "\n        <div class=\"dz59-17\">\n          ";
+            out += &esc(&json!(t("ct_your_referrals")));
+            out += " <strong class=\"dz59-18\">";
+            out += &esc(&jget(jget(get(&l, "contest").clone(), "myRank"), "referrals"));
+            out += "</strong> ";
+            out += &esc(&json!(t("ct_refer_more")));
+            out += "\n        </div>\n      ";
+            }
+            out += "\n    </div>\n\n    <p class=\"dz59-19\">\n      ";
+            out += &esc(&json!(t("ct_prizes_at_month_end")));
+            out += "<br>\n      ";
+            out += &esc(&json!(t("ct_share_link")));
+            out += "\n    </p>\n\n    <a class=\"dz59-20\" href=\"/profile/referral\">\n      ";
+            out += &esc(&json!(t("ct_view_my_link")));
+            out += "\n    </a>\n\n    <!-- পাস্ট কনটেস্ট রেজাল্ট -->\n    ";
+            if truthy(&({ let a = get(&l, "pastContests").clone(); if truthy(&a) { json!(jcmp(&json!(jlen(&get(&l, "pastContests").clone()) as i64), &json!(0), ">")) } else { a } })) {
+            out += "\n      <div class=\"im60-4\">\n        <div class=\"dz59-21\">";
+            out += &esc(&json!(t("ct_past_results")));
+            out += "</div>\n        ";
+            for pc in jarr(get(&l, "pastContests").clone()) { let pc = &pc;
+            out += "\n          <div class=\"dz59-22\">\n            <div class=\"dz59-23\">";
+            out += &esc(&jget((*pc).clone(), "monthName"));
+            out += "</div>\n            ";
+            for lv in jarr(jget((*pc).clone(), "leaders")) { let lv = &lv;
+            medal = (if truthy(&json!(strict_eq(Some(&jget((*lv).clone(), "rank")), Some(&json!(1))))) { json!("🥇") } else { (if truthy(&json!(strict_eq(Some(&jget((*lv).clone(), "rank")), Some(&json!(2))))) { json!("🥈") } else { (if truthy(&json!(strict_eq(Some(&jget((*lv).clone(), "rank")), Some(&json!(3))))) { json!("🥉") } else { jadd(jget((*lv).clone(), "rank"), json!(".")) }) }) });
+            out += "\n              <div style=\"display:flex;justify-content:space-between;padding:6px 0;";
+            out += &esc(&(if truthy(&jget((*lv).clone(), "isMe")) { json!("color:#f59e0b;") } else { json!("color:var(--text-muted);") }));
+            out += "font-size:13px;\">\n                <span>";
+            out += &esc(&medal.clone());
+            out += " ";
+            out += &esc(&jget((*lv).clone(), "username"));
+            out += &esc(&(if truthy(&jget((*lv).clone(), "isMe")) { json!(t("ct_you_suffix")) } else { json!("") }));
+            out += "</span>\n                <span>";
+            out += &esc(&jget((*lv).clone(), "referrals"));
+            out += &esc(&json!(t("ct_referrals_suffix")));
+            if truthy(&jget((*lv).clone(), "prize")) {
+            out += " — ";
+            out += &esc(&jget((*lv).clone(), "prize"));
+            }
+            out += "</span>\n              </div>\n            ";
+            }
+            out += "\n          </div>\n        ";
+            }
+            out += "\n      </div>\n    ";
+            }
+            out += "\n\n  ";
+            } else {
+            out += "\n    <div class=\"dz59-24\">\n      ";
+            out += &esc(&json!(t("ct_load_failed")));
+            out += "\n    </div>\n  ";
+            }
+            out += "\n\n</div>\n";
+            out += &text(&json!(inc(root, &l, lang, stamp, "bottom-nav", json!({}))));
+            out += "\n</body></html>\n";
+            out
+        }
+        "profile-periodic" => {
+            let en = get(&l, "lang").as_str() == Some("en");
+            let mut out = String::new();
+            out += &text(&json!(inc(root, &l, lang, stamp, "head", json!({}))));
+            out += "\n<link rel=\"stylesheet\" href=\"/css/reward-pages-b.css?v=";
+            out += &esc(&({ let a = get(&l, "assetVersion").clone(); if truthy(&a) { a } else { json!("dev") } }));
+            out += "\">\n<style nonce=\"";
+            out += &esc(&get(&l, "cspNonce").clone());
+            out += "\">\n  /* Inline style attributes migrated to classes (CSP style-src-attr\n     hardening). Every migrated declaration was proved cascade-equivalent:\n     see tools/cascade-check.js. */\n  .dz55-1 { padding: 16px; padding-bottom: 100px; max-width: 600px; margin: 0 auto; }\n  .dz55-2 { color: var(--text-main); text-decoration: none; font-size: 20px; }\n  .dz55-3 { color: var(--text-main); font-size: 18px; font-weight: bold; }\n  .dz55-4 { background: var(--grad-secondary); border-radius: 16px; padding: 20px; margin-bottom: 16px; }\n  .dz55-5 { color: #fff; font-size: 16px; font-weight: bold; margin-bottom: 4px; }\n  .dz55-6 { color: rgba(255,255,255,0.9); font-size: 12px; margin-bottom: 14px; }\n  .dz55-7 { background: rgba(0,0,0,0.2); border-radius: 10px; padding: 12px; margin-bottom: 12px; }\n  .dz55-8 { display: flex; justify-content: space-between; padding: 4px 0; }\n  .dz55-9 { color: rgba(255,255,255,0.85); font-size: 13px; }\n  .dz55-10 { color: #fff; font-size: 13px; font-weight: bold; }\n  .dz55-11 { color: #fff; font-size: 15px; font-weight: bold; }\n  .dz55-12 { text-align: center; color: #d1fae5; font-size: 13px; font-weight: bold; }\n  .dz55-13 { width: 100%; background: #fff; color: var(--secondary); border: none; border-radius: 10px; padding: 12px; font-weight: bold; font-size: 14px; cursor: pointer; }\n  .dz55-14 { text-align: center; color: rgba(255,255,255,0.85); font-size: 12px; }\n  .dz55-15 { color: rgba(255,255,255,0.85); font-size: 13px; text-align: center; }\n  .dz55-16 { background: var(--grad-primary); border-radius: 16px; padding: 20px; margin-bottom: 16px; }\n  .dz55-17 { text-align: center; color: rgba(255,255,255,0.85); font-size: 13px; font-weight: bold; }\n  .dz55-18 { width: 100%; background: #fff; color: var(--secondary); border: none; border-radius: 10px; padding: 12px; font-weight: bold; font-size: 14px; cursor: pointer; }\n  .dz55-19 { margin-top: 14px; border-top: 1px solid rgba(255,255,255,0.15); padding-top: 12px; }\n  .dz55-20 { display: flex; justify-content: space-between; padding: 5px 0; font-size: 12px; }\n  .dz55-21 { color: rgba(255,255,255,0.8); }\n  .dz55-22 { color: #fde68a; font-weight: bold; }\n  .dz55-23 { font-size: .75rem; color: var(--text-muted); text-align: center; line-height: 1.6; }\n  /* Inline style attributes migrated to classes (CSP style-src-attr\n     hardening). Only declarations whose properties are free of any\n     !important rule in the site CSS were moved; otherwise such a rule\n     would suddenly start winning and change the layout. */\n  .im56-1 { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }\n  .im56-2 { margin: 0; }\n</style>\n\n";
+            out += &text(&json!(inc(root, &l, lang, stamp, "navbar", json!({}))));
+            out += "\n<div class=\"container dz55-1\">\n  ";
+            out += &text(&json!(inc(root, &l, lang, stamp, "flash", json!({}))));
+            out += "\n\n  ";
+            if truthy(&({ let a = json!(!strict_eq(Some(&json!(if l.get("loadError").is_none() { "undefined" } else { jtypeof(get(&l, "loadError")) })), Some(&json!("undefined")))); if truthy(&a) { get(&l, "loadError").clone() } else { a } })) {
+            out += "\n    <div role=\"alert\" class=\"data-load-error\">\n      ";
+            out += &esc(&json!(t("common_stats_load_failed")));
+            out += "\n    </div>\n  ";
+            }
+            out += "\n\n  <div class=\"im56-1\">\n    <a class=\"dz55-2\" href=\"/profile\" data-back>←</a>\n    <h1 class=\"dz55-3\">📅 ";
+            out += &esc(&json!(t("per_title")));
+            out += "</h1>\n  </div>\n\n  <!-- সাপ্তাহিক ক্যাশব্যাক -->\n  <div class=\"dz55-4\">\n    <div class=\"dz55-5\">🗓️ ";
+            out += &esc(&json!(t("per_weekly_cashback")));
+            out += "</div>\n    <div class=\"dz55-6\">";
+            out += &esc(&json!(t("per_weekly_desc")));
+            out += "</div>\n\n    ";
+            if truthy(&get(&l, "weekly").clone()) {
+            out += "\n      <div class=\"dz55-7\">\n        <div class=\"dz55-8\">\n          <span class=\"dz55-9\">";
+            out += &esc(&json!(t("per_net_loss_7d")));
+            out += "</span>\n          <span class=\"dz55-10\">";
+            out += &esc(&json!(locale_num(Some(&jget(get(&l, "weekly").clone(), "netLoss")), en)));
+            out += "</span>\n        </div>\n        <div class=\"dz55-8\">\n          <span class=\"dz55-9\">";
+            out += &esc(&json!(t("per_cashback_10")));
+            out += "</span>\n          <span class=\"dz55-11\">";
+            out += &esc(&json!(locale_num(Some(&jget(get(&l, "weekly").clone(), "amount")), en)));
+            out += " ";
+            out += &esc(&json!(t("taka")));
+            out += "</span>\n        </div>\n      </div>\n      ";
+            if truthy(&jget(get(&l, "weekly").clone(), "claimed")) {
+            out += "\n        <div class=\"dz55-12\">✅ ";
+            out += &esc(&json!(t("per_weekly_claimed")));
+            out += "</div>\n      ";
+            } else if truthy(&jget(get(&l, "weekly").clone(), "available")) {
+            out += "\n        <form class=\"im56-2\" action=\"/profile/periodic/weekly\" method=\"POST\">\n          <button class=\"dz55-13\" type=\"submit\">\n            🗓️ ";
+            out += &esc(&json!(t("per_weekly_claim")));
+            out += "\n          </button>\n        </form>\n      ";
+            } else {
+            out += "\n        <div class=\"dz55-14\">";
+            out += &esc(&json!(js_replace(&text(&json!(t("periodic_not_enough_loss"))), "{item}", &text(&json!(t("cb_title"))))));
+            out += "</div>\n      ";
+            }
+            out += "\n    ";
+            } else {
+            out += "\n      <div class=\"dz55-15\">";
+            out += &esc(&json!(t("per_load_error")));
+            out += "</div>\n    ";
+            }
+            out += "\n  </div>\n\n  <!-- মাসিক রিওয়ার্ড -->\n  <div class=\"dz55-16\">\n    <div class=\"dz55-5\">📆 ";
+            out += &esc(&json!(t("per_monthly_reward")));
+            out += "</div>\n    <div class=\"dz55-6\">";
+            out += &esc(&json!(t("per_monthly_desc")));
+            out += "</div>\n\n    ";
+            if truthy(&get(&l, "monthly").clone()) {
+            out += "\n      <div class=\"dz55-7\">\n        <div class=\"dz55-8\">\n          <span class=\"dz55-9\">";
+            out += &esc(&json!(t("per_monthly_total_bet")));
+            out += "</span>\n          <span class=\"dz55-10\">";
+            out += &esc(&json!(locale_num(Some(&jget(get(&l, "monthly").clone(), "turnover")), en)));
+            out += "</span>\n        </div>\n        <div class=\"dz55-8\">\n          <span class=\"dz55-9\">";
+            out += &esc(&json!(t("per_bonus_due")));
+            out += "</span>\n          <span class=\"dz55-11\">";
+            out += &esc(&json!(locale_num(Some(&jget(get(&l, "monthly").clone(), "bonus")), en)));
+            out += " ";
+            out += &esc(&json!(t("taka")));
+            out += "</span>\n        </div>\n      </div>\n\n      ";
+            if truthy(&jget(get(&l, "monthly").clone(), "claimed")) {
+            out += "\n        <div class=\"dz55-17\">✅ ";
+            out += &esc(&json!(t("per_monthly_claimed")));
+            out += "</div>\n      ";
+            } else if truthy(&jget(get(&l, "monthly").clone(), "available")) {
+            out += "\n        <form class=\"im56-2\" action=\"/profile/periodic/monthly\" method=\"POST\">\n          <button class=\"dz55-18\" type=\"submit\">\n            📆 ";
+            out += &esc(&json!(t("per_monthly_claim")));
+            out += "\n          </button>\n        </form>\n      ";
+            } else {
+            out += "\n        <div class=\"dz55-14\">";
+            out += &esc(&json!(t("per_monthly_none")));
+            out += "</div>\n      ";
+            }
+            out += "\n\n      <!-- টিয়ার তালিকা -->\n      <div class=\"dz55-19\">\n        ";
+            out += "\n        ";
+            for tier in jarr(jget(get(&l, "monthly").clone(), "tiers")) { let tier = &tier;
+            out += "\n          <div class=\"dz55-20\">\n            <span class=\"dz55-21\">";
+            out += &esc(&json!(js_replace(&text(&json!(t("per_tier_bet"))), "{value}", &text(&json!(locale_num(Some(&jget((*tier).clone(), "min")), en))))));
+            out += "</span>\n            <span class=\"dz55-22\">";
+            out += &esc(&json!(js_replace(&text(&json!(t("per_coins"))), "{value}", &text(&jget((*tier).clone(), "bonus")))));
+            out += "</span>\n          </div>\n        ";
+            }
+            out += "\n      </div>\n    ";
+            } else {
+            out += "\n      <div class=\"dz55-15\">";
+            out += &esc(&json!(t("per_load_error")));
+            out += "</div>\n    ";
+            }
+            out += "\n  </div>\n\n  <p class=\"dz55-23\">\n    ";
+            out += &esc(&json!(t("per_footer")));
+            out += "\n  </p>\n\n</div>\n";
+            out += &text(&json!(inc(root, &l, lang, stamp, "bottom-nav", json!({}))));
+            out += "\n</body></html>\n";
+            out
+        }
+        "profile-rewards" => {
+            let en = get(&l, "lang").as_str() == Some("en");
+            let mut achTitle = Value::Null;
+            let mut hasBadgePreview = Value::Null;
+            let mut n = Value::Null;
+            let mut nextText = Value::Null;
+            let mut pct = Value::Null;
+            let mut rb = Value::Null;
+            let mut reached = Value::Null;
+            let mut rwCats = Value::Null;
+            let mut rwVip = Value::Null;
+            let mut target = Value::Null;
+            let mut out = String::new();
+            out += &text(&json!(inc(root, &l, lang, stamp, "head", json!({}))));
+            out += "\n<style nonce=\"";
+            out += &esc(&get(&l, "cspNonce").clone());
+            out += "\">\n  /* Inline style attributes migrated to classes (CSP style-src-attr\n     hardening). Every migrated declaration was proved cascade-equivalent:\n     see tools/cascade-check.js. */\n  .dz75-1 { max-width: 600px; margin: 0 auto; padding: 15px; }\n  .dz75-2 { font-size: 1.4rem; font-weight: 800; margin-bottom: 1rem; text-align: center; color: var(--text-accent); }\n  .dz75-3 { color: var(--text-accent); font-size: 11.5px; font-weight: 700; text-decoration: none; }\n  .dz75-4 { padding: .9rem; }\n  .dz75-5 { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 4px; -webkit-overflow-scrolling: touch; }\n  .dz75-6 { flex: 0 0 auto; background: rgba(245,158,11,0.08); border: 1px solid rgba(245,158,11,0.2); border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 72px; }\n  .dz75-7 { font-size: 10px; color: var(--text-main); font-weight: 700; text-align: center; line-height: 1.3; }\n  .dz75-8 { text-align: center; color: var(--muted); font-size: 12.5px; padding: 14px 0; }\n  .dz75-9 { background: linear-gradient(135deg,#008F5A,#006A4E); border: none; }\n  .dz75-10 { padding: 1rem 1.1rem; display: flex; align-items: center; gap: 14px; }\n  .dz75-11 { color: #fff; font-weight: 800; font-size: 14px; }\n  .dz75-12 { color: rgba(255,255,255,0.85); font-size: 11.5px; margin-top: 2px; }\n  .dz75-13 { color: #fff; font-size: 13px; font-weight: 700; background: rgba(255,255,255,0.2); padding: 6px 12px; border-radius: 16px; white-space: nowrap; }\n  .dz75-14 { text-align: center; padding: 1.2rem; }\n  .dz75-15 { font-size: .8rem; color: var(--muted); }\n  .dz75-16 { font-size: 2rem; font-weight: 900; color: var(--text-accent); margin: .3rem 0; }\n  .dz75-17 { position: relative; background: rgba(255,255,255,0.1); border-radius: 20px; height: 16px; overflow: hidden; margin: .6rem 0; }\n  .dz75-18 { width: 0%; height: 100%; background: var(--grad-gold,linear-gradient(90deg,#f59e0b,#fbbf24)); transition: width 1s ease-out; }\n  .dz75-19 { font-size: .78rem; font-weight: 800; color: var(--text-accent); }\n  .dz75-20 { font-size: .78rem; color: var(--muted); margin-top: 2px; }\n  .dz75-21 { margin-bottom: 1rem; border: 1px solid var(--gold); }\n  .dz75-22 { font-size: .85rem; color: var(--text-main); }\n  .dz75-23 { font-size: 1.8rem; font-weight: 900; color: #10b981; margin: .3rem 0; }\n  .dz75-24 { width: 100%; background: rgba(255,255,255,0.1); color: var(--muted); cursor: not-allowed; }\n  .dz75-25 { font-size: .9rem; color: var(--muted); }\n  .dz75-26 { text-decoration: none; display: flex; align-items: center; gap: 12px; background: linear-gradient(135deg,#C92034,#CE465C); border-radius: 16px; padding: 12px 14px; }\n  .dz75-27 { color: rgba(255,255,255,0.85); font-size: 11.5px; margin-top: 1px; }\n  .dz75-28 { background: linear-gradient(135deg,#C51B26,#C5532C); border-radius: 16px; padding: 12px 14px; }\n  .dz75-29 { color: #ff2331; font-size: 13px; font-weight: 700; background: #fff; border: none; padding: 6px 12px; border-radius: 16px; white-space: nowrap; cursor: pointer; }\n  .dz75-30 { display: none; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; margin-top: 12px; }\n  .dz75-30 .egg-cell { display:flex; align-items:center; justify-content:center; min-width:0; min-height:72px; aspect-ratio:1/1; padding:6px; border:1px solid rgba(255,255,255,.28); border-radius:12px; background:rgba(255,255,255,.14); cursor:pointer; }\n  .dz75-30 .egg-cell img { display:block; width:100%; max-width:76px; height:auto; object-fit:contain; pointer-events:none; }\n  .dz75-30 .egg-cell:focus-visible { outline:2px solid var(--gold,#f5c542); outline-offset:2px; }\n  @media(max-width:360px){ .dz75-30 { gap:5px; } .dz75-30 .egg-cell { min-height:64px; } }\n  .dz75-31 { display: none; color: #fff; font-weight: 700; font-size: 13px; text-align: center; margin-top: 10px; }\n  .dz75-32 { display: flex; align-items: center; gap: 12px; background: linear-gradient(135deg,#C51B26,#D62828); border-radius: 16px; padding: 12px 14px; }\n  .dz75-33 { color: #D62828; font-size: 13px; font-weight: 700; background: #fff; border: none; padding: 6px 12px; border-radius: 16px; white-space: nowrap; cursor: pointer; }\n  .dz75-34 { font-size: .72rem; color: var(--muted); text-align: center; margin-top: 10px; }\n  .dz75-35 { padding: 0; }\n  .dz75-36 { width: 100%; border-collapse: collapse; }\n  .dz75-37 { border-bottom: 1px solid var(--border-glass); }\n  .dz75-38 { padding: .7rem; text-align: left; font-size: .8rem; color: var(--muted); }\n  .dz75-39 { padding: .7rem; text-align: right; font-size: .8rem; color: var(--muted); }\n  .dz75-40 { padding: .7rem; text-align: right; font-weight: 700; color: var(--text-accent); }\n  .dz75-41 { font-size: .75rem; color: var(--muted); text-align: center; margin-top: 1rem; line-height: 1.6; }\n  .dz75-42 { text-align: center; padding: 2rem; color: var(--muted); }\n  .dz75-43 { text-decoration: none; display: flex; align-items: center; gap: 12px; background: rgba(255,255,255,0.05); border: 1px solid var(--border-glass); border-radius: 16px; padding: 12px 14px; }\n  .dz75-44 { color: var(--text-main); font-weight: 800; font-size: 14px; }\n  .dz75-45 { color: var(--muted); font-size: 11.5px; margin-top: 1px; }\n  .dz75-46 { color: var(--text-accent); font-size: 12px; font-weight: 700; background: rgba(245,158,11,0.12); padding: 6px 12px; border-radius: 16px; white-space: nowrap; }\n  /* Inline style attributes migrated to classes (CSP style-src-attr\n     hardening). Only declarations whose properties are free of any\n     !important rule in the site CSS were moved; otherwise such a rule\n     would suddenly start winning and change the layout. */\n  .im76-1 { margin-bottom: 1rem; }\n  .im76-2 { display: flex; align-items: center; justify-content: space-between; }\n  .im76-3 { font-size: 22px; }\n  .im76-4 { text-decoration: none; display: block; margin-bottom: 1rem; }\n  .im76-5 { font-size: 26px; }\n  .im76-6 { flex: 1; min-width: 0; }\n  .im76-7 { width: 100%; justify-content: center; font-weight: 700; }\n  .im76-8 { display: flex; flex-direction: column; gap: 12px; }\n  .im76-9 { display: flex; align-items: center; gap: 12px; }\n  /* ক্লেইম বাকি আইটেমের হাইলাইট: লাল ডট + স্পন্দিত \"ক্লেইম করুন\"; ক্লেইম হলে/না থাকলে ধূসর (শুধু দেখানো) */\n  .rw-hl { position: relative; }\n  .rw-dot { position: absolute; top: -5px; right: -5px; width: 14px; height: 14px; border-radius: 50%; background: #e53935; border: 2px solid #fff; box-shadow: 0 0 8px rgba(229,57,53,.8); animation: rwPulse 1.2s infinite; z-index: 2; }\n  .rw-claim { background: #e53935 !important; color: #fff !important; animation: rwPulse 1.2s infinite; }\n  .rw-gray { filter: grayscale(1); opacity: .55; }\n  .rw-locked-txt { white-space: normal !important; max-width: 150px; font-size: 11px !important; line-height: 1.25; text-align: center; }\n  @keyframes rwPulse { 0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(229,57,53,.7); } 70% { transform: scale(1.06); box-shadow: 0 0 0 8px rgba(229,57,53,0); } 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(229,57,53,0); } }\n  @media (prefers-reduced-motion: reduce) { .rw-dot, .rw-claim { animation: none; } }\n\n  /* Part 4: reward cards, status badges and claim controls — page-scoped */\n  .dz75-1{width:100%;max-width:600px;padding:clamp(12px,3.5vw,18px)}\n  .dz75-21{border-radius:16px;overflow:hidden}\n  .dz75-28,.dz75-32{position:relative;display:flex;align-items:center;gap:12px;min-width:0;border-radius:16px;padding:14px;box-shadow:0 5px 14px rgba(0,0,0,.14)}\n  .dz75-28{display:block}\n  .im76-9{display:flex;align-items:center;gap:12px;min-width:0}\n  .im76-9 .im76-5{flex:0 0 auto}\n  .im76-6{flex:1 1 auto;min-width:0}\n  .dz75-27,.dz75-45{line-height:1.45;overflow-wrap:anywhere}\n  .dz75-29,.dz75-33{flex:0 0 auto;min-height:40px;padding:8px 13px;border-radius:999px;font-size:12px;line-height:1.2;white-space:normal}\n  .dz75-29:focus-visible,.dz75-33:focus-visible,.dz75-24:focus-visible{outline:3px solid var(--text-accent,#ffe28a);outline-offset:2px}\n  .dz75-30{width:100%;max-width:360px;margin:14px auto 0;gap:8px}\n  .dz75-30 .egg-cell{min-width:0;min-height:0;width:100%;aspect-ratio:1/1}\n  .dz75-31{padding:9px 10px;border-radius:10px;background:rgba(0,0,0,.18);line-height:1.5}\n  .dz75-43{min-width:0;gap:10px;padding:13px;border-radius:14px}\n  .dz75-46{flex:0 0 auto;max-width:42%;white-space:normal;text-align:center;line-height:1.25}\n  .rw-dot{top:5px;right:5px}\n  .rw-claim{border-radius:999px}\n  .rw-locked-txt{max-width:132px}\n  @media(max-width:420px){\n    .dz75-1{padding:12px}\n    .dz75-28,.dz75-32{gap:9px;padding:12px}\n    .im76-9{gap:9px}\n    .im76-5{font-size:23px}\n    .dz75-11,.dz75-44{font-size:13px}\n    .dz75-27,.dz75-45{font-size:11px}\n    .dz75-29,.dz75-33{max-width:118px;padding:8px 10px;font-size:11px}\n    .dz75-30{gap:6px;max-width:320px}\n    .dz75-30 .egg-cell{padding:4px}\n    .dz75-30 .egg-cell img{max-width:68px}\n    .dz75-43{gap:8px;padding:11px}\n    .dz75-46{font-size:10px;padding:5px 8px}\n  }\n  @media(max-width:340px){\n    .dz75-28,.dz75-32{flex-wrap:wrap}\n    .dz75-28 .im76-9{width:100%}\n    .dz75-29,.dz75-33{width:100%;max-width:none}\n    .dz75-30{gap:4px}\n  }\n  @media(prefers-reduced-motion:reduce){.dz75-18,.rw-dot,.rw-claim{transition:none;animation:none}}\n\n</style>\n\n";
+            out += &text(&json!(inc(root, &l, lang, stamp, "navbar", json!({}))));
+            out += "\n<div class=\"container page dz75-1 rw-page\">\n  ";
+            out += &text(&json!(inc(root, &l, lang, stamp, "flash", json!({}))));
+            out += "\n\n  ";
+            if truthy(&({ let a = json!(!strict_eq(Some(&json!(if l.get("loadError").is_none() { "undefined" } else { jtypeof(get(&l, "loadError")) })), Some(&json!("undefined")))); if truthy(&a) { get(&l, "loadError").clone() } else { a } })) {
+            out += "\n    <div role=\"alert\" class=\"data-load-error\">\n      ";
+            out += &esc(&json!(t("common_stats_load_failed")));
+            out += "\n    </div>\n  ";
+            }
+            out += "\n\n  <h1 class=\"dz75-2\" data-rw-title>\n    ";
+            out += &esc(&json!(t("pf2_my_rewards")));
+            out += "\n  </h1>\n  <noscript><style nonce=\"";
+            out += &esc(&get(&l, "cspNonce").clone());
+            out += "\">.rw-cat[hidden]{display:block!important}</style></noscript>\n\n  ";
+            rb = (if truthy(&({ let a = ({ let a = json!(!strict_eq(Some(&json!(if l.get("rewardBadges").is_none() { "undefined" } else { jtypeof(get(&l, "rewardBadges")) })), Some(&json!("undefined")))); if truthy(&a) { get(&l, "rewardBadges").clone() } else { a } }); if truthy(&a) { jget(get(&l, "rewardBadges").clone(), "items") } else { a } })) { jget(get(&l, "rewardBadges").clone(), "items") } else { json!({}) });
+            out += "\n  ";
+            if truthy(&get(&l, "reward").clone()) {
+            out += "\n    ";
+            rwCats = Value::Array(vec![json!({"k": json!("claim"), "img": json!("claim"), "n": Value::Array(vec![json!("luckyWheel"), json!("goldenEgg"), json!("redPacket"), json!("freeBet"), json!("missions")])}), json!({"k": json!("cash"), "img": json!("cash"), "n": Value::Array(vec![json!("cashback"), json!("periodic")])}), json!({"k": json!("turn"), "img": json!("turn"), "n": Value::Array(vec![json!("sportsTurnover"), json!("loyalty")])}), json!({"k": json!("more"), "img": json!("more"), "n": Value::Array(vec![json!("badges"), json!("streak")])})]);
+            rwVip = (if truthy(&({ let a = json!(!strict_eq(Some(&json!(if l.get("vip").is_none() { "undefined" } else { jtypeof(get(&l, "vip")) })), Some(&json!("undefined")))); if truthy(&a) { get(&l, "vip").clone() } else { a } })) { get(&l, "vip").clone() } else { Value::Null });
+            out += "\n    <div class=\"rw-home\" data-rw-home>\n      <div class=\"rw-id\">\n        <div class=\"rw-id-top\">\n          <span class=\"rw-id-av\"";
+            if truthy(&jget(get(&l, "user").clone(), "avatar")) {
+            out += " data-sm-avatar=\"";
+            out += &esc(&jget(get(&l, "user").clone(), "avatar"));
+            out += "\"";
+            }
+            out += ">";
+            out += &esc(&(if truthy(&jget(get(&l, "user").clone(), "avatar")) { json!("") } else { json!(text(&json!(nb4_char_at(&text(&json!(string_of(Some(&({ let a = jget(get(&l, "user").clone(), "username"); if truthy(&a) { a } else { json!("") } }))))), 0))).to_uppercase()) }));
+            out += "</span>\n          <div class=\"rw-id-main\">\n            <div class=\"rw-id-name\"><span>";
+            out += &esc(&jget(get(&l, "user").clone(), "username"));
+            out += "</span><button type=\"button\" class=\"rw-id-btn\" data-rw-copy=\"";
+            out += &esc(&jget(get(&l, "user").clone(), "username"));
+            out += "\" aria-label=\"";
+            out += &esc(&json!(t("copy")));
+            out += "\"><i class=\"fas fa-copy\" aria-hidden=\"true\"></i></button></div>\n            <div class=\"rw-id-bal\">৳ <span class=\"js-balance\">";
+            out += &esc(&json!(locale_num(Some(&({ let a = jget(get(&l, "user").clone(), "coins"); if truthy(&a) { a } else { json!(0) } })), en)));
+            out += "</span><button type=\"button\" class=\"rw-id-btn\" data-navbar-action=\"refresh-balance\" aria-label=\"";
+            out += &esc(&json!(t("refresh")));
+            out += "\"><i class=\"fas fa-rotate-right\" aria-hidden=\"true\"></i></button></div>\n          </div>\n        </div>\n        ";
+            if truthy(&rwVip.clone()) {
+            out += "\n        <a class=\"rw-id-vip\" href=\"/profile/vip\">\n          <span class=\"rw-id-row\"><b><i class=\"fas fa-crown\" aria-hidden=\"true\"></i> VIP";
+            out += &esc(&json!(locale_num(Some(&({ let a = jget(rwVip.clone(), "level"); if truthy(&a) { a } else { json!(0) } })), en)));
+            out += "</b><span>";
+            out += &esc(&json!(t("rwc_perks")));
+            out += " <i class=\"fas fa-circle-chevron-right\" aria-hidden=\"true\"></i><span class=\"rw-n\" data-reward-sum=\"vipCard\"";
+            if truthy(&json!(!truthy(&jget(rb.clone(), "vipCard")))) {
+            out += " hidden";
+            }
+            out += ">";
+            out += &esc(&({ let a = jget(rb.clone(), "vipCard"); if truthy(&a) { a } else { json!(0) } }));
+            out += "</span></span></span>\n          <span class=\"rw-id-row\"><span class=\"rw-id-bar\"><i data-pct=\"";
+            out += &esc(&json!(js_num_value(nb4_math_max(&[js_num(Some(&json!(0))), js_num(Some(&json!(js_num_value(nb4_math_min(&[js_num(Some(&json!(100))), js_num(Some(&json!(js_num_value((js_num(Some(&json!(js_num_value(js_num(Some(&json!(js_num_value(js_num(Some(&({ let a = jget(rwVip.clone(), "progress"); if truthy(&a) { a } else { json!(0) } }))))))) / js_num(Some(&json!(10)))))))).floor()))))])))))]))));
+            out += "\"></i></span><small>";
+            out += &esc(&json!(locale_num(Some(&({ let a = json!(js_num_value((js_num(Some(&jget(rwVip.clone(), "totalTurnover")))).floor())); if truthy(&a) { a } else { json!(0) } })), en)));
+            if truthy(&jget(rwVip.clone(), "next")) {
+            out += " / ";
+            out += &esc(&json!(locale_num(Some(&({ let a = jget(jget(rwVip.clone(), "next"), "min_turnover"); if truthy(&a) { a } else { json!(0) } })), en)));
+            }
+            out += "</small></span>\n        </a>\n        ";
+            }
+            out += "\n      </div>\n      <div class=\"rw-tiles\">\n        ";
+            for c in jarr(rwCats.clone()) { let c = &c;
+            n = json!(js_num_value(nb4_rw_sum(&rb, &jget((*c).clone(), "n"))));
+            out += "\n        <a class=\"rw-tile rw-tile-";
+            out += &esc(&jget((*c).clone(), "k"));
+            out += "\" href=\"#rw-";
+            out += &esc(&jget((*c).clone(), "k"));
+            out += "\" data-rw-open=\"";
+            out += &esc(&jget((*c).clone(), "k"));
+            out += "\">\n          <span class=\"rw-tile-ico\"><img src=\"/img/rewards/tile-";
+            out += &esc(&jget((*c).clone(), "img"));
+            out += ".webp\" alt=\"\" width=\"52\" height=\"52\"><span class=\"rw-n\" data-reward-sum=\"";
+            out += &esc(&json!(jarr(jget((*c).clone(), "n")).iter().map(|x| text(x)).collect::<Vec<_>>().join(",")));
+            out += "\"";
+            if truthy(&json!(!truthy(&n.clone()))) {
+            out += " hidden";
+            }
+            out += ">";
+            out += &esc(&n.clone());
+            out += "</span></span>\n          <b>";
+            out += &esc(&json!(t(&text(&jadd(json!("rwc_"), jget((*c).clone(), "k"))))));
+            out += "</b>\n          <small>";
+            out += &esc(&json!(t(&text(&jadd(jadd(json!("rwc_"), jget((*c).clone(), "k")), json!("_sub"))))));
+            out += "</small>\n        </a>\n        ";
+            }
+            out += "\n      </div>\n    </div>\n\n    <!-- ১. দাবি করুন -->\n    <section class=\"rw-cat rw-cat-claim\" id=\"rw-claim\" data-rw-cat hidden>\n      <div class=\"rw-cat-head\"><a class=\"rw-cat-back\" href=\"#\" data-rw-back aria-label=\"";
+            out += &esc(&json!(t("back")));
+            out += "\"><i class=\"fas fa-chevron-left\" aria-hidden=\"true\"></i></a><h2>";
+            out += &esc(&json!(t("rwc_claim")));
+            out += "</h2></div>\n      <div class=\"im76-8\">\n          <!-- লাকি হুইল -->\n          <a class=\"rw-row rw-hl\" href=\"/profile/wheel\" data-reward-modal=\"wheel\">\n            ";
+            if truthy(&jget(rb.clone(), "luckyWheel")) {
+            out += "<span class=\"rw-dot\" data-rw=\"luckyWheel\"></span>";
+            }
+            out += "\n            <div class=\"im76-5\">🎡</div>\n            <div class=\"im76-6\">\n              <div class=\"dz75-11\">";
+            out += &esc(&json!(t("lucky_wheel")));
+            out += "</div>\n              <div class=\"dz75-27\">";
+            out += &esc(&json!(t("spin_daily_win_coins")));
+            out += "</div>\n            </div>\n            <div class=\"rw-go ";
+            out += &esc(&(if truthy(&jget(rb.clone(), "luckyWheel")) { json!("rw-claim") } else { json!("rw-gray") }));
+            out += "\">";
+            out += &esc(&(if truthy(&jget(rb.clone(), "luckyWheel")) { json!(t("claim_reward")) } else { json!("→") }));
+            out += "</div>\n          </a>\n\n          <a class=\"rw-row rw-hl\" href=\"/profile/rewards\" data-reward-modal=\"egg\">\n            <span class=\"rf-dot\" data-rf-dot=\"egg\" hidden></span>\n            <div class=\"im76-5\"><img src=\"/img/rewards/egg.webp\" alt=\"\" width=\"32\" height=\"32\" loading=\"lazy\" data-fb=\"🥚\"></div>\n            <div class=\"im76-6\">\n              <div class=\"dz75-44\">";
+            out += &esc(&json!(t("rm_egg_title")));
+            out += "</div>\n              <div class=\"dz75-45\">";
+            out += &esc(&json!(t("rm_egg_desc")));
+            out += "</div>\n              <div class=\"dz75-45 rc-cd\" data-rf-cd></div>\n            </div>\n            <div class=\"rw-go rw-gray\">→</div>\n          </a>\n\n          <a class=\"rw-row rw-hl\" href=\"/profile/rewards\" data-reward-modal=\"red\">\n            <span class=\"rf-dot\" data-rf-dot=\"red\" hidden></span>\n            <div class=\"im76-5\"><img src=\"/img/rewards/packet.webp\" alt=\"\" width=\"32\" height=\"32\" loading=\"lazy\" data-fb=\"🧧\"></div>\n            <div class=\"im76-6\">\n              <div class=\"dz75-44\">";
+            out += &esc(&json!(t("rm_red_title")));
+            out += "</div>\n              <div class=\"dz75-45\">";
+            out += &esc(&json!(t("rm_red_desc")));
+            out += "</div>\n              <div class=\"dz75-45 rc-cd\" data-rf-cd></div>\n            </div>\n            <div class=\"rw-go rw-gray\">→</div>\n          </a>\n\n          <!-- সোনার ডিম -->\n          <div class=\"dz75-28 rw-hl\" id=\"goldenEggCard\" style=\"display:none\" aria-hidden=\"true\">\n            <span class=\"rw-dot\" id=\"goldenEggDot\" data-rw=\"goldenEgg\"";
+            out += &text(&(if truthy(&jget(rb.clone(), "goldenEgg")) { json!("") } else { json!(" hidden") }));
+            out += "></span>\n            <div class=\"im76-9\">\n              <div class=\"im76-5\">🥚</div>\n              <div class=\"im76-6\">\n                <div class=\"dz75-11\">";
+            out += &esc(&json!(t("golden_egg")));
+            out += "</div>\n                <div class=\"dz75-27\" id=\"goldenEggStatus\">";
+            out += &esc(&json!(t("loading_dots")));
+            out += "</div>\n              </div>\n              <button class=\"dz75-29\" id=\"goldenEggBtn\" type=\"button\" disabled>";
+            out += &esc(&json!(t("crack_egg")));
+            out += "</button>\n            </div>\n            <div class=\"dz75-30\" id=\"goldenEggGrid\"></div>\n            <div class=\"dz75-31\" id=\"goldenEggResult\"></div>\n          </div>\n\n          <!-- রেড কার্ড -->\n          <div class=\"dz75-32 rw-hl\" id=\"redCardCard\" style=\"display:none\" aria-hidden=\"true\">\n            <span class=\"rw-dot\" id=\"redCardDot\" data-rw=\"redPacket\"";
+            out += &text(&(if truthy(&jget(rb.clone(), "redPacket")) { json!("") } else { json!(" hidden") }));
+            out += "></span>\n            <div class=\"im76-5\">🧧</div>\n            <div class=\"im76-6\">\n              <div class=\"dz75-11\">";
+            out += &esc(&json!(t("red_card")));
+            out += "</div>\n              <div class=\"dz75-27\" id=\"redCardStatus\">";
+            out += &esc(&json!(t("loading_dots")));
+            out += "</div>\n            </div>\n            <button class=\"dz75-33\" id=\"redCardBtn\" type=\"button\" disabled>";
+            out += &esc(&json!(t("open")));
+            out += "</button>\n          </div>\n\n          <div class=\"rw-note\">";
+            out += &esc(&json!(t("unlock_egg_card_notice")));
+            out += "</div>\n\n          ";
+            out += "\n          ";
+            for x in jarr(Value::Array(vec![Value::Array(vec![json!("welcome"), json!(t("promo_1_title")), json!(t("promo_1_desc_long"))]), Value::Array(vec![json!("daily"), json!(t("promo_2_title")), json!(t("promo_2_desc_long"))]), Value::Array(vec![json!("friday"), json!(t("promo_3_title")), json!(t("promo_3_desc_long"))])])) { let x = &x;
+            out += "\n          <a class=\"rw-row rw-hl\" href=\"/payment/deposit\" data-rm2=\"dep-";
+            out += &esc(&jidx((*x).clone(), &json!(0)));
+            out += "\">\n            <div class=\"im76-5\"><img src=\"/img/rewards/dep-";
+            out += &esc(&jidx((*x).clone(), &json!(0)));
+            out += "-s.webp\" alt=\"\" width=\"32\" height=\"32\" class=\"rw-dep-ico\" loading=\"lazy\"></div>\n            <div class=\"im76-6\">\n              <div class=\"dz75-44\">";
+            out += &esc(&jidx((*x).clone(), &json!(1)));
+            out += "</div>\n              <div class=\"dz75-45\">";
+            out += &esc(&jidx((*x).clone(), &json!(2)));
+            out += "</div>\n            </div>\n            <div class=\"rw-go rw-gray\">→</div>\n          </a>\n          ";
+            }
+            out += "\n\n          <a class=\"rw-row rw-hl\" href=\"/profile/freebet\" data-rm2=\"freebet\">\n            ";
+            if truthy(&jget(rb.clone(), "freeBet")) {
+            out += "<span class=\"rw-dot\" data-rw=\"freeBet\"></span>";
+            }
+            out += "\n            <div class=\"im76-5\">🎟️</div>\n            <div class=\"im76-6\">\n              <div class=\"dz75-44\">";
+            out += &esc(&json!(t("fb_title")));
+            out += "</div>\n              <div class=\"dz75-45\">";
+            out += &esc(&json!(t("fb_sub")));
+            out += "</div>\n            </div>\n            <div class=\"rw-go ";
+            out += &esc(&(if truthy(&jget(rb.clone(), "freeBet")) { json!("rw-claim") } else { json!("rw-gray") }));
+            out += "\">";
+            out += &esc(&(if truthy(&jget(rb.clone(), "freeBet")) { json!(t("claim_reward")) } else { json!("→") }));
+            out += "</div>\n          </a>\n\n          <a class=\"rw-row rw-hl\" href=\"/profile/missions\" data-rm2=\"missions\">\n            ";
+            if truthy(&jget(rb.clone(), "missions")) {
+            out += "<span class=\"rw-dot\" data-rw=\"missions\"></span>";
+            }
+            out += "\n            <div class=\"im76-5\">🎯</div>\n            <div class=\"im76-6\">\n              <div class=\"dz75-44\">";
+            out += &esc(&({ let a = json!(t("menu_missions")); if truthy(&a) { a } else { json!(t("missions_title_fallback")) } }));
+            out += "</div>\n            </div>\n            <div class=\"rw-go ";
+            out += &esc(&(if truthy(&jget(rb.clone(), "missions")) { json!("rw-claim") } else { json!("rw-gray") }));
+            out += "\">";
+            out += &esc(&(if truthy(&jget(rb.clone(), "missions")) { json!(t("claim_reward")) } else { json!("→") }));
+            out += "</div>\n          </a>\n      </div>\n    </section>\n\n    <!-- ২. ক্যাশব্যাক -->\n    <section class=\"rw-cat rw-cat-cash\" id=\"rw-cash\" data-rw-cat hidden>\n      <div class=\"rw-cat-head\"><a class=\"rw-cat-back\" href=\"#\" data-rw-back aria-label=\"";
+            out += &esc(&json!(t("back")));
+            out += "\"><i class=\"fas fa-chevron-left\" aria-hidden=\"true\"></i></a><h2>";
+            out += &esc(&json!(t("rwc_cash")));
+            out += "</h2></div>\n      <div class=\"im76-8\">\n          <a class=\"rw-row rw-hl\" href=\"/profile/cashback\" data-rm2=\"cashback\">\n            ";
+            if truthy(&jget(rb.clone(), "cashback")) {
+            out += "<span class=\"rw-dot\" data-rw=\"cashback\"></span>";
+            }
+            out += "\n            <div class=\"im76-5\">💸</div>\n            <div class=\"im76-6\">\n              <div class=\"dz75-44\">";
+            out += &esc(&json!(t("cb_title")));
+            out += "</div>\n            </div>\n            <div class=\"rw-go ";
+            out += &esc(&(if truthy(&jget(rb.clone(), "cashback")) { json!("rw-claim") } else { json!("rw-gray") }));
+            out += "\">";
+            out += &esc(&(if truthy(&jget(rb.clone(), "cashback")) { json!(t("claim_reward")) } else { json!("→") }));
+            out += "</div>\n          </a>\n\n          <a class=\"rw-row rw-hl\" href=\"/profile/periodic\" data-rm2=\"weekly\">\n            ";
+            if truthy(&jget(rb.clone(), "periodic")) {
+            out += "<span class=\"rw-dot\" data-rw=\"periodic\"></span>";
+            }
+            out += "\n            <div class=\"im76-5\">🗓️</div>\n            <div class=\"im76-6\">\n              <div class=\"dz75-44\">";
+            out += &esc(&json!(t("per_weekly_cashback")));
+            out += "</div>\n            </div>\n            <div class=\"rw-go ";
+            out += &esc(&(if truthy(&jget(rb.clone(), "periodic")) { json!("rw-claim") } else { json!("rw-gray") }));
+            out += "\">";
+            out += &esc(&(if truthy(&jget(rb.clone(), "periodic")) { json!(t("claim_reward")) } else { json!("→") }));
+            out += "</div>\n          </a>\n\n          <a class=\"rw-row rw-hl\" href=\"/profile/periodic\" data-rm2=\"monthly\">\n            <div class=\"im76-5\">🗓️</div>\n            <div class=\"im76-6\">\n              <div class=\"dz75-44\">";
+            out += &esc(&json!(t("rm_mo_title")));
+            out += "</div>\n            </div>\n            <div class=\"rw-go rw-gray\">→</div>\n          </a>\n      </div>\n    </section>\n\n    <!-- ৩. টার্নওভার -->\n    <section class=\"rw-cat rw-cat-turn\" id=\"rw-turn\" data-rw-cat hidden>\n      <div class=\"rw-cat-head\"><a class=\"rw-cat-back\" href=\"#\" data-rw-back aria-label=\"";
+            out += &esc(&json!(t("back")));
+            out += "\"><i class=\"fas fa-chevron-left\" aria-hidden=\"true\"></i></a><h2>";
+            out += &esc(&json!(t("rwc_turn")));
+            out += "</h2></div>\n    <!-- আজকের টার্নওভার + পরের টিয়ার (নতুন ডিজাইন; গণনা আগের মতোই, ক্লিকে দৈনিক টার্নওভার মডাল) -->\n    ";
+            pct = json!(100);
+            nextText = json!(t("arw_max_tier"));
+            if truthy(&jget(get(&l, "reward").clone(), "nextTier")) {
+            target = json!(js_num_value(js_num(Some(&jget(jget(get(&l, "reward").clone(), "nextTier"), "min_turnover")))));
+            pct = json!(js_num_value(nb4_math_min(&[js_num(Some(&json!(100))), js_num(Some(&json!(js_num_value((js_num(Some(&json!(js_num_value(js_num(Some(&json!(js_num_value(js_num(Some(&jget(get(&l, "reward").clone(), "turnover"))) / js_num(Some(&target.clone())))))) * js_num(Some(&json!(100)))))))).floor()))))])));
+            nextText = json!(js_replace(&text(&json!(js_replace(&text(&json!(t("arw_next_tier"))), "{target}", &text(&json!(locale_num(Some(&target.clone()), en)))))), "{bonus}", &text(&json!(locale_num(Some(&({ let a = jget(jget(get(&l, "reward").clone(), "nextTier"), "bonus_amount"); if truthy(&a) { a } else { json!(0) } })), en)))));
+            }
+            out += "\n    <a class=\"rw-tier rw-hl\" href=\"/profile/rewards\" data-reward-modal=\"daily\">\n      ";
+            if truthy(&jget(rb.clone(), "sportsTurnover")) {
+            out += "<span class=\"rw-dot\" data-rw=\"sportsTurnover\"></span>";
+            }
+            out += "\n      <div class=\"rw-tier-top\">\n        <div class=\"rw-tier-ico\">🏆</div>\n        <div class=\"rw-tier-head\">\n          <div class=\"rw-tier-lbl\">";
+            out += &esc(&json!(t("todays_sports_turnover")));
+            out += "</div>\n          <div class=\"rw-tier-num\">";
+            out += &esc(&json!(locale_num(Some(&jget(get(&l, "reward").clone(), "turnover")), en)));
+            out += "</div>\n        </div>\n        <div class=\"rw-tier-go\">→</div>\n      </div>\n      <!-- প্রোগ্রেস বার (অ্যানিমেশন profile-rewards.js: #turnoverProgressFill / #turnoverProgressPct) -->\n      <div class=\"rw-tier-bar\">\n        <i id=\"turnoverProgressFill\" data-target=\"";
+            out += &esc(&pct.clone());
+            out += "\"></i>\n        <b><span id=\"turnoverProgressPct\">0</span>%</b>\n      </div>\n      ";
+            if truthy(&jget(get(&l, "reward").clone(), "nextTier")) {
+            out += "\n      <div class=\"rw-tier-chips\">\n        <span class=\"rw-tier-pill\">";
+            out += &esc(&nextText.clone());
+            out += "</span>\n        <span class=\"rw-tier-chip\">🎯 ";
+            out += &esc(&json!(locale_num(Some(&jget(jget(get(&l, "reward").clone(), "nextTier"), "min_turnover")), en)));
+            out += "</span>\n        <span class=\"rw-tier-chip rw-tier-chip-gold\">🎁 ৳";
+            out += &esc(&json!(locale_num(Some(&({ let a = jget(jget(get(&l, "reward").clone(), "nextTier"), "bonus_amount"); if truthy(&a) { a } else { json!(0) } })), en)));
+            out += "</span>\n      </div>\n      ";
+            } else {
+            out += "\n      <div class=\"rw-tier-chips\"><span class=\"rw-tier-pill rw-tier-pill-max\">👑 ";
+            out += &esc(&nextText.clone());
+            out += "</span></div>\n      ";
+            }
+            out += "\n      ";
+            if truthy(&json!(!truthy(&jget(get(&l, "reward").clone(), "currentTier")))) {
+            out += "\n      <div class=\"rw-tier-hint\">💡 ";
+            out += &esc(&json!(t("bet_more_for_reward")));
+            out += "</div>\n      ";
+            }
+            out += "\n    </a>\n\n    <!-- বর্তমান প্রাপ্য বোনাস + ক্লেইম (টিয়ার না থাকলে কার্ড নেই; বার্তাটা উপরের টার্নওভার কার্ডে) -->\n    ";
+            if truthy(&jget(get(&l, "reward").clone(), "currentTier")) {
+            out += "\n    <div class=\"card dz75-21\">\n      <div class=\"card-body dz75-14\">\n        <div class=\"dz75-22\">";
+            out += &esc(&json!(t("your_current_bonus")));
+            out += "</div>\n        <div class=\"dz75-23\">\n          ";
+            out += &esc(&jget(jget(get(&l, "reward").clone(), "currentTier"), "bonus_amount"));
+            out += &esc(&json!(t("coins")));
+            out += "</div>\n        ";
+            if truthy(&jget(get(&l, "reward").clone(), "claimed")) {
+            out += "\n          <button class=\"btn dz75-24\" disabled>\n            ";
+            out += &esc(&json!(t("reward_claimed_today")));
+            out += " (";
+            out += &esc(&jget(get(&l, "reward").clone(), "claimedAmount"));
+            out += " ";
+            out += &esc(&json!(t("coins")));
+            out += ")\n          </button>\n        ";
+            } else {
+            out += "\n          <form action=\"/profile/rewards/claim\" method=\"POST\">\n            <button type=\"submit\" class=\"btn btn-primary im76-7\">\n              ";
+            out += &esc(&json!(t("claim_reward")));
+            out += "\n            </button>\n          </form>\n        ";
+            }
+            out += "\n      </div>\n    </div>\n    ";
+            }
+            out += "\n      <div class=\"im76-8\">\n          <a class=\"rw-row rw-hl\" href=\"/profile/rewards\" data-reward-modal=\"daily\">\n            <div class=\"im76-5\">📈</div>\n            <div class=\"im76-6\">\n              <div class=\"dz75-44\">";
+            out += &esc(&json!(t("rm_daily_title")));
+            out += "</div>\n            </div>\n            <div class=\"rw-go rw-gray\">→</div>\n          </a>\n\n          <a class=\"rw-row rw-hl\" href=\"/profile/loyalty\" data-reward-modal=\"vip\">\n            ";
+            if truthy(&jget(rb.clone(), "loyalty")) {
+            out += "<span class=\"rw-dot\" data-rw=\"loyalty\"></span>";
+            }
+            out += "\n            <div class=\"im76-5\">💎</div>\n            <div class=\"im76-6\">\n              <div class=\"dz75-44\">";
+            out += &esc(&json!(t("loy_title")));
+            out += "</div>\n              <div class=\"dz75-45\">";
+            out += &esc(&json!(t("loy_your_points")));
+            out += "</div>\n            </div>\n            <div class=\"rw-go ";
+            out += &esc(&(if truthy(&jget(rb.clone(), "loyalty")) { json!("rw-claim") } else { json!("rw-gray") }));
+            out += "\">";
+            out += &esc(&(if truthy(&jget(rb.clone(), "loyalty")) { json!(t("claim_reward")) } else { json!("→") }));
+            out += "</div>\n          </a>\n      </div>\n    <!-- টিয়ার তালিকা (আলাদা রাখা হয়েছে) -->\n    <div class=\"card rw-tiers\">\n      <div class=\"card-header rw-sec-head\"><span class=\"rw-sec-ico\" aria-hidden=\"true\">📊</span><span>";
+            out += &esc(&json!(nb4_strip_lead(&text(&json!(string_of(Some(&json!(t("tier_list")))))))));
+            out += "</span></div>\n      <div class=\"card-body dz75-35\">\n        <table class=\"dz75-36\">\n          <thead>\n            <tr class=\"dz75-37\">\n              <th class=\"dz75-38\">";
+            out += &esc(&json!(t("daily_turnover")));
+            out += "</th>\n              <th class=\"dz75-39\">";
+            out += &esc(&json!(t("bonus_label")));
+            out += "</th>\n            </tr>\n          </thead>\n          <tbody>\n            ";
+            for tier in jarr(jget(get(&l, "reward").clone(), "tiers")) { let tier = &tier;
+            reached = json!(jcmp(&jget(get(&l, "reward").clone(), "turnover"), &json!(js_num_value(js_num(Some(&jget((*tier).clone(), "min_turnover"))))), ">="));
+            out += "\n              <tr class=\"dz75-37\">\n                <td class=\"rw-tier-td";
+            out += &esc(&(if truthy(&reached.clone()) { json!(" rw-tier-td-hit") } else { json!("") }));
+            out += "\">\n                  ";
+            out += &esc(&(if truthy(&reached.clone()) { json!("✅ ") } else { json!("") }));
+            out += &esc(&json!(locale_num(Some(&jget((*tier).clone(), "min_turnover")), en)));
+            out += "+\n                </td>\n                <td class=\"dz75-40\">\n                  ৳";
+            out += &esc(&json!(locale_num(Some(&({ let a = jget((*tier).clone(), "bonus_amount"); if truthy(&a) { a } else { json!(0) } })), en)));
+            out += "</td>\n              </tr>\n            ";
+            }
+            out += "\n          </tbody>\n        </table>\n      </div>\n    </div>\n    <p class=\"dz75-41\">\n      ";
+            out += &esc(&json!(t("turnover_resets_midnight")));
+            out += "<br>\n      ";
+            out += &esc(&json!(t("sports_only_once_daily")));
+            out += "\n    </p>\n    </section>\n\n    <!-- ৪. রেফার ও অর্জন -->\n    <section class=\"rw-cat rw-cat-more\" id=\"rw-more\" data-rw-cat hidden>\n      <div class=\"rw-cat-head\"><a class=\"rw-cat-back\" href=\"#\" data-rw-back aria-label=\"";
+            out += &esc(&json!(t("back")));
+            out += "\"><i class=\"fas fa-chevron-left\" aria-hidden=\"true\"></i></a><h2>";
+            out += &esc(&json!(t("rwc_more")));
+            out += "</h2></div>\n  <!-- ==================== অ্যাচিভমেন্ট (নতুন ডিজাইন: সোনার ডিম/দৈনিক টার্নওভারের মতো ক্লিকে মডাল) ==================== -->\n    ";
+            out += "\n    ";
+            hasBadgePreview = ({ let a = ({ let a = json!(!strict_eq(Some(&json!(if l.get("badgesPreview").is_none() { "undefined" } else { jtypeof(get(&l, "badgesPreview")) })), Some(&json!("undefined")))); if truthy(&a) { get(&l, "badgesPreview").clone() } else { a } }); if truthy(&a) { json!(jcmp(&jget(get(&l, "badgesPreview").clone(), "totalCount"), &json!(0), ">")) } else { a } });
+            out += "\n    ";
+            achTitle = json!(nb4_strip_lead(&text(&json!(string_of(Some(&json!(t("achievements_label"))))))));
+            out += "\n    <a class=\"rw-ach rw-hl\" href=\"/profile/badges\" data-reward-modal=\"achievements\">\n      ";
+            if truthy(&jget(rb.clone(), "badges")) {
+            out += "<span class=\"rw-dot\" data-rw=\"badges\"></span>";
+            }
+            out += "\n      <div class=\"rw-ach-ico\">🏅</div>\n      <div class=\"rw-ach-main\">\n        <div class=\"rw-ach-title\">";
+            out += &esc(&achTitle.clone());
+            if truthy(&hasBadgePreview.clone()) {
+            out += " <span class=\"rw-ach-count\">";
+            out += &esc(&jget(get(&l, "badgesPreview").clone(), "earnedCount"));
+            out += "/";
+            out += &esc(&jget(get(&l, "badgesPreview").clone(), "totalCount"));
+            out += "</span>";
+            }
+            out += "</div>\n        ";
+            if truthy(&({ let a = hasBadgePreview.clone(); if truthy(&a) { json!(jcmp(&json!(jlen(&jget(get(&l, "badgesPreview").clone(), "earned")) as i64), &json!(0), ">")) } else { a } })) {
+            out += "\n        <div class=\"rw-ach-strip\">\n          ";
+            for b in jarr(jget(get(&l, "badgesPreview").clone(), "earned")) { let b = &b;
+            out += "<span class=\"rw-ach-chip\" title=\"";
+            out += &esc(&jget((*b).clone(), "name"));
+            out += "\">";
+            out += &esc(&jget((*b).clone(), "icon"));
+            out += "</span>";
+            }
+            out += "\n        </div>\n        ";
+            } else if truthy(&hasBadgePreview.clone()) {
+            out += "\n        <div class=\"rw-ach-empty\">";
+            out += &esc(&json!(t("no_badges_yet")));
+            out += "</div>\n        ";
+            }
+            out += "\n      </div>\n      <div class=\"rw-ach-go\">→</div>\n    </a>\n    ";
+            if truthy(&hasBadgePreview.clone()) {
+            out += "\n    <script type=\"application/json\" id=\"rw-ach-data\">";
+            out += &text(&json!(json_safe(json!({"title": achTitle.clone(), "viewAll": json!(nb4_strip_trail(&text(&json!(string_of(Some(&json!(t("view_all_arrow")))))))), "empty": json!(t("no_badges_yet")), "earnedCount": jget(get(&l, "badgesPreview").clone(), "earnedCount"), "totalCount": jget(get(&l, "badgesPreview").clone(), "totalCount"), "earned": Value::Array(jarr(jget(get(&l, "badgesPreview").clone(), "earned")).iter().map(|b| { json!({"icon": jget((*b).clone(), "icon"), "name": (if truthy(&({ let a = json!(strict_eq(Some(&get(&l, "lang").clone()), Some(&json!("en")))); if truthy(&a) { jget((*b).clone(), "code") } else { a } })) { json!(t(&text(&jadd(json!("bdg_n_"), jget((*b).clone(), "code"))))) } else { jget((*b).clone(), "name") }), "desc": (if truthy(&({ let a = json!(strict_eq(Some(&get(&l, "lang").clone()), Some(&json!("en")))); if truthy(&a) { jget((*b).clone(), "code") } else { a } })) { json!(t(&text(&jadd(json!("bdg_d_"), jget((*b).clone(), "code"))))) } else { jget((*b).clone(), "desc") })}) }).collect())}))));
+            out += "</script>\n    ";
+            }
+            out += "\n      <div class=\"im76-8\">\n          <a class=\"rw-row rw-ref\" href=\"/profile/referral\" data-pm=\"referral\">\n            <div class=\"im76-5\">👥</div>\n            <div class=\"im76-6\">\n              <div class=\"dz75-11\">";
+            out += &esc(&json!(t("referral_program")));
+            out += "</div>\n              ";
+            if truthy(&({ let a = json!(!strict_eq(Some(&json!(if l.get("referralSummary").is_none() { "undefined" } else { jtypeof(get(&l, "referralSummary")) })), Some(&json!("undefined")))); if truthy(&a) { get(&l, "referralSummary").clone() } else { a } })) {
+            out += "<div class=\"dz75-12\">";
+            out += &esc(&jget(get(&l, "referralSummary").clone(), "totalInvites"));
+            out += " ";
+            out += &esc(&json!(t("invited_total_commission")));
+            out += " ";
+            out += &esc(&json!(locale_num(Some(&jget(get(&l, "referralSummary").clone(), "totalCommission")), en)));
+            out += &esc(&json!(t("taka")));
+            out += "</div>";
+            }
+            out += "\n            </div>\n            <div class=\"rw-go rw-gray\">→</div>\n          </a>\n\n          <a class=\"rw-row\" href=\"/profile/contest\" data-rm2=\"contest\">\n            <div class=\"im76-5\">🤝</div>\n            <div class=\"im76-6\">\n              <div class=\"dz75-44\">";
+            out += &esc(&json!(nb4_strip_lead(&text(&json!(string_of(Some(&json!(t("ct_title")))))))));
+            out += "</div>\n            </div>\n            <div class=\"rw-go rw-gray\">→</div>\n          </a>\n\n          <a class=\"rw-row\" href=\"/tournaments\" data-rm2=\"tournaments\">\n            <div class=\"im76-5\">🏟️</div>\n            <div class=\"im76-6\">\n              <div class=\"dz75-44\">";
+            out += &esc(&json!(t("rm_tn_title")));
+            out += "</div>\n            </div>\n            <div class=\"rw-go rw-gray\">→</div>\n          </a>\n\n          <a class=\"rw-row rw-hl\" href=\"/profile/streak\" data-pm=\"streak\">\n            ";
+            if truthy(&jget(rb.clone(), "streak")) {
+            out += "<span class=\"rw-dot\" data-rw=\"streak\"></span>";
+            }
+            out += "\n            <div class=\"im76-5\">🔥</div>\n            <div class=\"im76-6\">\n              <div class=\"dz75-44\">";
+            out += &esc(&json!(t("stk_title")));
+            out += "</div>\n              <div class=\"dz75-45\">";
+            out += &esc(&json!(t("stk_current")));
+            out += "</div>\n            </div>\n            <div class=\"rw-go rw-gray\">→</div>\n          </a>\n      </div>\n    </section>\n\n  ";
+            } else {
+            out += "\n  <!-- ==================== অ্যাচিভমেন্ট (নতুন ডিজাইন: সোনার ডিম/দৈনিক টার্নওভারের মতো ক্লিকে মডাল) ==================== -->\n  ";
+            out += "\n  ";
+            hasBadgePreview = ({ let a = ({ let a = json!(!strict_eq(Some(&json!(if l.get("badgesPreview").is_none() { "undefined" } else { jtypeof(get(&l, "badgesPreview")) })), Some(&json!("undefined")))); if truthy(&a) { get(&l, "badgesPreview").clone() } else { a } }); if truthy(&a) { json!(jcmp(&jget(get(&l, "badgesPreview").clone(), "totalCount"), &json!(0), ">")) } else { a } });
+            out += "\n  ";
+            achTitle = json!(nb4_strip_lead(&text(&json!(string_of(Some(&json!(t("achievements_label"))))))));
+            out += "\n  <a class=\"rw-ach rw-hl\" href=\"/profile/badges\" data-reward-modal=\"achievements\">\n    <div class=\"rw-ach-ico\">🏅</div>\n    <div class=\"rw-ach-main\">\n      <div class=\"rw-ach-title\">";
+            out += &esc(&achTitle.clone());
+            if truthy(&hasBadgePreview.clone()) {
+            out += " <span class=\"rw-ach-count\">";
+            out += &esc(&jget(get(&l, "badgesPreview").clone(), "earnedCount"));
+            out += "/";
+            out += &esc(&jget(get(&l, "badgesPreview").clone(), "totalCount"));
+            out += "</span>";
+            }
+            out += "</div>\n      ";
+            if truthy(&({ let a = hasBadgePreview.clone(); if truthy(&a) { json!(jcmp(&json!(jlen(&jget(get(&l, "badgesPreview").clone(), "earned")) as i64), &json!(0), ">")) } else { a } })) {
+            out += "\n      <div class=\"rw-ach-strip\">\n        ";
+            for b in jarr(jget(get(&l, "badgesPreview").clone(), "earned")) { let b = &b;
+            out += "<span class=\"rw-ach-chip\" title=\"";
+            out += &esc(&jget((*b).clone(), "name"));
+            out += "\">";
+            out += &esc(&jget((*b).clone(), "icon"));
+            out += "</span>";
+            }
+            out += "\n      </div>\n      ";
+            } else if truthy(&hasBadgePreview.clone()) {
+            out += "\n      <div class=\"rw-ach-empty\">";
+            out += &esc(&json!(t("no_badges_yet")));
+            out += "</div>\n      ";
+            }
+            out += "\n    </div>\n    <div class=\"rw-ach-go\">→</div>\n  </a>\n  ";
+            if truthy(&hasBadgePreview.clone()) {
+            out += "\n  <script type=\"application/json\" id=\"rw-ach-data\">";
+            out += &text(&json!(json_safe(json!({"title": achTitle.clone(), "viewAll": json!(nb4_strip_trail(&text(&json!(string_of(Some(&json!(t("view_all_arrow")))))))), "empty": json!(t("no_badges_yet")), "earnedCount": jget(get(&l, "badgesPreview").clone(), "earnedCount"), "totalCount": jget(get(&l, "badgesPreview").clone(), "totalCount"), "earned": Value::Array(jarr(jget(get(&l, "badgesPreview").clone(), "earned")).iter().map(|b| { json!({"icon": jget((*b).clone(), "icon"), "name": (if truthy(&({ let a = json!(strict_eq(Some(&get(&l, "lang").clone()), Some(&json!("en")))); if truthy(&a) { jget((*b).clone(), "code") } else { a } })) { json!(t(&text(&jadd(json!("bdg_n_"), jget((*b).clone(), "code"))))) } else { jget((*b).clone(), "name") }), "desc": (if truthy(&({ let a = json!(strict_eq(Some(&get(&l, "lang").clone()), Some(&json!("en")))); if truthy(&a) { jget((*b).clone(), "code") } else { a } })) { json!(t(&text(&jadd(json!("bdg_d_"), jget((*b).clone(), "code"))))) } else { jget((*b).clone(), "desc") })}) }).collect())}))));
+            out += "</script>\n  ";
+            }
+            out += "\n\n  <!-- ==================== রেফারেল সামারি ==================== -->\n  ";
+            if truthy(&({ let a = json!(!strict_eq(Some(&json!(if l.get("referralSummary").is_none() { "undefined" } else { jtypeof(get(&l, "referralSummary")) })), Some(&json!("undefined")))); if truthy(&a) { get(&l, "referralSummary").clone() } else { a } })) {
+            out += "\n  <a class=\"rw-row rw-hl rw-ref\" href=\"/profile/referral\" data-pm=\"referral\">\n    <div class=\"im76-5\">👥</div>\n    <div class=\"im76-6\">\n      <div class=\"dz75-11\">";
+            out += &esc(&json!(t("referral_program")));
+            out += "</div>\n      <div class=\"dz75-12\">";
+            out += &esc(&jget(get(&l, "referralSummary").clone(), "totalInvites"));
+            out += " ";
+            out += &esc(&json!(t("invited_total_commission")));
+            out += " ";
+            out += &esc(&json!(locale_num(Some(&jget(get(&l, "referralSummary").clone(), "totalCommission")), en)));
+            out += &esc(&json!(t("taka")));
+            out += "</div>\n    </div>\n    <div class=\"rw-go rw-gray\">→</div>\n  </a>\n  ";
+            }
+            out += "\n\n    <div class=\"card\"><div class=\"card-body dz75-42\">\n      ";
+            out += &esc(&json!(t("reward_load_failed")));
+            out += "\n    </div></div>\n  ";
+            }
+            out += "\n\n</div>\n";
+            out += &text(&json!(inc(root, &l, lang, stamp, "reward-fab", json!({}))));
+            out += "\n";
+            out += &text(&json!(inc(root, &l, lang, stamp, "bottom-nav", json!({}))));
+            out += "\n\n";
+            if truthy(&get(&l, "reward").clone()) {
+            out += "\n";
+            out += &text(&json!(inc(root, &l, lang, stamp, "reward-modal-assets", json!({}))));
+            out += "\n";
+            out += &text(&json!(inc(root, &l, lang, stamp, "profile-modal-assets", json!({}))));
+            out += "\n<script src=\"/js/reward-flows.js\"></script>\n<script src=\"/js/views/profile-rewards.js\"></script>\n";
+            }
+            out += "\n\n</body></html>\n";
+            out
+        }
+        "profile-vip" => {
+            let en = get(&l, "lang").as_str() == Some("en");
+            let mut isCurrent = Value::Null;
+            let mut reached = Value::Null;
+            let mut out = String::new();
+            out += &text(&json!(inc(root, &l, lang, stamp, "head", json!({}))));
+            out += "\n<style nonce=\"";
+            out += &esc(&get(&l, "cspNonce").clone());
+            out += "\">\n  /* Inline style attributes migrated to classes (CSP style-src-attr\n     hardening). Every migrated declaration was proved cascade-equivalent:\n     see tools/cascade-check.js. */\n  .dz65-1 { padding: 16px; padding-bottom: 100px; max-width: 600px; margin: 0 auto; }\n  .dz65-2 { color: var(--text-main); text-decoration: none; font-size: 20px; }\n  .dz65-3 { color: var(--text-main); font-size: 18px; font-weight: bold; }\n  .dz65-4 { background: linear-gradient(135deg,#f59e0b,#d97706); border-radius: 16px; padding: 24px; margin-bottom: 16px; text-align: center; }\n  .dz65-5 { color: var(--text-main); font-size: 22px; font-weight: 900; }\n  .dz65-6 { color: rgba(255,255,255,0.9); font-size: 13px; margin-top: 2px; }\n  .dz65-7 { background: rgba(255,255,255,0.05); border-radius: 16px; padding: 20px; margin-bottom: 16px; }\n  .dz65-8 { color: var(--text-muted); font-size: 13px; }\n  .dz65-9 { color: #f59e0b; font-size: 14px; font-weight: bold; }\n  .dz65-10 { background: rgba(255,255,255,0.1); border-radius: 20px; height: 14px; overflow: visible; }\n  .dz65-11 { width: 0%; height: 100%; border-radius: 20px; background: linear-gradient(90deg,#f59e0b,#fbbf24); transition: width 1s ease; }\n  .dz65-12 { position: absolute; top: -26px; left: 0%; transform: translateX(-50%); background: #1e293b; color: #fbbf24; font-size: 11px; font-weight: 800; padding: 2px 8px; border-radius: 8px; white-space: nowrap; border: 1px solid #f59e0b; transition: left 1s ease; }\n  .dz65-13 { position: absolute; top: -26px; right: 0; color: #4ade80; font-size: 12px; font-weight: 800; opacity: 0; transition: opacity .3s, transform .6s; pointer-events: none; }\n  .dz65-14 { color: var(--text-muted); font-size: 11px; text-align: center; margin-top: 2px; }\n  .dz65-15 { color: #f59e0b; font-weight: bold; }\n  .dz65-16 { color: var(--text-muted); font-size: 12px; text-align: center; margin-top: 8px; }\n  .dz65-17 { color: var(--text-main); }\n  .dz65-18 { color: #f59e0b; }\n  .dz65-19 { color: #10b981; font-size: 13px; text-align: center; font-weight: bold; margin-top: 8px; }\n  .dz65-20 { background: rgba(255,255,255,0.05); border-radius: 16px; padding: 18px; }\n  .dz65-21 { color: var(--text-main); font-weight: bold; margin-bottom: 12px; }\n  .dz65-22 { color: var(--text-muted); font-size: 11px; margin-top: 2px; }\n  .dz65-23 { color: #10b981; font-size: 12px; font-weight: bold; }\n  .dz65-24 { color: var(--text-muted); font-size: 10px; }\n  .dz65-25 { color: var(--text-muted); font-size: 11px; }\n  .dz65-26 { font-size: .75rem; color: var(--text-muted); text-align: center; margin-top: 1rem; line-height: 1.6; }\n  .dz65-27 { background: rgba(255,255,255,0.05); border-radius: 16px; padding: 30px; text-align: center; color: var(--text-muted); }\n  /* Inline style attributes migrated to classes (CSP style-src-attr\n     hardening). Only declarations whose properties are free of any\n     !important rule in the site CSS were moved; otherwise such a rule\n     would suddenly start winning and change the layout. */\n  .im66-1 { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }\n  .im66-2 { font-size: 44px; margin-bottom: 4px; }\n  .im66-3 { display: flex; justify-content: space-between; margin-bottom: 8px; }\n  .im66-4 { position: relative; margin: 14px 0 6px; }\n  .im66-5 { text-align: right; }\n</style>\n\n";
+            out += &text(&json!(inc(root, &l, lang, stamp, "navbar", json!({}))));
+            out += "\n<div class=\"container dz65-1\">\n  ";
+            out += &text(&json!(inc(root, &l, lang, stamp, "flash", json!({}))));
+            out += "\n\n  ";
+            if truthy(&({ let a = json!(!strict_eq(Some(&json!(if l.get("loadError").is_none() { "undefined" } else { jtypeof(get(&l, "loadError")) })), Some(&json!("undefined")))); if truthy(&a) { get(&l, "loadError").clone() } else { a } })) {
+            out += "\n    <div role=\"alert\" class=\"data-load-error\">\n      ";
+            out += &esc(&json!(t("common_stats_load_failed")));
+            out += "\n    </div>\n  ";
+            }
+            out += "\n\n  <div class=\"im66-1\">\n    <a class=\"dz65-2\" href=\"/profile\" data-back>←</a>\n    <h1 class=\"dz65-3\">";
+            out += &esc(&json!(t("vip_program")));
+            out += "</h1>\n  </div>\n\n  ";
+            if truthy(&get(&l, "vip").clone()) {
+            out += "\n    <!-- বর্তমান ";
+            out += &esc(&json!(t("level_paren")));
+            out += " কার্ড -->\n    <div class=\"dz65-4\">\n      <div class=\"im66-2\">👑</div>\n      <div class=\"dz65-5\">";
+            out += &esc(&jget(jget(get(&l, "vip").clone(), "current"), "name"));
+            out += "</div>\n      <div class=\"dz65-6\">";
+            out += &esc(&json!(t("vip_level")));
+            out += " ";
+            out += &esc(&jget(get(&l, "vip").clone(), "level"));
+            out += "</div>\n    </div>\n\n    <link rel=\"stylesheet\" href=\"/css/vip-scratch.css\">\n    ";
+            out += &text(&json!(inc(root, &l, lang, stamp, "vip-scratch-cards", json!({"cards": ({ let a = get(&l, "cards").clone(); if truthy(&a) { a } else { Value::Array(vec![]) } })}))));
+            out += "\n\n    <!-- প্রোগ্রেস -->\n    <div class=\"dz65-7\" id=\"vipProgressBox\" data-progress=\"";
+            out += &esc(&jget(get(&l, "vip").clone(), "progress"));
+            out += "\" data-total-turnover=\"";
+            out += &esc(&jget(get(&l, "vip").clone(), "totalTurnover"));
+            out += "\" data-to-next=\"";
+            out += &esc(&jget(get(&l, "vip").clone(), "toNext"));
+            out += "\" data-next-name=\"";
+            out += &esc(&(if truthy(&jget(get(&l, "vip").clone(), "next")) { jget(jget(get(&l, "vip").clone(), "next"), "name") } else { json!("") }));
+            out += "\" data-is-max=\"";
+            out += &esc(&(if truthy(&jget(get(&l, "vip").clone(), "next")) { json!("0") } else { json!("1") }));
+            out += "\">\n      <div class=\"im66-3\">\n        <span class=\"dz65-8\">";
+            out += &esc(&json!(t("total_turnover")));
+            out += "</span>\n        <span class=\"dz65-9\" id=\"vipTurnoverText\">";
+            out += &esc(&json!(locale_num(Some(&jget(get(&l, "vip").clone(), "totalTurnover")), en)));
+            out += "</span>\n      </div>\n\n      <!-- বার + ভাসমান সংখ্যা -->\n      <div class=\"im66-4\">\n        <div class=\"dz65-10\">\n          <div class=\"dz65-11\" id=\"vipProgressFill\"></div>\n        </div>\n        <!-- ভাসমান প্রোগ্রেস নাম্বার -->\n        <div class=\"dz65-12\" id=\"vipProgressFloat\">\n          0 / 1000\n        </div>\n        <!-- +পরিমাণ পপ-আপ (লাইভ বৃদ্ধি দেখানোর জন্য) -->\n        <div class=\"dz65-13\" id=\"vipDeltaPop\">+0</div>\n      </div>\n\n      <div class=\"dz65-14\">\n        ";
+            out += &esc(&json!(t("progress_label")));
+            out += " <span class=\"dz65-15\" id=\"vipProgressNum\">0</span> / ";
+            out += &esc(&json!(t("vip_progress_max")));
+            out += "\n      </div>\n\n      ";
+            if truthy(&jget(get(&l, "vip").clone(), "next")) {
+            out += "\n        <div class=\"dz65-16\">\n          ";
+            out += &esc(&json!(t("next_level")));
+            out += " <strong class=\"dz65-17\">";
+            out += &esc(&jget(jget(get(&l, "vip").clone(), "next"), "name"));
+            out += "</strong> ";
+            out += &esc(&json!(t("need_more")));
+            out += "\n          <strong class=\"dz65-18\" id=\"vipToNextText\">";
+            out += &esc(&json!(locale_num(Some(&jget(get(&l, "vip").clone(), "toNext")), en)));
+            out += "</strong> ";
+            out += &esc(&json!(t("turnover_required")));
+            out += "\n        </div>\n      ";
+            } else {
+            out += "\n        <div class=\"dz65-19\" id=\"vipMaxMsg\">";
+            out += &esc(&json!(t("max_vip_reached")));
+            out += "</div>\n      ";
+            }
+            out += "\n    </div>\n\n    <!-- সব ";
+            out += &esc(&json!(t("level_paren")));
+            out += " তালিকা -->\n    <div class=\"dz65-20\">\n      <div class=\"dz65-21\">";
+            out += &esc(&json!(t("vip_levels")));
+            out += "</div>\n      ";
+            for lv in jarr(jget(get(&l, "vip").clone(), "levels")) { let lv = &lv;
+            isCurrent = json!(strict_eq(Some(&jget((*lv).clone(), "level")), Some(&jget(get(&l, "vip").clone(), "level"))));
+            reached = json!(jcmp(&jget(get(&l, "vip").clone(), "totalTurnover"), &json!(js_num_value(js_num(Some(&jget((*lv).clone(), "min_turnover"))))), ">="));
+            out += "\n        <div style=\"display:flex;justify-content:space-between;align-items:center;padding:12px;margin-bottom:8px;border-radius:10px;background:";
+            out += &esc(&(if truthy(&isCurrent.clone()) { json!("rgba(245,158,11,0.15)") } else { json!("rgba(255,255,255,0.03)") }));
+            out += ";border:1px solid ";
+            out += &esc(&(if truthy(&isCurrent.clone()) { json!("#f59e0b") } else { json!("transparent") }));
+            out += ";\">\n          <div>\n            <div style=\"color:";
+            out += &esc(&(if truthy(&reached.clone()) { json!("var(--text-main)") } else { json!("var(--text-muted)") }));
+            out += ";font-size:14px;font-weight:bold;\">\n              ";
+            out += &esc(&(if truthy(&reached.clone()) { json!("✅") } else { json!("🔒") }));
+            out += " ";
+            out += &esc(&jget((*lv).clone(), "name"));
+            out += " (";
+            out += &esc(&json!(t("level_paren")));
+            out += " ";
+            out += &esc(&jget((*lv).clone(), "level"));
+            out += ")\n            </div>\n            <div class=\"dz65-22\">\n              ";
+            out += &esc(&json!(t("turnover_label")));
+            out += " ";
+            out += &esc(&json!(locale_num(Some(&jget((*lv).clone(), "min_turnover")), en)));
+            out += "\n            </div>\n          </div>\n          <div class=\"im66-5\">\n            ";
+            if truthy(&json!(jcmp(&jget((*lv).clone(), "upgrade_bonus"), &json!(0), ">"))) {
+            out += "\n              <div class=\"dz65-23\">+";
+            out += &esc(&jget((*lv).clone(), "upgrade_bonus"));
+            out += "</div>\n              <div class=\"dz65-24\">";
+            out += &esc(&json!(t("upgrade_bonus")));
+            out += "</div>\n            ";
+            } else {
+            out += "\n              <div class=\"dz65-25\">";
+            out += &esc(&json!(t("starting_level")));
+            out += "</div>\n            ";
+            }
+            out += "\n          </div>\n        </div>\n      ";
+            }
+            out += "\n    </div>\n\n    <p class=\"dz65-26\">\n      ";
+            out += &esc(&json!(t("vip_note_1")));
+            out += "<br>\n      ";
+            out += &esc(&json!(t("vip_note_2")));
+            out += "\n    </p>\n\n  ";
+            } else {
+            out += "\n    <div class=\"dz65-27\">\n      ";
+            out += &esc(&json!(t("vip_load_failed")));
+            out += "\n    </div>\n  ";
+            }
+            out += "\n\n</div>\n\n";
+            if truthy(&get(&l, "vip").clone()) {
+            out += "\n<script src=\"/js/views/profile-vip.js\"></script>\n";
+            }
+            out += "\n\n<script src=\"/js/vip-scratch.js\"></script>\n";
+            out += &text(&json!(inc(root, &l, lang, stamp, "bottom-nav", json!({}))));
+            out += "\n</body></html>\n";
+            out
+        }
+        "partials-floating-promo" => {
+            let mut out = String::new();
+            if !truthy(get(&l, "isAgentUser")) {
+            out += "<!-- ভাসমান প্রোমো + প্যানেল + দৈনিক রিওয়ার্ড (গ্লাস মডাল) -->\n";
+            let popup_lang = if get(&l, "lang").as_str() == Some("en") { "en" } else { "bn" };
+            let popup_images: Vec<String> = (1..=4).map(|n| format!("/images/popups/offer-{n}-{popup_lang}.webp")).collect();
+            let mut popup_words = serde_json::Map::new();
+            for k in ["taken", "locked", "claim", "wait", "won", "done", "problem", "pick", "egg_taken", "egg_locked", "egg_more"] { popup_words.insert(k.into(), json!(t(&format!("drp_{k}")))); }
+            let popup_words = Value::Object(popup_words);
+            out += "\n\n<style nonce=\"";
+            out += &esc(get(&l, "cspNonce"));
+            out += "\">\n  /* Inline style attributes migrated to classes (CSP style-src-attr\n     hardening). Every migrated declaration was proved cascade-equivalent:\n     see tools/cascade-check.js. */\n  .dz2-1 { left: 20px; top: 6px; }\n  .dz2-2 { right: 20px; top: 0px; }\n  .dz2-3 { left: 50%; top: -8px; transform: translateX(-50%); }\n  #lpPromo { position: fixed; right: 12px; bottom: 100px; z-index: 9990; width: 60px; height: 60px; cursor: pointer; animation: lpFloat 3s ease-in-out infinite; }\n  #lpPromo.hide { display: none !important; }\n  @keyframes lpFloat { 0%,100%{transform:translateY(0);} 50%{transform:translateY(-9px);} }\n  #lpPromo .lp-pack { width: 60px; height: 60px; border-radius: 14px; background: radial-gradient(circle at 32% 26%, #ff6b6b, #c81d1d); box-shadow: 0 6px 16px rgba(200,29,29,0.55); display: flex; align-items: center; justify-content: center; font-size: 30px; border: 2px solid rgba(255,255,255,0.3); }\n  #lpPromo .lp-dot { position: absolute; top: -3px; right: -3px; width: 14px; height: 14px; background: #f59e0b; border-radius: 50%; border: 2px solid #111; }\n  #lpPanel { position: fixed; right: 10px; bottom: 90px; z-index: 10005; width: 76px; max-height: 70vh; background: rgba(20,20,20,0.92); box-shadow: 0 8px 28px rgba(0,0,0,0.55); border-radius: 18px; transform: translateX(140%); transition: transform .35s ease; display: flex; flex-direction: column; padding: 48px 0 10px; overflow-y: auto; }\n  #lpPanel.open { transform: translateX(0); }\n  #lpPanel .lp-top { position: absolute; top: 8px; left: 0; right: 0; display: flex; justify-content: space-around; align-items: center; }\n  #lpPanel .lp-top button { width: 30px; height: 30px; border-radius: 50%; border: none; font-size: 15px; color: #fff; cursor: pointer; }\n  #lpPanel .lp-close { background: #6b7280; }\n  #lpPanel .lp-up { background: linear-gradient(135deg,#f97316,#ea580c); }\n  #lpPanel .lp-item { display: flex; flex-direction: column; align-items: center; gap: 3px; text-decoration: none; padding: 7px 4px; background: none; border: none; cursor: pointer; }\n  #lpPanel .lp-icon { width: 46px; height: 46px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 24px; box-shadow: 0 4px 12px rgba(0,0,0,0.4); }\n  #lpPanel .lp-label { color: #fff; font-size: 9px; font-weight: 600; text-align: center; }\n  .lp-ic-trophy { background: linear-gradient(135deg,#fbbf24,#d97706); }\n  .lp-ic-wheel  { background: linear-gradient(135deg,#dc2626,#7f1d1d); }\n  .lp-ic-egg    { background: linear-gradient(135deg,#a855f7,#6b21a8); }\n  .lp-ic-packet { background: linear-gradient(135deg,#ef4444,#991b1b); }\n\n  /* ===== Popup modal: responsive 320px -> 3200px, WebP-ready image ===== */\n  /* ফ্রেম/ওভারলে/অ্যানিমেশন — মানগুলো অ্যাডমিন সেটিংস থেকে JS দিয়ে CSS ভেরিয়েবলে বসে (/admin/popups) */\n  #lpPopup { position: fixed; inset: 0; background: rgba(0,0,0,var(--pp-overlay, 0.55)); backdrop-filter: blur(var(--pp-blur, 8px)); -webkit-backdrop-filter: blur(var(--pp-blur, 8px)); z-index: 10010; display: none; align-items: var(--pp-align, center); justify-content: center; padding: 22px; }\n  #lpPopup .pp-box { background: var(--pp-bg, linear-gradient(180deg, rgba(10,30,30,.72), rgba(5,10,14,.84))); -webkit-backdrop-filter: blur(24px) saturate(1.6); backdrop-filter: blur(24px) saturate(1.6); border-radius: var(--pp-radius, 26px); border: var(--pp-bw, 1.5px) solid var(--pp-bc, rgba(125,245,220,.55)); box-shadow: 0 24px 70px rgba(0,0,0,.6), 0 0 46px rgba(0,212,154,.28), inset 0 1px 0 rgba(255,255,255,.25); max-width: min(var(--pp-maxw, 480px), 95vw, var(--pp-vhw, 95vw)); width: 100%; max-height: 88vh; position: relative; overflow: hidden; display: flex; flex-direction: column; margin: 0 auto; }\n  @media (prefers-reduced-motion: no-preference) {\n    #lpPopup .pp-box { animation: ppIn .5s cubic-bezier(.2,1.2,.35,1) both; }\n    @keyframes ppIn { from { opacity: 0; transform: translateY(34px) scale(.92); } }\n  }\n  #lpPopup .pp-scroll { overflow-y: auto; flex: 1; }\n  #lpPopup .pp-media { width: 100%; overflow: hidden; }\n  #lpPopup .pp-media.fixed { aspect-ratio: var(--pp-ratio); }\n  #lpPopup .pp-link { display: block; width: 100%; height: 100%; }\n  #lpPopup .pp-img {\n    width: 100%;\n    height: auto;\n    display: block;\n    image-rendering: -webkit-optimize-contrast;\n    image-rendering: crisp-edges;\n  }\n  #lpPopup .pp-media.fixed .pp-img { height: 100%; object-fit: var(--pp-fit, cover); }\n  @keyframes ppFade { from { opacity: 0; } to { opacity: 1; } }\n  @keyframes ppZoom { from { opacity: 0; transform: scale(0.9); } to { opacity: 1; transform: scale(1); } }\n  @keyframes ppSlide { from { opacity: 0; transform: translateX(28px); } to { opacity: 1; transform: translateX(0); } }\n  #lpPopup .pp-anim-fade .pp-media { animation: ppFade 0.35s ease both; }\n  #lpPopup .pp-anim-zoom .pp-media { animation: ppZoom 0.35s ease both; }\n  #lpPopup .pp-anim-slide .pp-media { animation: ppSlide 0.35s ease both; }\n  #lpPopup .pp-caption { padding: 14px 18px 4px; text-align: center; }\n  #lpPopup .pp-caption h2 { font-size: 17px; font-weight: 800; margin: 0 0 5px; color: var(--pp-fg, #fff) !important; -webkit-text-fill-color: var(--pp-fg, #fff) !important; background: none !important; }\n  #lpPopup .pp-caption p { font-size: 13px; margin: 0; color: var(--pp-fg, #c9f2e8) !important; -webkit-text-fill-color: var(--pp-fg, #c9f2e8) !important; line-height: 1.5; }\n\n  /* ===== Cross / close button ===== */\n  #lpPopup button.pp-close, .dr-overlay button.dr-close, .lpFrame-box button.lpFrame-close { position: absolute; top: 12px; right: 12px; width: 36px; height: 36px; min-width: 0 !important; min-height: 0 !important; padding: 0 !important; display: grid; place-items: center; color: #fff !important; background: rgba(6,16,18,.55) !important; -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,.4) !important; border-radius: 50%; font-size: 20px; line-height: 1; cursor: pointer; z-index: 6; box-shadow: 0 4px 14px rgba(0,0,0,.35); transition: transform .25s ease; }\n  #lpPopup .pp-close:hover { transform: rotate(90deg); }\n\n  #lpPopup .pp-actions { display: flex; gap: 10px; padding: 12px 14px 14px; }\n  #lpPopup .pp-actions button { flex: 1; padding: 12px; min-height: 48px; border-radius: 14px; font-size: 15px; font-weight: 800; cursor: pointer; }\n  #lpPopup .pp-actions .pp-prev { color: #fff !important; background: rgba(13,26,30,.6) !important; border: 1.5px solid #2fb2f0 !important; }\n  #lpPopup .pp-actions .pp-next, #lpPopup .pp-actions .pp-next * { color: #03181a !important; -webkit-text-fill-color: #03181a !important; }\n  #lpPopup .pp-actions .pp-next { background: linear-gradient(100deg, #00d49a, #2fb2f0) !important; border: 0 !important; box-shadow: 0 6px 18px rgba(0,212,154,.32); }\n  #lpPopup .pp-dots { display: flex; justify-content: center; gap: 6px; padding: 12px 0 2px; }\n  #lpPopup .pp-dots span { width: 7px; height: 7px; border-radius: 7px; background: rgba(255,255,255,.35); transition: width .3s; }\n  #lpPopup .pp-dots span.on { width: 22px; background: linear-gradient(90deg, #00d49a, #2fb2f0); }\n\n  .dr-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.55); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); z-index: 10020; display: none; align-items: center; justify-content: center; padding: 18px; }\n  .dr-box { position: relative; max-width: 360px; width: 100%; border-radius: 26px; overflow: hidden; border: 1.5px solid rgba(255,216,107,.55); box-shadow: 0 24px 70px rgba(0,0,0,.6), inset 0 1px 0 rgba(255,255,255,.3); -webkit-backdrop-filter: blur(24px) saturate(1.5); backdrop-filter: blur(24px) saturate(1.5); }\n  .dr-red { background: radial-gradient(circle at 50% 0%, rgba(214,31,49,.86), rgba(74,8,18,.88) 75%); padding: 18px 16px 20px; }\n  .dr-egg { background: radial-gradient(circle at 50% 0%, rgba(120,92,18,.84), rgba(20,16,6,.9) 75%); padding: 18px 16px 20px; }\n  .dr-banner-wrap{position:relative;text-align:center;margin-bottom:4px;}\n  .dr-crown{font-size:34px;filter:drop-shadow(0 3px 4px rgba(0,0,0,.4));margin-bottom:-8px;}\n  .dr-banner { background: linear-gradient(180deg,#ff4d4d,#d61f1f); color: #fff; font-weight: 800; font-size: 17px; text-align: center; padding: 9px 0; border-radius: 30px; margin: 0 auto 6px; max-width: 70%; border: 2px solid #ffd06b; }\n  .dr-subtitle { color: #ffe08a; font-size: 13px; text-align: center; font-weight: 700; margin: 8px 6px 12px; line-height: 1.5; }\n  .dr-timer { display: flex; justify-content: center; align-items: center; gap: 6px; margin-bottom: 14px; }\n  .dr-timer .t-label { color: #ffe08a; font-size: 11px; margin-right: 4px; }\n  .dr-timer .t-cell { background: #fff; color: #c81d1d; font-weight: 800; font-size: 18px; border-radius: 7px; padding: 4px 9px; min-width: 36px; text-align: center; }\n  .dr-timer .t-colon { color: #fff; font-weight: 800; }\n  .dr-bigpack { text-align: center; font-size: 110px; line-height: 1; margin: 6px 0 4px; }\n\n  /* সোনার ডিম — লাল স্ট্যান্ডে বসানো ডিম */\n  .dr-eggs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 10px 0 10px; }\n  .dr-egg-item { position: relative; aspect-ratio: 3/4.4; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; cursor: pointer; }\n  .dr-egg-item .egg-glow{ position:absolute; top:2px; left:50%; transform:translateX(-50%); width:60%; height:55%; background:radial-gradient(circle,rgba(255,215,120,.55),rgba(255,215,120,0) 70%); border-radius:50%; }\n  .dr-egg-item .egg-emoji { font-size: 34px; position:relative; z-index:2; filter:drop-shadow(0 3px 3px rgba(0,0,0,.5)); }\n  .dr-egg-item .egg-stand{ width:70%; height:14px; background:linear-gradient(180deg,#c81d1d,#7f1d1d); border-radius:6px 6px 3px 3px; margin-top:-6px; box-shadow:0 3px 6px rgba(0,0,0,.5); position:relative; z-index:1; }\n  .dr-egg-item.opened .egg-emoji { font-size: 22px; opacity: .5; }\n  .dr-egg-item .egg-amt { display: none; font-size: 13px; font-weight: 800; color: #ffd700; margin-top: 2px; }\n  .dr-egg-item.opened .egg-amt { display: block; }\n  .dr-egg-item.win .egg-amt { color: #4ade80; font-size: 15px; }\n\n  /* লাল প্যাকেট — টাকা সহ স্তুপাকার প্যাকেট */\n  .dr-red-stack{ position:relative; width:220px; height:220px; margin:4px auto 10px; }\n  .dr-red-stack .env{ position:absolute; width:150px; height:190px; left:50%; top:50%; border-radius:14px; background:linear-gradient(180deg,#ff6b6b,#c81d1d); border:2px solid #ffd06b; box-shadow:0 8px 18px rgba(0,0,0,.4); }\n  .dr-red-stack .env::after{ content:''; position:absolute; left:50%; top:52%; transform:translate(-50%,-50%); width:38px; height:38px; border-radius:50%; background:radial-gradient(circle at 35% 30%,#ffe9a8,#d4a11a); border:2px solid #fff3cf; }\n  .dr-red-stack .env.e1{ transform:translate(-50%,-50%) rotate(-18deg) translateX(-46px); z-index:1; opacity:.9;}\n  .dr-red-stack .env.e2{ transform:translate(-50%,-50%) rotate(18deg) translateX(46px); z-index:1; opacity:.9;}\n  .dr-red-stack .env.e3{ transform:translate(-50%,-50%); z-index:3; }\n  .dr-red-stack .coin{ position:absolute; width:26px; height:26px; border-radius:50%; background:radial-gradient(circle at 35% 30%,#ffe9a8,#d4a11a); border:2px solid #fff3cf; box-shadow:0 3px 6px rgba(0,0,0,.4); z-index:4; }\n\n  .dr-claim { display: block; width: 86%; margin: 6px auto 4px; padding: 13px; border: none; border-radius: 30px; background: linear-gradient(180deg,#ffd86b,#f0a91e); color: #7a3e00; font-size: 16px; font-weight: 800; cursor: pointer; }\n  .dr-claim:disabled { opacity: .6; }\n  .dr-hint { text-align: center; color: #ffe08a; font-size: 11px; margin-top: 6px; }\n  .dr-success { text-align: center; color: #4ade80; font-size: 16px; font-weight: 800; margin: 8px 0; }\n\n  .lpFrame-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.55); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); z-index: 10030; display: none; align-items: center; justify-content: center; padding: 14px; }\n  .lpFrame-box { position: relative; width: 100%; max-width: 420px; height: 80vh; background: #14151a; border-radius: 18px; overflow: hidden; box-shadow: 0 12px 40px rgba(0,0,0,0.6); }\n  .lpFrame-box iframe { width: 100%; height: 100%; border: none; }\n</style>\n\n<div id=\"lpPopup\"><div class=\"pp-box\"><button class=\"pp-close\" id=\"lpPopClose\">×</button><div class=\"pp-scroll\"><div id=\"lpPopupBody\"></div><div class=\"pp-dots\" id=\"lpPopupDots\"></div></div><div class=\"pp-actions\"><button class=\"pp-prev\" id=\"lpPopPrev\">";
+            out += &esc(&json!(t("previous")));
+            out += "</button><button class=\"pp-next\" id=\"lpPopNext\">";
+            out += &esc(&json!(t("next")));
+            out += "</button></div></div></div>\n\n<div class=\"dr-overlay\" id=\"drRedOverlay\"><div class=\"dr-box dr-red\"><button class=\"dr-close\" id=\"drRedClose\">×</button><div class=\"dr-banner-wrap\"><div class=\"dr-crown\">👑</div><div class=\"dr-banner\">";
+            out += &esc(&json!(t("prize")));
+            out += "</div></div><div class=\"dr-subtitle\">";
+            out += &esc(&json!(t("red_packet_desc")));
+            out += "</div><div class=\"dr-timer\"><span class=\"t-label\">";
+            out += &esc(&json!(t("time_remaining")));
+            out += "</span><span class=\"t-cell\" id=\"drRedH\">00</span><span class=\"t-colon\">:</span><span class=\"t-cell\" id=\"drRedM\">00</span><span class=\"t-colon\">:</span><span class=\"t-cell\" id=\"drRedS\">00</span></div><div class=\"dr-red-stack\"><div class=\"env e1\"></div><div class=\"env e2\"></div><div class=\"env e3\"></div><div class=\"coin dz2-1\"></div><div class=\"coin dz2-2\"></div><div class=\"coin dz2-3\"></div></div><div id=\"drRedResult\"></div><button class=\"dr-claim\" id=\"drRedBtn\">";
+            out += &esc(&json!(t("claim")));
+            out += "</button><div class=\"dr-hint\">";
+            out += &esc(&json!(t("claim_once_per_day")));
+            out += "</div></div></div>\n\n<div class=\"dr-overlay\" id=\"drEggOverlay\"><div class=\"dr-box dr-egg\"><button class=\"dr-close\" id=\"drEggClose\">×</button><div class=\"dr-banner-wrap\"><div class=\"dr-crown\">👑</div><div class=\"dr-banner\">";
+            out += &esc(&json!(t("prize")));
+            out += "</div></div><div class=\"dr-subtitle\">";
+            out += &esc(&json!(t("golden_egg_desc")));
+            out += "</div><div class=\"dr-timer\"><span class=\"t-label\">";
+            out += &esc(&json!(t("time_remaining")));
+            out += "</span><span class=\"t-cell\" id=\"drEggH\">00</span><span class=\"t-colon\">:</span><span class=\"t-cell\" id=\"drEggM\">00</span><span class=\"t-colon\">:</span><span class=\"t-cell\" id=\"drEggS\">00</span></div><div class=\"dr-eggs\" id=\"drEggGrid\"></div><div id=\"drEggResult\"></div><div class=\"dr-hint\" id=\"drEggHint\">";
+            out += &esc(&json!(t("tap_an_egg")));
+            out += "</div></div></div>\n\n<div class=\"lpFrame-overlay\" id=\"lpFrameOverlay\"><div class=\"lpFrame-box\"><button class=\"lpFrame-close\" id=\"lpFrameClose\">×</button><iframe id=\"lpFrame\" src=\"about:blank\"></iframe></div></div>\n\n<div id=\"lpPanel\"><div class=\"lp-top\"><button class=\"lp-close\" id=\"lpBtnClose\">×</button><button class=\"lp-up\" id=\"lpBtnUp\">⌃</button></div>\n<button class=\"lp-item\" id=\"lpBtnTour\"><div class=\"lp-icon lp-ic-trophy\">🏆</div><div class=\"lp-label\">";
+            out += &esc(&json!(t("tournaments")));
+            out += "</div></button>\n<button class=\"lp-item\" id=\"lpBtnWheel\"><div class=\"lp-icon lp-ic-wheel\">🎡</div><div class=\"lp-label\">";
+            out += &esc(&json!(t("lucky_spin")));
+            out += "</div></button>\n<button class=\"lp-item\" id=\"lpBtnEgg\"><div class=\"lp-icon lp-ic-egg\">🥚</div><div class=\"lp-label\">";
+            out += &esc(&json!(t("golden_egg")));
+            out += "</div></button>\n<button class=\"lp-item\" id=\"lpBtnRed\"><div class=\"lp-icon lp-ic-packet\">🧧</div><div class=\"lp-label\">";
+            out += &esc(&json!(t("red_packet")));
+            out += "</div></button></div>\n\n<div id=\"lpPromo\"><div class=\"lp-dot\"></div><div class=\"lp-pack\">🧧</div></div>\n\n<script src=\"/js/vendor/confetti.browser.js\"></script>\n<script type=\"application/json\" id=\"partials-floating-promoConfig\">";
+            out += &json_safe(json!({"images": popup_images, "titles": (1..=4).map(|n| t(&format!("pp_pop_{n}"))).collect::<Vec<_>>(), "words": popup_words, "popup": if truthy(get(&l, "promoPopup")) { get(&l, "promoPopup").clone() } else { Value::Null }}));
+            out += "</script>\n<script src=\"/js/views/partials-floating-promo.js?v=";
+            out += &esc(&json!(or(get(&l, "assetVersion"), "dev")));
+            out += "\"></script>\n\n";
+            }
+            out
+        }
+        "partials-footer" => {
+            let mut out = String::new();
+            out += "<style nonce=\"";
+            out += &esc(get(&l, "cspNonce"));
+            out += "\">\n  /* Inline style attributes migrated to classes (CSP style-src-attr\n     hardening). Every migrated declaration was proved cascade-equivalent:\n     see tools/cascade-check.js. */\n  .dz3-1 { background: var(--bg-surface); border-top: 1px solid var(--border-glass); color: var(--text-muted); padding: 10px 10px 0; margin-top: 12px; }\n  .dz3-2 { max-width: 900px; margin: 0 auto; }\n  .dz3-3 { text-align: center; }\n  .dz3-4 { font-size: 1.3rem; font-weight: 700; margin: 0; }\n  /* লোগো সারি: 18+ বাঁয়ে, লোগো মাঝে, লাইসেন্স ডানে — আলাদা সারির জায়গা বাঁচে */\n  .dz3-logo-row { display: flex; align-items: center; justify-content: center; gap: 10px; margin-bottom: 4px; }\n  .dz3-5 { display: flex; flex-wrap: wrap; gap: 0 4px; justify-content: center; align-items: center; margin-bottom: 6px; line-height: 1.3; }\n  .dz3-6 { display: flex; gap: 8px; justify-content: center; margin-bottom: 8px; }\n  .dz3-7 { padding: 3px 8px; font-size: 9.5px; font-weight: 600; line-height: 1.3; border-radius: 8px; }\n  body footer .footer-18plus { width: 26px; height: 26px; font-size: 9.5px; border-width: 1.5px; flex: 0 0 auto; }\n  .dz3-8 { margin-bottom: 5px; }\n  .dz3-9 { font-size: 10px; font-weight: 700; margin: 0 0 3px; line-height: 1.2; text-align: center; }\n  .dz3-10 { display: grid; grid-template-columns: repeat(6,1fr); gap: 3px; }\n  .dz3-11 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 0; }\n  .dz3-12 { font-size: 10px; font-weight: 700; margin: 0 0 3px; line-height: 1.2; }\n  .dz3-13 { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; }\n  .dz3-14 { padding-top: 6px; margin-top: 6px; border-top: 1px solid var(--border-glass); text-align: center; }\n  .dz3-15 { font-size: 10px; color: var(--text-muted); letter-spacing: 0.3px; margin: 0 0 2px; line-height: 1.4; }\n.footer-badge {\n  padding: 3px 2px;\n  border-radius: 6px;\n  text-align: center;\n  font-size: 7px;\n  font-weight: 800;\n  line-height: 1.15;\n  text-transform: uppercase;\n  letter-spacing: 0.2px;\n  min-height: 0;\n  display: flex;\n  flex-direction: row; /* আইকন লেখার পাশে — ব্যাজের উচ্চতা অর্ধেক */\n  align-items: center;\n  justify-content: center;\n  gap: 3px;\n  color: var(--text-main);\n  background: var(--bg-surface-elevated);\n  border: 1px solid var(--border-glass);\n  box-shadow: none;\n  transition: transform 0.2s, box-shadow 0.2s;\n}\n.footer-badge:hover {\n  transform: translateY(-2px);\n  box-shadow: 0 4px 14px rgba(0,0,0,0.25); border-color: var(--secondary);\n}\n.footer-badge i { font-size: 8px; color: var(--gold); }\n.footer-badge-security { color: var(--text-main); }\n.footer-badge-security i { color: #6FB6E8; }\n.footer-badge-responsible { color: var(--text-main); }\n.footer-badge-responsible i { color: var(--secondary); }\n\n.footer-link {\n  color: var(--text-muted);\n  font-size: 11px;\n  font-weight: 600;\n  text-decoration: none;\n  padding: 1px 2px;\n  position: relative;\n  transition: color 0.2s;\n}\n.footer-link:hover, .footer-link:focus {\n  color: var(--secondary);\n}\n.footer-link:not(:last-child)::after {\n  content: \"\";\n  display: inline-block;\n  width: 3px;\n  height: 3px;\n  border-radius: 50%;\n  background: var(--border-glass, rgba(255,255,255,0.2));\n  margin-left: 10px;\n  vertical-align: middle;\n}\n.footer-copyright {\n  margin: 0;\n  font-size: 10px;\n  color: var(--text-muted);\n  letter-spacing: 0.2px;\n}\n\nbody.light-mode .footer-badge {\n  background: #FFFFFF;\n  border: 1px solid var(--border-glass);\n  color: var(--text-main);\n  box-shadow: 0 2px 8px rgba(0,0,0,0.06);\n}\nbody.light-mode .footer-badge i { color: var(--gold); }\nbody.light-mode .footer-badge-security { color: var(--text-main); }\nbody.light-mode .footer-badge-security i { color: #1e78c9; }\nbody.light-mode .footer-badge-responsible { color: var(--text-main); }\nbody.light-mode .footer-badge-responsible i { color: var(--secondary); }\nbody.light-mode .footer-link:hover, body.light-mode .footer-link:focus { color: var(--text-accent); }\n</style>\n\n<footer class=\"dz3-1\">\n  <div class=\"dz3-2\">\n\n    <!-- Brand and Links -->\n    <div class=\"dz3-3\">\n      <div class=\"dz3-logo-row\">\n        <div class=\"footer-18plus\" title=\"18+\">18+</div>\n        <a href=\"/\" class=\"brand-link dz3-4\" aria-label=\"";
+            out += &esc(get(&l, "siteName"));
+            out += "\"><picture><source srcset=\"/images/brand/bet420-wordmark.webp\" type=\"image/webp\"><img class=\"brand-logo brand-logo--footer\" src=\"/images/brand/bet420-wordmark.png\" width=\"720\" height=\"239\" alt=\"";
+            out += &esc(get(&l, "siteName"));
+            out += "\" decoding=\"async\"></picture></a>\n        <div class=\"footer-license dz3-7\">Curacao Licensed</div>\n      </div>\n      <div class=\"dz3-5\">\n        <a href=\"/privacy\" class=\"footer-link\">";
+            out += &esc(&json!(t("privacy_policy")));
+            out += "</a>\n        <a href=\"/terms\" class=\"footer-link\">";
+            out += &esc(&json!(t("terms_conditions")));
+            out += "</a>\n        <a href=\"/rules\" class=\"footer-link\">";
+            out += &esc(&json!(t("rules_regulation")));
+            out += "</a>\n      </div>\n    </div>\n\n    ";
+            out += "\n    ";
+            if truthy(get(&l, "showHomeFeatures")) {
+            out += "\n      ";
+            out += &inc(root, &l, lang, stamp, "home-features", json!({}));
+            out += "\n\n    <!-- লাইসেন্স সেকশন -->\n    <div class=\"dz3-8\">\n      <h3 class=\"text-main dz3-9\">";
+            out += &esc(&json!(t("footer_license_title")));
+            out += "</h3>\n      <div class=\"dz3-10\">\n        <div class=\"footer-badge\"><i class=\"fas fa-shield-alt\"></i>BMM</div>\n        <div class=\"footer-badge\"><i class=\"fas fa-shield-alt\"></i>iTech Labs</div>\n        <div class=\"footer-badge\"><i class=\"fas fa-certificate\"></i>GLI Certified</div>\n        <div class=\"footer-badge\"><i class=\"fas fa-shield-alt\"></i>MGA</div>\n        <div class=\"footer-badge\"><i class=\"fas fa-flask\"></i>Gaming Labs</div>\n        <div class=\"footer-badge\"><i class=\"fas fa-certificate\"></i>PAGCOR</div>\n      </div>\n    </div>\n\n    <div class=\"dz3-11\">\n      <!-- সুরক্ষা করা সেকশন -->\n      <div>\n        <h3 class=\"text-main dz3-12\">";
+            out += &esc(&json!(t("footer_security_title")));
+            out += "</h3>\n        <div class=\"dz3-13\">\n          <div class=\"footer-badge footer-badge-security\"><i class=\"fas fa-lock\"></i>iovation</div>\n          <div class=\"footer-badge footer-badge-security\"><i class=\"fas fa-user-shield\"></i>ThreatMetrix</div>\n        </div>\n      </div>\n\n      <!-- দায়িত্বশীলভাবে খেলুন সেকশন -->\n      <div>\n        <h3 class=\"text-main dz3-12\">";
+            out += &esc(&json!(t("footer_responsible_gaming_title")));
+            out += "</h3>\n        <div class=\"dz3-13\">\n          <div class=\"footer-badge footer-badge-responsible\"><i class=\"fas fa-heart\"></i>GamCare</div>\n          <div class=\"footer-badge footer-badge-responsible\"><i class=\"fas fa-hand-paper\"></i>BeGambleAware</div>\n        </div>\n      </div>\n    </div>\n    ";
+            }
+            out += "\n\n    <!-- Copyright -->\n    <div class=\"dz3-14\">\n      <p class=\"dz3-15\">\n        ";
+            out += &esc(&json!(t("responsible_gaming_msg")));
+            out += "\n      </p>\n      <p class=\"footer-copyright\">\n        ";
+            out += &esc(&json!(t("footer_copyright")));
+            out += "\n      </p>\n    </div>\n\n  </div>\n</footer>\n";
+            out
+        }
+        _ => String::new(),
+    }
+}
+
+fn truthy(v: &Value) -> bool {
+    match v { Value::Null => false, Value::Bool(b) => *b, Value::Number(n) => n.as_f64().is_some_and(|x| x != 0.0), Value::String(s) => !s.is_empty(), _ => true }
+}
+fn text(v: &Value) -> String {
+    match v { Value::Null => String::new(), Value::String(s) => s.clone(), Value::Bool(b) => b.to_string(),
+        Value::Number(n) => { let f = n.as_f64().unwrap_or(0.0); if f == f.trunc() && f.abs() < 1e15 { format!("{}", f as i64) } else { n.to_string() } }
+        Value::Array(a) => a.iter().map(|x| if x.is_null() { String::new() } else { text(x) }).collect::<Vec<_>>().join(","),
+        _ => "[object Object]".into() }
+}
+/// EJS <%= %> escape (ejs-utils escapeXML)
+fn esc(v: &Value) -> String {
+    text(v).replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&#34;").replace('\'', "&#39;")
+}
+fn get<'a>(l: &'a Value, k: &str) -> &'a Value { l.get(k).unwrap_or(&Value::Null) }
+/// include() — মূল locals-এর ওপর মান বসিয়ে
+fn inc(root: &Path, l: &Value, lang: &str, stamp: &str, name: &str, extra: Value) -> String {
+    crate::partials::render(root, name, &merged(l, extra).to_string(), lang, stamp)
+}
+/// intl.js Number#toLocaleString('en-US'|'bn-BD') (ভগ্নাংশ সর্বোচ্চ ৩ ঘর)
+fn locale_num(v: Option<&Value>, en: bool) -> String {
+    let n = js_num(v);
+    if n.is_nan() { return "NaN".into(); }
+    if !n.is_finite() { return format!("{}∞", if n < 0.0 { "-" } else { "" }); }
+    let s = format!("{:.3}", n.abs());
+    let (whole, frac) = s.split_once('.').unwrap_or((&s, ""));
+    let frac = frac.trim_end_matches('0');
+    let out = format!("{}{}{}", if n.is_sign_negative() { "-" } else { "" }, group_num(whole, en),
+        if frac.is_empty() { String::new() } else { format!(".{frac}") });
+    if en { out } else { bangla_digits(&out) }
+}
+/// intl.js new Date(v).toLocaleString('en-US'|'bn-BD') (UTC); v JSON-এ ISO লেখা হয়ে আসে
+fn locale_date(v: Option<&Value>, en: bool) -> String {
+    let Some(ms) = date_ms(v) else { return "Invalid Date".into() };
+    let (y, m, d, h, min, sec) = ymd_hms(ms);
+    let h12 = if h % 12 == 0 { 12 } else { h % 12 };
+    let date = if en { format!("{m}/{d}/{y}") } else { format!("{d}/{m}/{y}") };
+    let out = format!("{date}, {h12}:{min:02}:{sec:02} {}", if h < 12 { "AM" } else { "PM" });
+    if en { out } else { bangla_digits(&out) }
+}
+/// JS Number(v); ঘর না থাকলে undefined → NaN
+fn js_num(v: Option<&Value>) -> f64 {
+    match v {
+        None => f64::NAN,
+        Some(Value::Null) => 0.0,
+        Some(Value::Bool(b)) => f64::from(u8::from(*b)),
+        Some(Value::Number(x)) => x.as_f64().unwrap_or(f64::NAN),
+        Some(Value::String(s)) => js_num_str(s),
+        Some(Value::Array(a)) => js_num_str(&a.iter()
+            .map(|x| if x.is_null() { String::new() } else { text(x) })
+            .collect::<Vec<_>>().join(",")),
+        Some(_) => f64::NAN,
+    }
+}
+fn encode_uri(s: &str) -> String { s.bytes().map(|b| match b { b'A'..=b'Z'|b'a'..=b'z'|b'0'..=b'9'|b'-'|b'_'|b'.'|b'~'|b'!'|b'*'|b'\''|b'('|b')' => (b as char).to_string(), _ => format!("%{b:02X}") }).collect() }
+fn button(l: &Value) -> String {
+    let variant = or(get(l, "btnVariant"), "secondary");
+    let icon_only = !truthy(get(l, "btnLabel")) && truthy(get(l, "btnIcon"));
+    let mut cls = vec!["ui-btn".to_string(), format!("ui-btn--{variant}")];
+    if truthy(get(l, "btnSize")) { cls.push(format!("ui-btn--{}", text(get(l, "btnSize")))); }
+    if icon_only { cls.push("ui-btn--icon".into()); }
+    if truthy(get(l, "btnBlock")) { cls.push("ui-btn--block".into()); }
+    if truthy(get(l, "btnClass")) { cls.push(text(get(l, "btnClass"))); }
+    let mut attrs_obj = get(l, "btnAttrs").as_object().cloned().unwrap_or_default();
+    let aria = if truthy(get(l, "btnAria")) { get(l, "btnAria").clone() }
+        else if icon_only { get(l, "btnLabel").clone() } else { Value::Null };
+    attrs_obj.insert("aria-label".into(), aria);
+    let attrs = crate::admin_ui::call(&json!({"op":"attrs","args":[Value::Object(attrs_obj)]}));
+    let attrs = attrs.as_str().unwrap_or("");
+    let mut inner = String::new();
+    if truthy(get(l, "btnIcon")) { inner += &format!("<i class=\"fas {}\" aria-hidden=\"true\"></i>", esc(get(l, "btnIcon"))); }
+    if truthy(get(l, "btnLabel")) { inner += &format!("<span>{}</span>", esc(get(l, "btnLabel"))); }
+    if truthy(get(l, "btnHref")) {
+        format!("<a href=\"{}\" class=\"{}\"{}{}>{}</a>\n", esc(get(l, "btnHref")), esc(&json!(cls.join(" "))), attrs,
+            if truthy(get(l,"btnDisabled")) { " aria-disabled=\"true\" tabindex=\"-1\"" } else { "" }, inner)
+    } else {
+        format!("<button type=\"{}\" class=\"{}\"{}{}>{}</button>\n", esc(&json!(or(get(l, "btnType"), "button"))), esc(&json!(cls.join(" "))), attrs,
+            if truthy(get(l,"btnDisabled")) { " disabled" } else { "" }, inner)
+    }
+}
+/// JS String#replace(লেখা, লেখা): প্রথম মিল, $&, $$, $`, $' সহ
+fn js_replace(s: &str, pat: &str, repl: &str) -> String {
+    let Some(i) = s.find(pat) else { return s.into() };
+    let (pre, post) = (&s[..i], &s[i + pat.len()..]);
+    let mut r = String::new();
+    let mut chars = repl.chars();
+    while let Some(c) = chars.next() {
+        if c != '$' { r.push(c); continue; }
+        match chars.next() {
+            Some('$') => r.push('$'),
+            Some('&') => r += pat,
+            Some('`') => r += pre,
+            Some('\'') => r += post,
+            Some(other) => { r.push('$'); r.push(other); }
+            None => r.push('$'),
+        }
+    }
+    format!("{pre}{r}{post}")
+}
+/// JS JSON.stringify-এর সংখ্যা: NaN/Infinity হলে null, পূর্ণ হলে দশমিক ছাড়া
+fn js_num_value(n: f64) -> Value {
+    if !n.is_finite() { Value::Null }
+    else if n == n.trunc() && n.abs() < 9.007_199_254_740_992e15 { json!(n as i64) }
+    else { json!(n) }
+}
+/// JS JSON.stringify
+fn js_json(v: &Value) -> String {
+    match v {
+        Value::Null => "null".into(),
+        Value::Bool(b) => b.to_string(),
+        Value::Number(n) => num_str(n.as_f64().unwrap_or(f64::NAN)),
+        Value::String(s) => serde_json::to_string(s).unwrap_or_else(|_| "\"\"".into()),
+        Value::Array(a) => format!("[{}]", a.iter().map(js_json).collect::<Vec<_>>().join(",")),
+        Value::Object(o) => format!("{{{}}}", o.iter().map(|(k, x)| format!("{}:{}", js_json(&json!(k)), js_json(x))).collect::<Vec<_>>().join(",")),
+    }
+}
+/// JS === (ঘর না থাকলে undefined, null থেকে আলাদা)
+fn strict_eq(a: Option<&Value>, b: Option<&Value>) -> bool {
+    match (a, b) {
+        (None, None) => true,
+        (Some(Value::Number(x)), Some(Value::Number(y))) => x.as_f64() == y.as_f64(),
+        (Some(x), Some(y)) => x == y,
+        _ => false,
+    }
+}
+/// JS String(v); ঘর না থাকলে "undefined", null হলে "null"
+fn string_of(v: Option<&Value>) -> String {
+    match v { None => "undefined".into(), Some(Value::Null) => "null".into(), Some(x) => text(x) }
+}
+/// sms-health hFill: t(key)-তে {নাম} বসানো, পরপর
+fn fill(t: &impl Fn(&str) -> String, key: &str, vars: &Value) -> String {
+    let mut s = t(key);
+    if let Some(o) = vars.as_object() {
+        for (k, v) in o { s = js_replace(&s, &format!("{{{k}}}"), &string_of(Some(v))); }
+    }
+    s
+}
+/// cards walletLogo
+fn wallet_logo(v: &Value) -> &'static str {
+    let n = if truthy(v) { text(v).to_lowercase() } else { String::new() };
+    for name in ["bkash", "nagad", "rocket", "upay"] {
+        if n.contains(name) { return name; }
+    }
+    if n.contains("usdt") || n.contains("tether") { "usdt" } else { "" }
+}
+fn json_safe(v: Value) -> String {
+    crate::admin_ui::call(&json!({"op": "jsonScriptSafe", "args": [v]})).as_str().unwrap_or("").to_string()
+}
+/// JS মানের ঘর পড়া (না থাকলে undefined-এর বদলে Null)
+fn jget(v: Value, k: &str) -> Value { v.get(k).cloned().unwrap_or(Value::Null) }
+fn jidx(v: Value, idx: &Value) -> Value {
+    match &v {
+        Value::Array(a) => {
+            let i = js_num(Some(idx));
+            if i >= 0.0 && i == i.trunc() { a.get(i as usize).cloned().unwrap_or(Value::Null) } else { Value::Null }
+        }
+        Value::Object(_) => v.get(&text(idx)).cloned().unwrap_or(Value::Null),
+        Value::String(s) => {
+            let i = js_num(Some(idx));
+            if i >= 0.0 { json!(nb4_char_at(s, i as usize)) } else { Value::Null }
+        }
+        _ => Value::Null,
+    }
+}
+fn jarr(v: Value) -> Vec<Value> { v.as_array().cloned().unwrap_or_default() }
+fn jlen(v: &Value) -> usize {
+    match v {
+        Value::Array(a) => a.len(),
+        Value::String(s) => utf16_len(s),
+        Value::Object(o) => o.len(),
+        _ => 0,
+    }
+}
+/// JS a + b: লেখা থাকলে জোড়া, নইলে যোগ
+fn jadd(a: Value, b: Value) -> Value {
+    if a.is_string() || b.is_string() || a.is_array() || b.is_array() || a.is_object() || b.is_object() {
+        json!(format!("{}{}", string_of(Some(&a)), string_of(Some(&b))))
+    } else {
+        json!(js_num_value(js_num(Some(&a)) + js_num(Some(&b))))
+    }
+}
+fn jcmp(a: &Value, b: &Value, op: &str) -> bool {
+    if let (Value::String(x), Value::String(y)) = (a, b) {
+        return match op { ">" => x > y, "<" => x < y, ">=" => x >= y, _ => x <= y };
+    }
+    let (x, y) = (js_num(Some(a)), js_num(Some(b)));
+    match op { ">" => x > y, "<" => x < y, ">=" => x >= y, _ => x <= y }
+}
+fn jtypeof(v: &Value) -> &'static str {
+    match v {
+        Value::Null => "object", Value::Bool(_) => "boolean",
+        Value::Number(_) => "number", Value::String(_) => "string", _ => "object",
+    }
+}
+fn nb4_char_at(s: &str, n: usize) -> String {
+    let units: Vec<u16> = s.encode_utf16().collect();
+    units.get(n).map(|u| String::from_utf16_lossy(&[*u])).unwrap_or_default()
+}
+fn nb4_math_max(vals: &[f64]) -> f64 {
+    if vals.iter().any(|v| v.is_nan()) { f64::NAN } else { vals.iter().copied().fold(f64::NEG_INFINITY, f64::max) }
+}
+fn nb4_math_min(vals: &[f64]) -> f64 {
+    if vals.iter().any(|v| v.is_nan()) { f64::NAN } else { vals.iter().copied().fold(f64::INFINITY, f64::min) }
+}
+/// rewards: শিরোনামের আগের ইমোজি/ফাঁকা সরানো
+fn nb4_strip_lead(s: &str) -> String {
+    s.trim_start_matches(|c: char| c.is_whitespace()
+        || ('\u{2600}'..='\u{27bf}').contains(&c) || c == '\u{fe0f}'
+        || ('\u{1f300}'..='\u{1faff}').contains(&c)).to_string()
+}
+fn nb4_strip_trail(s: &str) -> String {
+    s.trim_end().trim_end_matches(['\u{203a}', '>']).trim_end().to_string()
+}
+/// rewards rwSum(keys): rb-র ঘরগুলোর যোগ
+fn nb4_rw_sum(rb: &Value, keys: &Value) -> f64 {
+    jarr(keys.clone()).iter().map(|k| {
+        let n = js_num(Some(&jget(rb.clone(), &text(k))));
+        if n.is_nan() { 0.0 } else { n }
+    }).sum()
+}
+/// JS লেখার দৈর্ঘ্য (UTF-16 একক)
+fn utf16_len(s: &str) -> usize { s.encode_utf16().count() }
+fn num_str(n: f64) -> String {
+    if n.is_nan() { "NaN".into() }
+    else if n.is_infinite() { if n < 0.0 { "-Infinity".into() } else { "Infinity".into() } }
+    else { text(&json!(n)) }
+}
+fn or<'a>(v: &'a Value, fallback: &'a str) -> String { if truthy(v) { text(v) } else { fallback.into() } }
+/// JS Number(লেখা)
+fn js_num_str(s: &str) -> f64 {
+    let s = s.trim();
+    if s.is_empty() { return 0.0; }
+    match s {
+        "Infinity" | "+Infinity" => return f64::INFINITY,
+        "-Infinity" => return f64::NEG_INFINITY,
+        _ => {}
+    }
+    for (prefix, radix) in [("0x", 16), ("0X", 16), ("0b", 2), ("0B", 2), ("0o", 8), ("0O", 8)] {
+        if let Some(rest) = s.strip_prefix(prefix) {
+            return i64::from_str_radix(rest, radix).map_or(f64::NAN, |n| n as f64);
+        }
+    }
+    s.parse().unwrap_or(f64::NAN)
+}
+fn bangla_digits(s: &str) -> String {
+    s.chars().map(|c| if c.is_ascii_digit() { char::from_u32('০' as u32 + c as u32 - '0' as u32).unwrap() } else { c }).collect()
+}
+/// new Date(v).getTime(); v JSON-এ ISO লেখা হয়ে আসে
+fn date_ms(v: Option<&Value>) -> Option<i64> {
+    match v {
+        None => None,
+        Some(Value::Null) => Some(0),
+        Some(Value::Bool(b)) => Some(i64::from(*b)),
+        Some(Value::Number(x)) => x.as_f64().filter(|f| f.is_finite()).map(|f| f as i64),
+        Some(Value::String(s)) => parse_iso_ms(s),
+        Some(_) => None,
+    }
+}
+/// (বছর, মাস, দিন, ঘণ্টা, মিনিট, সেকেন্ড) UTC
+fn ymd_hms(ms: i64) -> (i64, i64, i64, i64, i64, i64) {
+    let (days, rest) = (ms.div_euclid(86_400_000), ms.rem_euclid(86_400_000));
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let (d, m) = (doy - (153 * mp + 2) / 5 + 1, if mp < 10 { mp + 3 } else { mp - 9 });
+    let y = yoe + era * 400 + i64::from(m <= 2);
+    (y, m, d, rest / 3_600_000, rest / 60_000 % 60, rest / 1000 % 60)
+}
+fn parse_iso_ms(s: &str) -> Option<i64> {
+    let b = s.as_bytes();
+    let num = |a: usize, z: usize| -> Option<i64> {
+        let t = s.get(a..z)?;
+        if t.is_empty() || !t.bytes().all(|c| c.is_ascii_digit()) { return None; }
+        t.parse().ok()
+    };
+    if b.len() < 10 || b.get(4) != Some(&b'-') || b.get(7) != Some(&b'-') { return None; }
+    let (y, mo, d) = (num(0, 4)?, num(5, 7)?, num(8, 10)?);
+    let leap = y % 4 == 0 && (y % 100 != 0 || y % 400 == 0);
+    let last = match mo { 2 => if leap { 29 } else { 28 }, 4 | 6 | 9 | 11 => 30, 1..=12 => 31, _ => return None };
+    if d < 1 || d > last { return None; }
+    let (mut h, mut min, mut sec, mut ms, mut off) = (0i64, 0i64, 0i64, 0i64, 0i64);
+    if b.len() > 10 {
+        if !matches!(b[10], b'T' | b' ') || b.get(13) != Some(&b':') { return None; }
+        h = num(11, 13)?;
+        min = num(14, 16)?;
+        let mut i = 16;
+        if b.get(i) == Some(&b':') { sec = num(17, 19)?; i = 19; }
+        if b.get(i) == Some(&b'.') {
+            let start = i + 1;
+            let mut end = start;
+            while b.get(end).is_some_and(u8::is_ascii_digit) { end += 1; }
+            if end == start { return None; }
+            ms = format!("{:0<3}", &s[start..end.min(start + 3)]).parse().ok()?;
+            i = end;
+        }
+        match b.get(i) {
+            None => {}
+            Some(b'Z') if i + 1 == b.len() => {}
+            Some(&sign @ (b'+' | b'-')) => {
+                let rest = s.get(i + 1..)?.replace(':', "");
+                if rest.len() != 4 || !rest.bytes().all(|c| c.is_ascii_digit()) { return None; }
+                off = rest[..2].parse::<i64>().ok()? * 60 + rest[2..].parse::<i64>().ok()?;
+                if sign == b'-' { off = -off; }
+            }
+            _ => return None,
+        }
+        if h > 23 || min > 59 || sec > 59 { return None; }
+    }
+    let yy = if mo <= 2 { y - 1 } else { y };
+    let era = yy.div_euclid(400);
+    let yoe = yy - era * 400;
+    let doy = (153 * (mo + if mo > 2 { -3 } else { 9 }) + 2) / 5 + d - 1;
+    let days = era * 146_097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719_468;
+    Some((((days * 24 + h) * 60 + min - off) * 60 + sec) * 1000 + ms)
+}
+/// সংখ্যার পূর্ণ অংশে কমা: en হলে হাজার, নইলে লাখ (en-IN/bn-BD)
+fn group_num(whole: &str, en: bool) -> String {
+    if en {
+        let mut g = String::new();
+        for (i, c) in whole.chars().enumerate() {
+            if i > 0 && (whole.len() - i) % 3 == 0 { g.push(','); }
+            g.push(c);
+        }
+        g
+    } else if whole.len() > 3 {
+        let (head, tail) = whole.split_at(whole.len() - 3);
+        let mut g = String::new();
+        for (i, c) in head.chars().enumerate() {
+            if i > 0 && (head.len() - i) % 2 == 0 { g.push(','); }
+            g.push(c);
+        }
+        format!("{g},{tail}")
+    } else { whole.to_string() }
+}
+/// মূল locals-এর ওপর include-এর মান বসিয়ে
+fn merged(l: &Value, extra: Value) -> Value {
+    let mut inner = l.clone();
+    if let (Some(o), Some(e)) = (inner.as_object_mut(), extra.as_object()) {
+        for (k, v) in e { o.insert(k.clone(), v.clone()); }
+    }
+    inner
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn r(name: &str, locals: Value) -> String { crate::partials::render(Path::new("/nonexistent"), name, &locals.to_string(), "bn", "") }
+    #[test]
+    fn parity_night4_user() {
+        let out = r("games-lobby", json!({"cspNonce":"n","selected":{"q":"","category":"all"},"categories":["slots"],"games":[{"name":"G<x>","provider":"p 1","provider_game_id":"g/2","thumbnail_url":"","fallback_art":"/f.png","suspended":false}],"hasMore":true,"page":1}));
+        assert!(out.contains("G&lt;x&gt;") && out.contains("/games/launch/p%201/g%2F2") && out.contains("lobbyMore") && out.contains("noimg"), "{out}");
+        let out = r("matches", json!({"cspNonce":"n","sport":"all","currentPage":"matches","user":{"id":1}}));
+        assert!(out.contains("matchesConfig") && out.contains("\"loggedIn\":true") && out.contains("accumulator_bet"), "{out}");
+        let out = r("notifications", json!({"cspNonce":"n","notifications":[{"title":"T<x>","message":"M","type":"success","is_read":false,"created_at":"2026-01-02T03:04:05.000Z"}]}));
+        assert!(out.contains("T&lt;x&gt;") && out.contains("✅") && out.contains("&#34;title&#34;"), "{out}");
+        let out = r("profile-badges", json!({"cspNonce":"n","csrfToken":"c","badges":[{"code":"first","name":"N<x>","desc":"D","icon":"🏆","earned":true,"claimable":true,"reward":50},{"code":"next","name":"N2","desc":"D2","icon":"🔒","earned":false,"claimable":false,"reward":100}]}));
+        assert!(out.contains("1 / 2") && out.contains("N&lt;x&gt;") && out.contains("/profile/badges/first/claim"), "{out}");
+        let out = r("profile-cards", json!({"cspNonce":"n","cards":[{"id":1,"bank_name":"bKash<x>","account_number":"01"}],"cryptoCards":[{"id":2,"bank_name":"USDT","account_number":"addr"}]}));
+        assert!(out.contains("/images/bkash.png") && out.contains("bKash&lt;x&gt;") && out.contains("/images/usdt.png"), "{out}");
+        let out = r("profile-contest", json!({"cspNonce":"n","contest":{"monthName":"Jan","prizes":[{"rank":1,"prize":1000}],"leaders":[{"rank":1,"username":"u<x>","referrals":5,"isMe":true}],"myRank":{"referrals":5}},"pastContests":[{"monthName":"Dec","leaders":[{"rank":2,"username":"v","referrals":3,"prize":100,"isMe":false}]}]}));
+        assert!(out.contains("u&lt;x&gt;") && out.contains("🥇") && out.contains("🥈"), "{out}");
+        let out = r("profile-periodic", json!({"cspNonce":"n","weekly":{"netLoss":1000,"amount":100,"claimed":false,"available":true},"monthly":{"turnover":5000,"bonus":200,"claimed":false,"available":true,"tiers":[{"min":1000,"bonus":50}]}}));
+        assert!(out.contains("১,০০০") && out.contains("per_weekly_claim") && out.contains("per_monthly_claim"), "{out}");
+        let out = r("profile-rewards", json!({"cspNonce":"n","reward":{"turnover":500,"nextTier":{"min_turnover":1000,"bonus_amount":100},"currentTier":{"bonus_amount":50},"claimed":false,"tiers":[{"min_turnover":100,"bonus_amount":10}]},"user":{"username":"u<x>","coins":1500,"avatar":""},"vip":{"level":2,"progress":500,"totalTurnover":1234.7,"next":{"min_turnover":2000}},"rewardBadges":{"items":{"luckyWheel":1,"vipCard":2}},"badgesPreview":{"earnedCount":1,"totalCount":3,"earned":[{"name":"B<x>","icon":"🏆","code":"x","desc":"d"}]},"referralSummary":{"totalInvites":3,"totalCommission":250}}));
+        assert!(out.contains("u&lt;x&gt;") && out.contains("data-target=\"50\"") && out.contains("rw-ach-data") && out.contains("B&lt;x&gt;"), "{out}");
+        let out = r("profile-vip", json!({"cspNonce":"n","cards":[],"vip":{"level":2,"current":{"name":"Gold<x>"},"progress":50,"totalTurnover":1500,"toNext":500,"next":{"name":"Plat"},"levels":[{"level":1,"name":"Silver","min_turnover":0,"upgrade_bonus":0},{"level":2,"name":"Gold","min_turnover":1000,"upgrade_bonus":100}]}}));
+        assert!(out.contains("Gold&lt;x&gt;") && out.contains("data-progress=\"50\"") && out.contains("Plat"), "{out}");
+        for p in ["games/lobby", "matches", "notifications", "profile/badges", "profile/cards", "profile/contest", "profile/periodic", "profile/rewards", "profile/vip"] {
+            assert!(crate::partials::name_for_path(&format!("/app/views/{p}.ejs")).is_some(), "{p}");
+        }
+        let out = r("partials-floating-promo", json!({"cspNonce":"n","assetVersion":"1"}));
+        assert!(out.contains("lpPromo") && out.contains("offer-1-bn.webp") && out.contains("partials-floating-promo.js?v=1"), "{out}");
+        assert_eq!(r("partials-floating-promo", json!({"isAgentUser":true,"cspNonce":"n"})), "");
+        let out = r("partials-footer", json!({"cspNonce":"n","siteName":"Bet420"}));
+        assert!(out.contains("footer-copyright") && !out.contains("home-features"), "{out}");
+        for p in ["partials/floating-promo", "partials/footer"] {
+            assert!(crate::partials::name_for_path(&format!("/app/views/{p}.ejs")).is_some(), "{p}");
+        }
+
+    }
+}
+
+}
