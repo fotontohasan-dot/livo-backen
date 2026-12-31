@@ -218,6 +218,19 @@ const CONVERTED: &[(&str, &str)] = &[
     ("admin/withdrawals.ejs", "admin-withdrawals"),
     ("admin/sms-deposit.ejs", "admin-sms-deposit"),
     ("payment/admin-payment-methods.ejs", "payment-admin-payment-methods"),
+    ("login.ejs", "login"),
+    ("profile/support.ejs", "profile-support"),
+    ("profile/referral.ejs", "profile-referral"),
+    ("sports/index.ejs", "sports-index"),
+    ("match-detail.ejs", "match-detail"),
+    ("payment/withdraw.ejs", "payment-withdraw"),
+    ("profile/cashback.ejs", "profile-cashback"),
+    ("profile/freebet.ejs", "profile-freebet"),
+    ("profile/index.ejs", "profile-index"),
+    ("profile/responsible.ejs", "profile-responsible"),
+    ("help-center.ejs", "help-center"),
+    ("news.ejs", "news"),
+    ("predictions.ejs", "predictions"),
 ];
 
 
@@ -4265,6 +4278,12 @@ out += "\n        </div>\n      </div>\n    </div>\n  </div>\n</div>\n</body></h
         "admin-agent-detail" | "admin-analytics" | "admin-bot-logs" | "admin-deposits" | "admin-popups" => views_admin::night4::render(root, name, &l, lang, stamp, &t, &te),
         "admin-audit-logs" | "admin-fraud-monitoring" | "admin-password-resets" | "admin-security-overview" | "admin-system-diagnostics" | "admin-telegram" | "admin-withdrawals" | "admin-sms-deposit" => views_admin::night5::page(root, name, &l, locals_json, lang, stamp, &table, &t, &te).unwrap_or_default(),
         "payment-admin-payment-methods" => views_payment::night5::page(root, name, &l, locals_json, lang, stamp, &table, &t, &te).unwrap_or_default(),
+        "login" => views_user::night5_auth::page(root, name, &l, locals_json, lang, stamp, &table, &t, &te).unwrap_or_default(),
+        "profile-support" | "profile-referral" => views_user::night5_profile::page(root, name, &l, locals_json, lang, stamp, &table, &t, &te).unwrap_or_default(),
+        "sports-index" | "match-detail" => views_user::night5_sports::page(root, name, &l, locals_json, lang, stamp, &table, &t, &te).unwrap_or_default(),
+        "payment-withdraw" => views_payment::night7::render(root, name, &l, lang, stamp, &t, &te),
+        "profile-cashback" | "profile-freebet" | "profile-index" | "profile-responsible" => views_user::night7_profile::render(root, name, &l, lang, stamp, &t, &te),
+        "help-center" | "news" | "predictions" => views_user::night7_public::render(root, name, &l, lang, stamp, &t, &te),
         _ => String::new(),
     }
 }
@@ -7278,4 +7297,114 @@ mod tests {
             assert!(name_for_path(&format!("/app/views/{p}.ejs")).is_some(), "{p}");
         }
     }
+    #[test]
+    fn parity_batch_night5() {
+        let out = r("admin-audit-logs", json!({"total":2,"page":2,"totalPages":3,"filters":{"q":"a<b","category":"auth"},
+            "riskCounts":{"low":1,"critical":2},"categories":["auth"],"riskLevels":["high"],
+            "categoryCounts":[{"category":"auth","count":5}],
+            "logs":[{"id":7,"created_at":"2026-01-02T03:04:05.000Z","actor_type":"admin","actor_username":"boss<x>",
+            "action":"login","category":"auth","status":"failure","risk_level":"high","ip_address":"1.2.3.4","location":"Dhaka"}]}));
+        assert!(out.contains("data-log-detail=\"7\"") && out.contains("boss&lt;x&gt;") && out.contains("FAILURE")
+            && out.contains("Jan 2, 2026, 3:04:05 AM") && out.contains("value=\"a&lt;b\"")
+            && out.contains("/admin/audit-logs?page=1&") && out.contains("audit-i18n"), "{out}");
+        let out = r("admin-fraud-monitoring", json!({"dashStats":{"riskByLevel":{"high":3},"statusCounts":{"reviewed":2,"dismissed":1},
+            "avgOpenRiskScore":55,"topSignals":[{"type":"shared_ip","count":4}],
+            "topUsers":[{"user_id":9,"username":"u<x>","max_score":80,"flag_count":2,"last_flag_at":"2026-01-02T03:04:05.000Z"}],
+            "trend":[{"day":"2026-01-02T00:00:00.000Z","count":6}]}}));
+        assert!(out.contains("u&lt;x&gt;") && out.contains("Jan 2, 3:04 AM") && out.contains("frm_shared_ip")
+            && out.contains(">3<") && out.contains("title=\"Jan 2: 6\""), "{out}");
+        let out = r("admin-password-resets", json!({"total":1,"page":1,"totalPages":1,"ttlMinutes":30,
+            "canEdit":true,"canReveal":true,"canEditSettings":true,"csrfToken":"tok",
+            "filters":{"status":"pending","q":""},
+            "rows":[{"id":3,"user_id":8,"username":"u<x>","phone":"017","status":"pending","attempts":1,
+            "created_at":"2026-01-02T03:04:05.000Z","expires_at":"2999-01-02T03:04:05.000Z","requested_ip":"1.1.1.1"}],
+            "revealed":{"username":"u<x>","code":"123456","expiresAt":"2999-01-02T03:04:05.000Z","phone":"017","waUrl":"https://wa.me/017"}}));
+        assert!(out.contains("u&lt;x&gt;") && out.contains("/admin/password-resets/3/reveal")
+            && out.contains("123456") && out.contains("https://wa.me/017") && out.contains("02 Jan, 09:04"), "{out}");
+        let out = r("admin-security-overview", json!({"stats":{"totalUsers":1000,"emailUsers":800,"emailVerified":700,
+            "pinConfigured":500,"pinLocked":2,"activeSessions":40,"newDeviceLogins7d":3},
+            "recentLogs":[{"admin_username":"boss<x>","admin_id":1,"action_type":"2FA_ENABLED","details":"d",
+            "ip_address":"1.2.3.4","created_at":"2026-01-02T03:04:05.000Z"}]}));
+        assert!(out.contains("@boss&lt;x&gt;") && out.contains("1,000") && out.contains("100 not verified")
+            && out.contains("Jan 2, 2026, 3:04 AM"), "{out}");
+        let out = r("admin-sms-deposit", json!({"csrfToken":"tok","pairCode":{"name":"Phone<x>","code":"ABC123","expiresAt":"2026-01-02T03:04:05.000Z"},
+            "data":{"devices":[{"id":1,"name":"Dev<x>","status":"active","silent":false,"last_seen_at":"2026-01-02T03:04:05.000Z",
+            "battery":80,"charging":true,"sims":[{"id":5,"slot":0,"label":"GP"}],"queue_count":0,"app_version":"1.0","permissions_ok":true}],
+            "accounts":[{"id":2,"provider":"bkash","account_number":"017<x>","mode":"on","hold":false,"sim_ok":true,
+            "method_ok":true,"account_type":"personal","device_name":"Dev","sims":[{"id":5,"label":"GP"}],"sim_id":5,"sim_slot":0,
+            "balance":1234.5,"last_sms_at":"2026-01-02T03:04:05.000Z","waiting":1}],
+            "methods":[{"id":3,"method":"bkash","account_number":"017","account_type":"personal"}],
+            "gatePinSet":true,"formats":[],"unknown":[],"recent":[{"provider":"bkash","kind":"in","amount":500,
+            "status":"used","phone_time":"2026-01-02T03:04:05.000Z","trx_key":"TX<x>","prev_balance":100,"balance":600,
+            "balance_ok":true,"auto_approved_at":"2026-01-02T03:04:05.000Z","matched_request_id":42}],
+            "cfg":{"max_per_deposit":1000,"max_user_day":5000,"max_total_day":9000,"senders":{"bkash":["bKash"]}},
+            "providers":["bkash"]}}));
+        assert!(out.contains("Dev&lt;x&gt;") && out.contains("017&lt;x&gt;") && out.contains("৳1,234.50")
+            && out.contains("02 Jan, 09:04:05") && out.contains("TX&lt;x&gt;") && out.contains("value=\"1|5\""), "{out}");
+        let out = r("admin-system-diagnostics", json!({"lang":"en","result":{"overall":"warning",
+            "timestamp":"2026-01-02T03:04:05.000Z","checks":{
+            "database":{"status":"healthy","message":"ok<x>","responseTimeMs":12},
+            "disk":{"status":"warning","message":"full","usedPercent":90},
+            "uptime":{"message":"3 days","startedAt":"2026-01-01T00:00:00.000Z"}}}}));
+        // source escapeHtml only escapes ' — <x> stays raw, faithful to template
+        assert!(out.contains("PostgreSQL") && out.contains("ok<x>") && out.contains("12ms")
+            && out.contains("Warning") && out.contains("1/2/2026, 3:04:05 AM"), "{out}");
+        let out = r("admin-telegram", json!({"saved":true,"categories":["deposits"],
+            "categoryLabels":{"deposits":"Dep<x>"},
+            "status":{"active":true,"enabled":true,"tokenSet":true,"tokenMasked":"123:AA<x>","tokenSource":"database",
+            "chatId":"-100","chatIdSource":"env","webhookSecretSet":true,"encryptionAvailable":true,
+            "categories":{"deposits":true},"lastTestAt":"2026-01-02T03:04:05.000Z","lastTestStatus":"success","lastTestBot":"@bot"}}));
+        assert!(out.contains("123:AA&lt;x&gt;") && out.contains("Dep&lt;x&gt;") && out.contains("02/01/2026, 03:04:05")
+            && out.contains("categories[deposits]"), "{out}");
+        let out = r("admin-withdrawals", json!({"pendingCount":1,"pendingTotal":1500,
+            "pendingWithdrawals":[{"id":4,"user_id":8,"username":"u<x>","amount":1500,"method":"bkash",
+            "account_number":"017","status":"pending","created_at":"2026-01-02T03:04:05.000Z"}],
+            "recentWithdrawals":[{"id":5,"user_id":8,"username":"u","amount":200,"method":"nagad",
+            "account_number":"018","status":"approved","created_at":"2026-01-02T03:04:05.000Z"}]}));
+        assert!(out.contains("u&lt;x&gt;") && out.contains("৳ 1,500") && out.contains("data-withdrawal-approve=\"4\"")
+            && out.contains("Jan 2, 2026 3:04 AM") && out.contains("Paid"), "{out}");
+        let out = r("login", json!({"siteName":"Bet<x>420","formRenderedAt":123,"captcha":{"question":"2+2?"}}));
+        assert!(out.contains("Bet&lt;x&gt;420") && out.contains("id=\"loginForm\"") && out.contains("2+2?")
+            && out.contains("/auth/google") && out.contains("loginConfig"), "{out}");
+        assert!(!r("login", json!({"inApp":true})).contains("/auth/google"));
+        let out = r("match-detail", json!({"cspNonce":"n","user":{"role":"admin"},"minBet":10,"maxBet":1000,
+            "match":{"id":7,"league":"League<x>","sport":"football","status":"live","teams":["A<x>","B"],
+            "score_a":"1","score_b":"0"},
+            "marketView":{"tabs":[{"id":"all","label":"All"}],
+            "markets":[{"id":1,"category":"main","popular":true,"type":"match_odds","name":"Winner","status":"open",
+            "runners":[{"key":"a","label":"A<x>","odd":1.85,"lay":1.9,"backSize":2500,"laySize":500,"status":"open"},
+            {"key":"b","label":"B","odd":2.1,"status":"suspended"}]}]}}));
+        assert!(out.contains("A&lt;x&gt;") && out.contains("md-badge-live") && out.contains("data-odd=\"1.85\"")
+            && out.contains("2.5k") && out.contains("runner-suspended") && out.contains("\"matchId\":7"), "{out}");
+        let out = r("payment-admin-payment-methods", json!({"methods":[{"id":3,"method":"bkash",
+            "account_number":"017<x>","account_name":"Boss","account_type":"personal","status":"active"}],
+            "methodKeys":["bkash","nagad"],"accountTypes":["personal","agent"],"success":["done<x>"]}));
+        assert!(out.contains("017&lt;x&gt;") && out.contains("done&lt;x&gt;")
+            && out.contains("/payment/admin/payment-methods/3/update") && out.contains("selected"), "{out}");
+        let out = r("profile-referral", json!({"cspNonce":"n","lang":"en","baseUrl":"https://x",
+            "user":{"referral_code":"REF1"},
+            "share":{"link":"https://x/r/REF1","whatsapp":"https://wa","telegram":"https://tg","facebook":"https://fb","messenger":"https://ms"},
+            "funnel":{"clicks":10,"signups":4,"deposits":2},
+            "stats":{"totalEarnings":1500,"totalReferrals":4,"successfulReferrals":2,"pendingReferrals":1,
+            "nextStep":{"state":"up","needDeposit":500,"bonus":100},
+            "program":{"mode":"slab","slabs":[{"min":100,"max":null,"amount":50}],"minDeposit":100,
+            "turnover":{"sports":2,"casino":3}},
+            "team":[{"username":"u<x>","created_at":"2026-01-02T00:00:00.000Z","signup_bonus_paid":true}],
+            "history":[{"reason":"signup","from_username":"u<x>","created_at":"2026-01-02T00:00:00.000Z","amount":50}]}}));
+        assert!(out.contains("u&lt;x&gt;") && out.contains("1,500") && out.contains("https://x/r/REF1")
+            && out.contains("1/2/2026") && out.contains("REF1"), "{out}");
+        let out = r("profile-support", json!({"cspNonce":"n<x>"}));
+        assert!(out.contains("sh-wrap") && out.contains("nonce=\"n&lt;x&gt;\"") && out.contains("/profile/feedback"), "{out}");
+        let out = r("sports-index", json!({"cspNonce":"n","currentPage":"football","features":{"tournaments":true}}));
+        // partials-footer / partials-floating-promo not converted yet: render empty locally until merge
+        assert!(out.contains("sp-topbar") && out.contains("/matches/football") && out.contains("\"currentPage\":\"football\"")
+            && out.contains("/tournaments"), "{out}");
+        for p in ["admin/audit-logs", "admin/fraud-monitoring", "admin/password-resets", "admin/security-overview",
+                  "admin/sms-deposit", "admin/system-diagnostics", "admin/telegram", "admin/withdrawals",
+                  "login", "match-detail", "payment/admin-payment-methods", "profile/referral",
+                  "profile/support", "sports/index"] {
+            assert!(name_for_path(&format!("/app/views/{p}.ejs")).is_some(), "{p}");
+        }
+    }
+
 }

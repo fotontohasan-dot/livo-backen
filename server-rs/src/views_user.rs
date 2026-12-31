@@ -5142,4 +5142,1830 @@ mod tests {
 }
 
 }
-// এখনো কোনো পেজ যোগ হয়নি
+
+pub(crate) mod night5_auth {
+//! views_auth পেজ — native Rust rendering (আগে views/*.ejs ছিল)। partials::render থেকে ডাকা হয়।
+use super::super::*;
+use serde_json::{json, Value};
+use std::path::Path;
+
+#[inline(never)]
+#[allow(unused_variables)]
+pub(crate) fn page(root: &Path, name: &str, l: &Value, locals_json: &str, lang: &str, stamp: &str,
+                     table: &Value, t: &dyn Fn(&str) -> String, te: &dyn Fn(&str) -> String) -> Option<String> {
+    let l = l.clone();
+    Some(match name {
+        "login" => {
+
+            let mut out = String::new();
+            out += &(render(root, "head", locals_json, lang, stamp));
+            out += "\n<div class=\"auth-page\">\n  <div class=\"auth-shell\">\n\n    <div class=\"auth-brand\">\n      <a href=\"/\" class=\"brand-link\" aria-label=\"";
+            out += &(esc(get(&l, "siteName")));
+            out += "\"><picture><source srcset=\"/images/brand/bet420-wordmark.webp\" type=\"image/webp\"><img class=\"brand-logo brand-logo--auth\" src=\"/images/brand/bet420-wordmark.png\" width=\"720\" height=\"239\" alt=\"";
+            out += &(esc(get(&l, "siteName")));
+            out += "\" decoding=\"async\"></picture></a>\n    </div>\n\n    <div class=\"auth-card\">\n      <h1 class=\"auth-title\">";
+            out += &(esc(table.get("login_title").unwrap_or(&Value::Null)));
+            out += "</h1>\n      <p class=\"auth-subtitle\">";
+            out += &(esc(table.get("login_subtitle").unwrap_or(&Value::Null)));
+            out += "</p>\n\n      <form action=\"/login\" method=\"POST\" id=\"loginForm\" novalidate>\n        <input type=\"hidden\" name=\"form_rendered_at\" value=\"";
+            out += &(esc(get(&l, "formRenderedAt")));
+            out += "\">\n\n        <!-- হানিপট — বট ডিটেকশন (ব্যাকএন্ড এই ফিল্ড চেক করে), পরিবর্তন করা হয়নি -->\n        <div class=\"auth-honeypot\" aria-hidden=\"true\">\n          <label for=\"website\">Website</label>\n          <input type=\"text\" id=\"website\" name=\"website\" tabindex=\"-1\" autocomplete=\"off\">\n        </div>\n\n        <div class=\"auth-field\">\n          <label class=\"auth-label\" for=\"identifier\">";
+            out += &(esc(table.get("email_or_phone").unwrap_or(&Value::Null)));
+            out += "</label>\n          <div class=\"auth-input-wrap\">\n            <input\n              type=\"text\"\n              id=\"identifier\"\n              name=\"identifier\"\n              class=\"auth-input\"\n              placeholder=\"";
+            out += &(esc(table.get("email_or_phone_placeholder").unwrap_or(&Value::Null)));
+            out += "\"\n              autocomplete=\"username\"\n              autocapitalize=\"none\"\n              spellcheck=\"false\"\n              aria-describedby=\"identifierError\"\n              required>\n          </div>\n          <span class=\"auth-error\" id=\"identifierError\" role=\"alert\"></span>\n        </div>\n\n        <div class=\"auth-field\">\n          <label class=\"auth-label\" for=\"password\">";
+            out += &(esc(table.get("password").unwrap_or(&Value::Null)));
+            out += "</label>\n          <div class=\"auth-input-wrap\">\n            <input\n              type=\"password\"\n              id=\"password\"\n              name=\"password\"\n              class=\"auth-input auth-input--password\"\n              placeholder=\"";
+            out += &(esc(table.get("password_placeholder").unwrap_or(&Value::Null)));
+            out += "\"\n              autocomplete=\"current-password\"\n              aria-describedby=\"passwordError\"\n              required>\n            <button\n              type=\"button\"\n              class=\"auth-eye\"\n              data-toggle-password=\"password\"\n              aria-label=\"";
+            out += &(esc(table.get("show_password").unwrap_or(&Value::Null)));
+            out += "\"\n              data-label-show=\"";
+            out += &(esc(table.get("show_password").unwrap_or(&Value::Null)));
+            out += "\"\n              data-label-hide=\"";
+            out += &(esc(table.get("hide_password").unwrap_or(&Value::Null)));
+            out += "\">\n              <span aria-hidden=\"true\">👁️</span>\n            </button>\n          </div>\n          <span class=\"auth-error\" id=\"passwordError\" role=\"alert\"></span>\n        </div>\n\n        <a href=\"/forgot-password\" class=\"auth-forgot\">";
+            out += &(esc(table.get("forgot_password_q").unwrap_or(&Value::Null)));
+            out += "</a>\n\n        ";
+            out += &(inc(root, &l, lang, stamp, "captcha-field", json!({"captcha": get(&l, "captcha")})));
+            out += "\n\n        <button type=\"submit\" id=\"loginSubmitBtn\" class=\"auth-submit\">";
+            out += &(esc(table.get("login").unwrap_or(&Value::Null)));
+            out += "</button>\n\n        ";
+            if !truthy(get(&l, "inApp")) {
+            out += "\n        <div class=\"auth-divider\">";
+            out += &(esc(table.get("or_divider").unwrap_or(&Value::Null)));
+            out += "</div>\n\n        <a href=\"/auth/google\" class=\"auth-google-btn\">\n          <svg viewBox=\"0 0 48 48\" aria-hidden=\"true\">\n            <path fill=\"#FFC107\" d=\"M43.611,20.083H42V20H24v8h11.303c-1.649,4.657-6.08,8-11.303,8c-6.627,0-12-5.373-12-12s5.373-12,12-12c3.059,0,5.842,1.154,7.961,3.039l5.657-5.657C34.046,6.053,29.268,4,24,4C12.955,4,4,12.955,4,24s8.955,20,20,20s20-8.955,20-20C44,22.659,43.862,21.35,43.611,20.083z\"/>\n            <path fill=\"#FF3D00\" d=\"M6.306,14.691l6.571,4.819C14.655,15.108,18.961,12,24,12c3.059,0,5.842,1.154,7.961,3.039l5.657-5.657C34.046,6.053,29.268,4,24,4C16.318,4,9.656,8.337,6.306,14.691z\"/>\n            <path fill=\"#4CAF50\" d=\"M24,44c5.166,0,9.86-1.977,13.409-5.192l-6.19-5.238C29.211,35.091,26.715,36,24,36c-5.202,0-9.619-3.317-11.283-7.946l-6.522,5.025C9.505,39.556,16.227,44,24,44z\"/>\n            <path fill=\"#1976D2\" d=\"M43.611,20.083H42V20H24v8h11.303c-0.792,2.237-2.231,4.166-4.087,5.571c0.001-0.001,0.002-0.001,0.003-0.002l6.19,5.238C36.971,39.205,44,34,44,24C44,22.659,43.862,21.35,43.611,20.083z\"/>\n          </svg>\n          ";
+            out += &(esc(table.get("continue_with_google").unwrap_or(&Value::Null)));
+            out += "\n        </a>\n        ";
+            }
+            out += "\n      </form>\n\n      <p class=\"auth-alt\">\n        ";
+            out += &(esc(table.get("no_account").unwrap_or(&Value::Null)));
+            out += " <a href=\"/register\">";
+            out += &(esc(table.get("register_now").unwrap_or(&Value::Null)));
+            out += "</a>\n      </p>\n    </div>\n\n    <p class=\"auth-back\">\n      <a href=\"/\">";
+            out += &(esc(table.get("back_to_home").unwrap_or(&Value::Null)));
+            out += "</a>\n    </p>\n\n  </div>\n</div>\n\n<script type=\"application/json\" id=\"loginConfig\">";
+            out += &(json_safe(json!({"errIdentifier": table.get("error_identifier_required").cloned().unwrap_or(Value::Null), "errPassword": table.get("error_password_required").cloned().unwrap_or(Value::Null), "signingIn": table.get("signing_in").cloned().unwrap_or(Value::Null)})));
+            out += "</script>\n<script src=\"/js/views/login.js\"></script>\n";
+            out
+        }
+        _ => return None,
+    })
+}
+
+}
+
+pub(crate) mod night5_profile {
+//! views_profile পেজ — native Rust rendering (আগে views/*.ejs ছিল)। partials::render থেকে ডাকা হয়।
+use super::super::*;
+use serde_json::{json, Value};
+use std::path::Path;
+
+#[inline(never)]
+#[allow(unused_variables)]
+pub(crate) fn page(root: &Path, name: &str, l: &Value, locals_json: &str, lang: &str, stamp: &str,
+                     table: &Value, t: &dyn Fn(&str) -> String, te: &dyn Fn(&str) -> String) -> Option<String> {
+    let l = l.clone();
+    Some(match name {
+        "profile-support" => {
+
+            let mut out = String::new();
+            out += &(render(root, "head", locals_json, lang, stamp));
+            out += "\n\n<div class=\"container sh-wrap\">\n  ";
+            out += &(render(root, "flash", locals_json, lang, stamp));
+            out += "\n\n  <div class=\"sh-topbar\">\n    <a href=\"/profile\" data-back class=\"sh-back\"><i class=\"fas fa-arrow-left\"></i></a>\n    <span class=\"sh-title\">";
+            out += &(esc(table.get("support_center").unwrap_or(&Value::Null)));
+            out += "</span>\n    <span class=\"im79-1\"></span>\n  </div>\n\n  <div class=\"sh-card\">\n    <div class=\"sh-link-list\">\n      <a href=\"/chat\" class=\"sh-link-item\">\n        <span class=\"sh-link-icon\"><i class=\"fas fa-headset\"></i></span>\n        <span class=\"sh-link-mid\"><span class=\"sh-link-title\">";
+            out += &(esc(table.get("customer_service").unwrap_or(&Value::Null)));
+            out += "</span><span class=\"sh-link-sub\">";
+            out += &(esc(table.get("live_chat_support").unwrap_or(&Value::Null)));
+            out += "</span></span>\n        <i class=\"fas fa-chevron-right sh-chev\"></i>\n      </a>\n      <a href=\"/chat\" class=\"sh-link-item\">\n        <span class=\"sh-link-icon\"><i class=\"fas fa-circle-question\"></i></span>\n        <span class=\"sh-link-mid\"><span class=\"sh-link-title\">";
+            out += &(esc(table.get("help_center").unwrap_or(&Value::Null)));
+            out += "</span><span class=\"sh-link-sub\">";
+            out += &(esc(table.get("help_and_guides").unwrap_or(&Value::Null)));
+            out += "</span></span>\n        <i class=\"fas fa-chevron-right sh-chev\"></i>\n      </a>\n      <a href=\"/notifications\" class=\"sh-link-item\">\n        <span class=\"sh-link-icon\"><i class=\"fas fa-envelope\"></i></span>\n        <span class=\"sh-link-mid\"><span class=\"sh-link-title\">";
+            out += &(esc(table.get("internal_messages").unwrap_or(&Value::Null)));
+            out += "</span><span class=\"sh-link-sub\">";
+            out += &(esc(table.get("your_notifications_messages").unwrap_or(&Value::Null)));
+            out += "</span></span>\n        <i class=\"fas fa-chevron-right sh-chev\"></i>\n      </a>\n      <a href=\"/profile/feedback\" class=\"sh-link-item\">\n        <span class=\"sh-link-icon\"><i class=\"fas fa-comment-dots\"></i></span>\n        <span class=\"sh-link-mid\"><span class=\"sh-link-title\">";
+            out += &(esc(table.get("suggestions").unwrap_or(&Value::Null)));
+            out += "</span><span class=\"sh-link-sub\">";
+            out += &(esc(table.get("give_feedback").unwrap_or(&Value::Null)));
+            out += "</span></span>\n        <i class=\"fas fa-chevron-right sh-chev\"></i>\n      </a>\n    </div>\n  </div>\n\n  <div class=\"sh-card\">\n    <div class=\"sh-card-title\"><i class=\"fas fa-circle-info dz78-1\"></i> ";
+            out += &(esc(table.get("faq_title").unwrap_or(&Value::Null)));
+            out += "</div>\n    <details class=\"sh-faq\"><summary>";
+            out += &(esc(table.get("faq_deposit_time_q").unwrap_or(&Value::Null)));
+            out += "</summary><div class=\"sh-faq-body\">";
+            out += &(esc(table.get("faq_deposit_time_a").unwrap_or(&Value::Null)));
+            out += "</div></details>\n    <details class=\"sh-faq\"><summary>";
+            out += &(esc(table.get("faq_withdraw_req_q").unwrap_or(&Value::Null)));
+            out += "</summary><div class=\"sh-faq-body\">";
+            out += &(esc(table.get("faq_withdraw_req_a").unwrap_or(&Value::Null)));
+            out += "</div></details>\n  </div>\n</div>\n\n<style nonce=\"";
+            out += &(esc(get(&l, "cspNonce")));
+            out += "\">\n  /* Inline style attributes migrated to classes (CSP style-src-attr\n     hardening). Every migrated declaration was proved cascade-equivalent:\n     see tools/cascade-check.js. */\n  .dz78-1 { color: var(--text-accent); }\n  /* Inline style attributes migrated to classes (CSP style-src-attr\n     hardening). Only declarations whose properties are free of any\n     !important rule in the site CSS were moved; otherwise such a rule\n     would suddenly start winning and change the layout. */\n  .im79-1 { width: 40px; }\n.sh-wrap { padding: 15px; padding-bottom: 100px; }\n.sh-topbar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }\n.sh-back { color: var(--text-main); text-decoration: none; width: 40px; height: 40px; background: rgba(255,255,255,0.05); border-radius: 50%; display: flex; align-items: center; justify-content: center; }\n.sh-title { color: var(--text-main); font-size: 17px; font-weight: 800; }\n.sh-card { background: var(--bg-card); border: 1px solid var(--border-glass); border-radius: 18px; padding: 12px 16px; margin-bottom: 14px; box-shadow: 0 6px 20px rgba(0,0,0,0.18); }\n.sh-card-title { color: var(--text-main); font-size: 14.5px; font-weight: 800; display: flex; align-items: center; gap: 8px; padding: 6px 2px 12px; }\n.sh-link-list { display: flex; flex-direction: column; }\n.sh-link-item { display: flex; align-items: center; gap: 12px; padding: 13px 4px; text-decoration: none; border-bottom: 1px solid var(--border-glass); }\n.sh-link-item:last-child { border-bottom: none; }\n.sh-link-icon { width: 38px; height: 38px; border-radius: 50%; background: rgba(245,158,11,0.12); color: var(--text-accent); display: flex; align-items: center; justify-content: center; font-size: 15px; flex-shrink: 0; }\n.sh-link-mid { flex: 1; display: flex; flex-direction: column; gap: 2px; }\n.sh-link-title { font-size: 13.5px; font-weight: 700; color: var(--text-main); }\n.sh-link-sub { font-size: 11px; color: var(--text-muted); }\n.sh-chev { font-size: 11px; color: var(--text-muted); }\n.sh-faq { border-bottom: 1px solid var(--border-glass); padding: 10px 2px; }\n.sh-faq:last-child { border-bottom: none; }\n.sh-faq summary { list-style: none; cursor: pointer; font-size: 13px; font-weight: 700; color: var(--text-main); }\n.sh-faq summary::-webkit-details-marker { display: none; }\n.sh-faq-body { font-size: 12.5px; color: var(--text-muted); margin-top: 8px; line-height: 1.6; }\nbody.light-mode .sh-card { background: #ffffff; border-color: rgba(0,0,0,0.05); }\nbody.light-mode .sh-link-title, body.light-mode .sh-card-title { color: #374151; }\n</style>\n\n";
+            out += &(render(root, "navbar", locals_json, lang, stamp));
+            out += "\n";
+            out += &(render(root, "bottom-nav", locals_json, lang, stamp));
+            out += "\n";
+            out
+        }
+        "profile-referral" => {
+
+            let en = get(&l, "lang").as_str() == Some("en");
+            let fmt_n = |v: Option<&Value>| locale_num(Some(&json!(js_num(v))), en);
+            let stats = get(&l, "stats");
+            let funnel = get(&l, "funnel");
+            let ns = get(stats, "nextStep");
+            let prog = get(stats, "program");
+            let share = get(&l, "share");
+            let ref_link = if truthy(share) { get(share, "link").clone() } else { Value::Null };
+            let mut out = String::new();
+            out += &(render(root, "head", locals_json, lang, stamp));
+            out += "\n<link rel=\"stylesheet\" href=\"/css/reward-pages.css\">\n<style nonce=\"";
+            out += &(esc(get(&l, "cspNonce")));
+            out += "\">\n  /* Inline style attributes migrated to classes (CSP style-src-attr\n     hardening). Every migrated declaration was proved cascade-equivalent:\n     see tools/cascade-check.js. */\n  .dz76-1 { padding: 16px; padding-bottom: 100px; max-width: 600px; margin: 0 auto; }\n  .dz76-2 { color: var(--text-main); text-decoration: none; font-size: 20px; }\n  .dz76-3 { color: var(--text-main); font-size: 18px; font-weight: bold; }\n  .dz76-4 { background: linear-gradient(135deg,#10b981,#06b6d4); border-radius: 16px; padding: 20px; margin-bottom: 16px; text-align: center; }\n  .dz76-5 { color: var(--text-main); font-size: 16px; font-weight: bold; margin-bottom: 4px; }\n  .dz76-6 { color: rgba(255,255,255,0.9); font-size: 13px; }\n  .dz76-7 { background: rgba(255,255,255,0.05); border-radius: 12px; padding: 14px; text-align: center; }\n  .dz76-8 { color: #f59e0b; font-size: 22px; font-weight: bold; }\n  .dz76-9 { color: var(--text-muted); font-size: 11px; margin-top: 4px; }\n  .dz76-10 { color: #10b981; font-size: 22px; font-weight: bold; }\n  .dz76-11 { color: var(--text-accent); font-size: 22px; font-weight: bold; }\n  .dz76-12 { background: rgba(245,158,11,0.1); border: 1px solid #f59e0b; border-radius: 12px; padding: 14px; margin-bottom: 16px; text-align: center; }\n  .dz76-13 { color: var(--text-main); font-size: 13px; }\n  .dz76-14 { color: #f59e0b; font-size: 24px; font-weight: bold; margin-top: 4px; }\n  .dz76-15 { background: rgba(255,255,255,0.05); border-radius: 16px; padding: 18px; margin-bottom: 14px; }\n  .dz76-16 { color: var(--text-muted); font-size: 13px; margin-bottom: 8px; }\n  .dz76-17 { flex: 1; background: rgba(255,255,255,0.1); border-radius: 8px; padding: 12px; color: #f59e0b; font-size: 18px; font-weight: bold; letter-spacing: 2px; text-align: center; }\n  .dz76-18 { background: var(--grad-primary); color: #fff; border: none; border-radius: 8px; padding: 12px 16px; cursor: pointer; }\n  .dz76-19 { background: rgba(255,255,255,0.05); border-radius: 16px; padding: 18px; margin-bottom: 16px; }\n  .dz76-20 { flex: 1; background: rgba(255,255,255,0.1); border-radius: 8px; padding: 10px; color: var(--text-main); font-size: 12px; word-break: break-all; }\n  .dz76-21 { background: #10b981; color: #fff; border: none; border-radius: 8px; padding: 12px 16px; cursor: pointer; }\n  .dz76-22 { color: var(--text-main); font-weight: bold; margin-bottom: 12px; }\n  .dz76-23 { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid rgba(255,255,255,0.05); }\n  .dz76-24 { color: var(--text-muted); font-size: 10px; }\n  .dz76-25 { color: #10b981; font-size: 11px; }\n  .dz76-26 { color: #f59e0b; font-size: 11px; }\n  .dz76-27 { color: var(--text-muted); font-size: 11px; }\n  .dz76-28 { color: var(--text-muted); font-size: 13px; text-align: center; padding: 10px; }\n  .dz76-29 { background: rgba(255,255,255,0.05); border-radius: 16px; padding: 18px; }\n  .dz76-30 { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid rgba(255,255,255,0.05); }\n  .dz76-31 { color: var(--text-main); font-size: 12px; }\n  .dz76-32 { color: #10b981; font-size: 14px; font-weight: bold; }\n  /* Inline style attributes migrated to classes (CSP style-src-attr\n     hardening). Only declarations whose properties are free of any\n     !important rule in the site CSS were moved; otherwise such a rule\n     would suddenly start winning and change the layout. */\n  .im77-1 { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }\n  .im77-2 { font-size: 40px; margin-bottom: 8px; }\n  .im77-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; margin-bottom: 16px; }\n  .im77-4 { display: flex; gap: 8px; align-items: center; }\n  .rf1-grid4 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 16px; }\n  .rf1-share { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }\n  .rf1-sbtn { display: block; text-align: center; background: rgba(255,255,255,0.1); color: var(--text-main); border-radius: 8px; padding: 10px; font-size: 13px; text-decoration: none; }\n</style>\n\n";
+            out += &(render(root, "navbar", locals_json, lang, stamp));
+            out += "\n";
+            out += "\n<div class=\"container dz76-1\">\n  ";
+            out += &(render(root, "flash", locals_json, lang, stamp));
+            out += "\n\n  <div class=\"im77-1\">\n    <a class=\"dz76-2\" href=\"/profile\" data-back>←</a>\n    <h1 class=\"dz76-3\">";
+            out += &(esc(table.get("invite_friends_title").unwrap_or(&Value::Null)));
+            out += "</h1>\n  </div>\n\n  <!-- আয়ের লক্ষ্য -->\n  <div class=\"eg-goal\">\n    <div class=\"im77-2\">🏆</div>\n    <h3>";
+            out += &(te("eg_title"));
+            out += "</h3>\n    <div class=\"eg-amt\">৳ ";
+            out += &(esc(&json!(fmt_n(stats.get("totalEarnings")))));
+            out += "</div>\n    <div class=\"dz76-5\">";
+            out += &(esc(table.get("refer_and_earn").unwrap_or(&Value::Null)));
+            out += "</div>\n    <div class=\"dz76-6\">";
+            out += &(te("ref_tagline"));
+            out += "</div>\n  </div>\n\n  <!-- ফানেল: ক্লিক → সাইন-আপ → ডিপোজিট -->\n  <div class=\"im77-3\" id=\"ref-funnel\">\n    <div class=\"dz76-7\">\n      <div class=\"dz76-8\" id=\"ref-funnel-clicks\">";
+            out += &(esc(&json!(fmt_n(funnel.get("clicks")))));
+            out += "</div>\n      <div class=\"dz76-9\">";
+            out += &(te("ref_funnel_clicks"));
+            out += "</div>\n    </div>\n    <div class=\"dz76-7\">\n      <div class=\"dz76-10\" id=\"ref-funnel-signups\">";
+            out += &(esc(&json!(fmt_n(funnel.get("signups")))));
+            out += "</div>\n      <div class=\"dz76-9\">";
+            out += &(te("ref_funnel_signups"));
+            out += "</div>\n    </div>\n    <div class=\"dz76-7\">\n      <div class=\"dz76-11\" id=\"ref-funnel-deposits\">";
+            out += &(esc(&json!(fmt_n(funnel.get("deposits")))));
+            out += "</div>\n      <div class=\"dz76-9\">";
+            out += &(te("ref_funnel_deposits"));
+            out += "</div>\n    </div>\n  </div>\n\n  <!-- পরিসংখ্যান -->\n  <div class=\"rf1-grid4\">\n    <div class=\"dz76-7 eg-tile eg-a\">\n      <div class=\"dz76-8\" id=\"ref-total\">";
+            out += &(esc(&json!(fmt_n(stats.get("totalReferrals")))));
+            out += "</div>\n      <div class=\"dz76-9\">";
+            out += &(esc(table.get("total_referrals").unwrap_or(&Value::Null)));
+            out += "</div>\n    </div>\n    <div class=\"dz76-7 eg-tile eg-b\">\n      <div class=\"dz76-10\" id=\"ref-success\">";
+            out += &(esc(&json!(fmt_n(stats.get("successfulReferrals")))));
+            out += "</div>\n      <div class=\"dz76-9\">";
+            out += &(esc(table.get("successful_referrals").unwrap_or(&Value::Null)));
+            out += "</div>\n    </div>\n    <div class=\"dz76-7 eg-tile eg-c\">\n      <div class=\"dz76-8\" id=\"ref-pending\">";
+            out += &(esc(&json!(fmt_n(Some(&json!(if truthy(get(stats, "pendingReferrals")) { js_num(stats.get("pendingReferrals")) } else { 0.0 }))))));
+            out += "</div>\n      <div class=\"dz76-9\">";
+            out += &(te("ref_pending_label"));
+            out += "</div>\n    </div>\n    <div class=\"dz76-7 eg-tile eg-d\">\n      <div class=\"dz76-11\" id=\"ref-earnings\">";
+            out += &(esc(&json!(fmt_n(stats.get("totalEarnings")))));
+            out += "</div>\n      <div class=\"dz76-9\">";
+            out += &(esc(table.get("total_earnings").unwrap_or(&Value::Null)));
+            out += "</div>\n    </div>\n  </div>\n\n  <!-- পরের ধাপ -->\n  ";
+            if truthy(ns) {
+            out += "\n  <div class=\"dz76-12\" id=\"ref-next-step\" data-state=\"";
+            out += &(esc(get(ns, "state")));
+            out += "\">\n    <div class=\"dz76-13\">";
+            out += &(te("ref_next_title"));
+            out += "</div>\n    <div class=\"dz76-9\">\n      ";
+            if get(ns, "state").as_str() == Some("max") {
+            out += "\n        ";
+            out += &(esc(&json!(js_replace(&t("ref_next_max"), "{bonus}", &fmt_n(ns.get("bonus"))))));
+            out += "\n      ";
+            } else if get(ns, "state").as_str() == Some("up") {
+            out += "\n        ";
+            out += &(esc(&json!(js_replace(&js_replace(&t("ref_next_up"), "{need}", &fmt_n(ns.get("needDeposit"))), "{bonus}", &fmt_n(ns.get("bonus"))))));
+            out += "\n      ";
+            } else {
+            out += "\n        ";
+            out += &(esc(&json!(js_replace(&js_replace(&t("ref_next_first"), "{need}", &fmt_n(ns.get("needDeposit"))), "{bonus}", &fmt_n(ns.get("bonus"))))));
+            out += "\n      ";
+            }
+            out += "\n    </div>\n  </div>\n  ";
+            }
+            out += "\n\n  ";
+            out += "\n  ";
+            out += "\n  <div class=\"dz76-12\" id=\"ref-program\">\n    ";
+            if truthy(prog) && get(prog, "mode").as_str() == Some("slab") {
+            out += "\n      <div class=\"dz76-13\">";
+            out += &(te("ref_slab_title"));
+            out += "</div>\n      ";
+            for sl in get(prog, "slabs").as_array().cloned().unwrap_or_default() { let sl = &sl;
+            out += "\n        <div class=\"dz76-23\">\n          <div class=\"dz76-9\">";
+            out += &(esc(&json!(if matches!(sl.get("max"), Some(Value::Null)) { js_replace(&t("ref_slab_plus"), "{from}", &fmt_n(sl.get("min"))) } else { js_replace(&js_replace(&t("ref_slab_range"), "{from}", &fmt_n(sl.get("min"))), "{to}", &fmt_n(sl.get("max"))) })));
+            out += "</div>\n          <div class=\"dz76-14\">";
+            out += &(esc(&json!(fmt_n(sl.get("amount")))));
+            out += " ";
+            out += &(te("ref_taka"));
+            out += "</div>\n        </div>\n      ";
+            }
+            out += "\n      <div class=\"dz76-9\">";
+            out += &(esc(&json!(js_replace(&t("ref_condition_min"), "{min}", &fmt_n(prog.get("minDeposit"))))));
+            out += "</div>\n      <div class=\"dz76-9\">";
+            out += &(esc(&json!(js_replace(&js_replace(&t("ref_turnover_note"), "{s}", &fmt_n(get(prog, "turnover").get("sports"))), "{c}", &fmt_n(get(prog, "turnover").get("casino"))))));
+            out += "</div>\n    ";
+            } else {
+            out += "\n      <div class=\"dz76-13\">";
+            out += &(esc(table.get("next_referral_reward").unwrap_or(&Value::Null)));
+            out += "</div>\n      <div class=\"dz76-14\">";
+            out += &(esc(&json!(match stats.get("nextBonus") { None | Some(Value::Null) => String::new(), v => format!("{} {}", fmt_n(v), t("ref_taka")) })));
+            out += "</div>\n      ";
+            if truthy(prog) {
+            out += "\n        <div class=\"dz76-9\">";
+            out += &(esc(&json!(js_replace(&t("ref_condition_min"), "{min}", &fmt_n(prog.get("minDeposit"))))));
+            out += "</div>\n        <div class=\"dz76-9\">";
+            out += &(esc(&json!(js_replace(&js_replace(&t("ref_turnover_note"), "{s}", &fmt_n(get(prog, "turnover").get("sports"))), "{c}", &fmt_n(get(prog, "turnover").get("casino"))))));
+            out += "</div>\n      ";
+            }
+            out += "\n    ";
+            }
+            out += "\n    <div class=\"dz76-9\">";
+            out += &(te("ref_first_deposit_info"));
+            out += "</div>\n  </div>\n\n  <!-- রেফারেল লিংক -->\n  <div class=\"dz76-19\">\n    <div class=\"dz76-16\">";
+            out += &(esc(table.get("your_referral_link").unwrap_or(&Value::Null)));
+            out += "</div>\n    <div class=\"im77-4\">\n      <div class=\"dz76-20\" id=\"ref-link\">";
+            out += &(esc(&json!(or(&ref_link, "N/A"))));
+            out += "</div>\n      <button class=\"dz76-18\" data-referral-action=\"copy\">";
+            out += &(esc(table.get("copy_short").unwrap_or(&Value::Null)));
+            out += "</button>\n    </div>\n    ";
+            if truthy(share) {
+            out += "\n    <div class=\"dz76-9\">";
+            out += &(te("ref_share_via"));
+            out += "</div>\n    <div class=\"rf1-share\">\n      <a class=\"rf1-sbtn\" id=\"ref-share-whatsapp\" href=\"";
+            out += &(esc(get(share, "whatsapp")));
+            out += "\" target=\"_blank\" rel=\"noopener noreferrer\">WhatsApp</a>\n      <a class=\"rf1-sbtn\" id=\"ref-share-telegram\" href=\"";
+            out += &(esc(get(share, "telegram")));
+            out += "\" target=\"_blank\" rel=\"noopener noreferrer\">Telegram</a>\n      <a class=\"rf1-sbtn\" id=\"ref-share-facebook\" href=\"";
+            out += &(esc(get(share, "facebook")));
+            out += "\" target=\"_blank\" rel=\"noopener noreferrer\">Facebook</a>\n      <a class=\"rf1-sbtn\" id=\"ref-share-messenger\" href=\"";
+            out += &(esc(get(share, "messenger")));
+            out += "\" rel=\"noopener noreferrer\">Messenger</a>\n    </div>\n    <button class=\"dz76-21\" data-referral-action=\"share\">";
+            out += &(esc(table.get("share").unwrap_or(&Value::Null)));
+            out += "</button>\n    ";
+            }
+            out += "\n  </div>\n\n  <!-- আমার টিম -->\n  <div class=\"dz76-19\">\n    <div class=\"dz76-22\">";
+            out += &(esc(table.get("my_team").unwrap_or(&Value::Null)));
+            out += "</div>\n    ";
+            if get(stats, "team").as_array().is_some_and(|a| !a.is_empty()) {
+            out += "\n      ";
+            for member in get(stats, "team").as_array().cloned().unwrap_or_default() { let member = &member;
+            out += "\n        <div class=\"dz76-23\">\n          <div>\n            <div class=\"dz76-13\">";
+            out += &(esc(get(member, "username")));
+            out += "</div>\n            <div class=\"dz76-24\">";
+            out += &(esc(&json!(locale_day(member.get("created_at"), en))));
+            out += "</div>\n          </div>\n          <div>\n            ";
+            if truthy(get(member, "signup_bonus_paid")) && !truthy(get(member, "bonus_held")) {
+            out += "\n              <span class=\"dz76-25\">";
+            out += &(te("ref_status_bonus_received"));
+            out += "</span>\n            ";
+            } else {
+            out += "\n              <span class=\"dz76-27\">";
+            out += &(te("ref_status_pending"));
+            out += "</span>\n            ";
+            }
+            out += "\n          </div>\n        </div>\n      ";
+            }
+            out += "\n    ";
+            } else {
+            out += "\n      <div class=\"dz76-28\">";
+            out += &(esc(table.get("no_referrals_yet").unwrap_or(&Value::Null)));
+            out += "</div>\n    ";
+            }
+            out += "\n  </div>\n\n  <!-- আয়ের হিস্ট্রি -->\n  <div class=\"dz76-29\">\n    <div class=\"dz76-22\">";
+            out += &(esc(table.get("earnings_history").unwrap_or(&Value::Null)));
+            out += "</div>\n    ";
+            if get(stats, "history").as_array().is_some_and(|a| !a.is_empty()) {
+            out += "\n      ";
+            for h in get(stats, "history").as_array().cloned().unwrap_or_default() { let h = &h;
+            out += "\n        <div class=\"dz76-30\">\n          <div>\n            <div class=\"dz76-31\">\n              ";
+            out += &(esc(&json!(match get(h, "reason").as_str() { Some("signup") | Some("first_deposit") => format!("🎁 {}", t("ref_signup_bonus")), Some("loss_commission") => format!("💸 {}", t("ref_deposit_rate_commission")), _ => format!("💸 {}", js_replace(&t("ref_commission"), "{level}", &string_of(h.get("level")))) })));
+            out += "\n            </div>\n            <div class=\"dz76-24\">\n              ";
+            out += &(esc(&json!(or(get(h, "from_username"), &t("ref_user")))));
+            out += " · ";
+            out += &(esc(&json!(locale_day(h.get("created_at"), en))));
+            out += "\n            </div>\n          </div>\n          <div class=\"dz76-32\">+";
+            out += &(esc(&json!(fmt_n(h.get("amount")))));
+            out += "</div>\n        </div>\n      ";
+            }
+            out += "\n    ";
+            } else {
+            out += "\n      <div class=\"dz76-28\">";
+            out += &(esc(table.get("no_earnings_yet").unwrap_or(&Value::Null)));
+            out += "</div>\n    ";
+            }
+            out += "\n  </div>\n</div>\n\n<script type=\"application/json\" id=\"profile-referralConfig\">";
+            out += &(json_safe(json!({"referralCode": get(get(&l, "user"), "referral_code"), "baseUrl": get(&l, "baseUrl"), "link": ref_link})));
+            out += "</script>\n<script src=\"/js/views/profile-referral.js\"></script>\n</body></html>\n";
+            out
+        }
+        _ => return None,
+    })
+}
+
+}
+
+pub(crate) mod night5_sports {
+//! views_sports পেজ — native Rust rendering (আগে views/*.ejs ছিল)। partials::render থেকে ডাকা হয়।
+use super::super::*;
+use serde_json::{json, Value};
+use std::path::Path;
+
+#[inline(never)]
+#[allow(unused_variables)]
+pub(crate) fn page(root: &Path, name: &str, l: &Value, locals_json: &str, lang: &str, stamp: &str,
+                     table: &Value, t: &dyn Fn(&str) -> String, te: &dyn Fn(&str) -> String) -> Option<String> {
+    let l = l.clone();
+    Some(match name {
+        "sports-index" => {
+
+            let mut out = String::new();
+            out += &(render(root, "head", locals_json, lang, stamp));
+            out += "\n\n<!-- ==========================================================================\n     Sports Hub — রেফারেন্স স্ক্রিনশট (স্ক্রিন ৩) অনুযায়ী।\n     ডেটা আসে বিদ্যমান /matches/api/live এন্ডপয়েন্ট থেকে — কোনো বানানো ম্যাচ,\n     স্কোর বা odds দেখানো হয় না। matches টেবিলে odds কলাম নেই, তাই odds সারি\n     শুধু তখনই রেন্ডার হয় যখন API সত্যিই odds পাঠায়; নইলে \"বিস্তারিত\" লিংক।\n     ========================================================================== -->\n<style nonce=\"";
+            out += &(esc(get(&l, "cspNonce")));
+            out += "\">\n  .sp-topbar {\n    position: sticky; top: 0; z-index: 50;\n    display: flex; align-items: center; gap: 10px;\n    height: 52px; padding: 0 12px;\n    background: var(--bg-dark); border-bottom: 1px solid var(--border-glass);\n  }\n  .sp-topbar__back, .sp-topbar__act {\n    width: 34px; height: 34px; flex: 0 0 auto;\n    display: flex; align-items: center; justify-content: center;\n    background: none; border: none; cursor: pointer;\n    color: var(--text-main); font-size: 17px; text-decoration: none;\n  }\n  .sp-topbar__title {\n    flex: 1; text-align: center; font-size: 16px; font-weight: 700;\n    color: var(--text-main); margin: 0;\n  }\n\n  .sp-tabs {\n    display: flex; gap: 8px; overflow-x: auto;\n    padding: 10px 12px; scrollbar-width: none;\n    border-bottom: 1px solid var(--border-glass);\n  }\n  .sp-tabs::-webkit-scrollbar { display: none; }\n  .sp-tab {\n    flex: 0 0 auto; padding: 7px 15px; border-radius: 999px;\n    background: var(--bg-surface); border: 1px solid var(--border-glass);\n    color: var(--text-muted); font-size: 12.5px; font-weight: 600;\n    text-decoration: none; white-space: nowrap; cursor: pointer;\n  }\n  .sp-tab.active {\n    background: var(--red); border-color: var(--red);\n    color: #fff !important; -webkit-text-fill-color: #fff !important;\n  }\n\n  .sp-section-head { display: flex; align-items: center; gap: 10px; padding: 14px 12px 8px; }\n  .sp-live-chip {\n    display: inline-flex; align-items: center; gap: 5px;\n    color: var(--red-text) !important; -webkit-text-fill-color: var(--red-text) !important;\n    font-size: 12px; font-weight: 800; letter-spacing: .6px;\n  }\n  .sp-live-chip::before {\n    content: ''; width: 7px; height: 7px; border-radius: 50%;\n    background: var(--red); animation: livedot 1.4s ease-in-out infinite;\n  }\n  @keyframes livedot { 0%,100% { opacity: 1; transform: scale(1); } 50% { opacity: .3; transform: scale(1.4); } }\n  .sp-section-title { font-size: 13px; font-weight: 700; color: var(--text-main); margin: 0; }\n  .sp-section-head .sp-divider { width: 1px; height: 13px; background: var(--border-glass); }\n\n  .sp-list { display: flex; flex-direction: column; gap: 10px; padding: 0 12px 8px; }\n\n  .sp-match {\n    display: block; text-decoration: none;\n    background: var(--bg-surface); border: 1px solid var(--border-glass);\n    border-radius: 12px; overflow: hidden;\n  }\n  .sp-match__head { display: flex; align-items: center; justify-content: space-between; padding: 10px 12px 8px; }\n  .sp-match__league { font-size: 11.5px; font-weight: 700; color: var(--text-main); }\n  .sp-match__state { font-size: 11px; font-weight: 800; color: var(--red-text) !important; -webkit-text-fill-color: var(--red-text) !important; }\n  .sp-match__state.is-upcoming { color: var(--text-muted) !important; -webkit-text-fill-color: var(--text-muted) !important; font-weight: 600; }\n\n  .sp-match__teams { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; padding: 0 12px 10px; }\n  .sp-team { display: flex; align-items: center; gap: 8px; min-width: 0; }\n  .sp-team.away { justify-content: flex-end; }\n  .sp-team__name { font-size: 12.5px; font-weight: 600; color: var(--text-main); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }\n  .sp-score { font-size: 15px; font-weight: 800; color: var(--text-main); white-space: nowrap; padding: 0 6px; }\n  .sp-score.is-time { font-size: 11.5px; font-weight: 600; color: var(--text-muted) !important; -webkit-text-fill-color: var(--text-muted) !important; }\n\n  .sp-odds { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 0 10px 10px; }\n  .sp-odd {\n    display: flex; align-items: center; justify-content: space-between;\n    padding: 8px 10px; border-radius: 8px;\n    background: var(--bg-surface-elevated); border: 1px solid var(--border-glass);\n    font-size: 12px; font-weight: 700; color: var(--text-main);\n  }\n  .sp-odd span:first-child { color: var(--text-muted) !important; -webkit-text-fill-color: var(--text-muted) !important; font-weight: 600; }\n\n  .sp-cta {\n    display: block; margin: 0 10px 10px; padding: 9px;\n    text-align: center; border-radius: 8px;\n    background: rgba(0, 143, 90, .14); border: 1px solid var(--secondary);\n    color: var(--secondary) !important; -webkit-text-fill-color: var(--secondary) !important;\n    font-size: 12px; font-weight: 700; text-decoration: none;\n  }\n\n  .sp-empty { padding: 28px 16px; text-align: center; color: var(--text-muted) !important; -webkit-text-fill-color: var(--text-muted) !important; font-size: 12.5px; }\n  .sp-skeleton { height: 92px; border-radius: 12px; background: var(--bg-surface); opacity: .55; }\n\n  .sp-cats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; padding: 8px 12px 24px; }\n  .sp-cat {\n    display: flex; align-items: center; gap: 10px; text-decoration: none;\n    background: var(--bg-surface); border: 1px solid var(--border-glass);\n    border-radius: 12px; padding: 14px 12px;\n  }\n  .sp-cat img { width: 34px; height: 34px; }\n  .sp-cat b { display: block; font-size: 13px; color: var(--text-main); }\n  .sp-cat small { font-size: 10.5px; color: var(--text-muted) !important; -webkit-text-fill-color: var(--text-muted) !important; }\n</style>\n\n<div class=\"sp-topbar\">\n  <a href=\"/\" class=\"sp-topbar__back\" aria-label=\"";
+            out += &(esc(table.get("nav_home").unwrap_or(&Value::Null)));
+            out += "\"><i class=\"fas fa-arrow-left\"></i></a>\n  <h1 class=\"sp-topbar__title\">";
+            out += &(esc(table.get("nav_sports").unwrap_or(&Value::Null)));
+            out += "</h1>\n  <button type=\"button\" class=\"sp-topbar__act\" id=\"spFilterBtn\" aria-label=\"";
+            out += &(esc(table.get("all").unwrap_or(&Value::Null)));
+            out += "\"><i class=\"fas fa-filter\"></i></button>\n  <a href=\"/matches\" class=\"sp-topbar__act\" aria-label=\"";
+            out += &(esc(table.get("view_all").unwrap_or(&Value::Null)));
+            out += "\"><i class=\"fas fa-search\"></i></a>\n</div>\n\n<div class=\"sp-tabs\" id=\"spTabs\" role=\"tablist\">\n  <button type=\"button\" class=\"sp-tab active\" data-filter=\"all\">";
+            out += &(esc(table.get("all").unwrap_or(&Value::Null)));
+            out += "</button>\n  <button type=\"button\" class=\"sp-tab\" data-filter=\"live\">";
+            out += &(esc(table.get("cat_live").unwrap_or(&Value::Null)));
+            out += "</button>\n  <button type=\"button\" class=\"sp-tab\" data-filter=\"football\">";
+            out += &(esc(table.get("cat_football").unwrap_or(&Value::Null)));
+            out += "</button>\n  <button type=\"button\" class=\"sp-tab\" data-filter=\"cricket\">";
+            out += &(esc(table.get("cat_cricket").unwrap_or(&Value::Null)));
+            out += "</button>\n</div>\n\n<div class=\"sp-section-head\">\n  <span class=\"sp-live-chip\">";
+            out += &(te("md_live"));
+            out += "</span>\n  <span class=\"sp-divider\"></span>\n  <h2 class=\"sp-section-title\">";
+            out += &(esc(table.get("live_matches").unwrap_or(&Value::Null)));
+            out += "</h2>\n</div>\n<div class=\"sp-list\" id=\"spLive\">\n  <div class=\"sp-skeleton\"></div>\n  <div class=\"sp-skeleton\"></div>\n</div>\n\n<div class=\"sp-section-head\">\n  <h2 class=\"sp-section-title\">";
+            out += &(esc(table.get("matches_upcoming_title").unwrap_or(&Value::Null)));
+            out += "</h2>\n</div>\n<div class=\"sp-list\" id=\"spUpcoming\">\n  <div class=\"sp-skeleton\"></div>\n</div>\n\n<div class=\"sp-cats\">\n  <a href=\"/matches/football\" class=\"sp-cat\">\n    <img src=\"/images/sports/football.svg\" alt=\"\" aria-hidden=\"true\" loading=\"lazy\" width=\"96\" height=\"96\">\n    <span><b>";
+            out += &(esc(table.get("cat_football").unwrap_or(&Value::Null)));
+            out += "</b><small>";
+            out += &(esc(table.get("live_matches").unwrap_or(&Value::Null)));
+            out += "</small></span>\n  </a>\n  <a href=\"/matches/cricket\" class=\"sp-cat\">\n    <img src=\"/images/sports/cricket.svg\" alt=\"\" aria-hidden=\"true\" loading=\"lazy\" width=\"96\" height=\"96\">\n    <span><b>";
+            out += &(esc(table.get("cat_cricket").unwrap_or(&Value::Null)));
+            out += "</b><small>";
+            out += &(esc(table.get("live_matches").unwrap_or(&Value::Null)));
+            out += "</small></span>\n  </a>\n  ";
+            if l.get("features").is_none() || truthy(get(get(&l, "features"), "tournaments")) {
+            out += "\n  <a href=\"/tournaments\" class=\"sp-cat\">\n    <img src=\"/images/sports/tournament.svg\" alt=\"\" aria-hidden=\"true\" loading=\"lazy\" width=\"96\" height=\"96\">\n    <span><b>";
+            out += &(esc(table.get("cat_tournaments").unwrap_or(&Value::Null)));
+            out += "</b><small>";
+            out += &(esc(table.get("cat_leaderboard").unwrap_or(&Value::Null)));
+            out += "</small></span>\n  </a>\n  ";
+            }
+            out += "\n  <a href=\"/matches\" class=\"sp-cat\">\n    <img src=\"/images/sports/live.svg\" alt=\"\" aria-hidden=\"true\" loading=\"lazy\" width=\"96\" height=\"96\">\n    <span><b>";
+            out += &(esc(table.get("cat_live_matches").unwrap_or(&Value::Null)));
+            out += "</b><small>";
+            out += &(esc(table.get("all").unwrap_or(&Value::Null)));
+            out += "</small></span>\n  </a>\n</div>\n\n<script type=\"application/json\" id=\"sports-indexConfig\">";
+            out += &(json_safe(json!({"currentPage": if matches!(get(&l, "currentPage").as_str(), Some("football") | Some("cricket")) { get(&l, "currentPage").clone() } else { json!("all") }, "noMatches": table.get("no_matches_found").cloned().unwrap_or(Value::Null), "viewAll": table.get("view_all").cloned().unwrap_or(Value::Null)})));
+            out += "</script>\n<script src=\"/js/views/sports-index.js\"></script>\n\n";
+            out += &(render(root, "partials-footer", locals_json, lang, stamp));
+            out += "\n";
+            out += &(render(root, "bottom-nav", locals_json, lang, stamp));
+            out += "\n";
+            out += "\n";
+            out += &(render(root, "partials-floating-promo", locals_json, lang, stamp));
+            out += "\n</body></html>\n";
+            out
+        }
+        "match-detail" => {
+
+            let m = get(&l, "match");
+            let teams = get(m, "teams").as_array().cloned().unwrap_or_default();
+            let team_a = if truthy(get(m, "teams")) { teams.first().cloned().unwrap_or(Value::Null) }
+                else { table.get("team_a").cloned().unwrap_or(Value::Null) };
+            let team_b = if truthy(get(m, "teams")) { teams.get(1).cloned().unwrap_or(Value::Null) }
+                else { table.get("team_b").cloned().unwrap_or(Value::Null) };
+            let status_lc = or(get(m, "status"), "").to_lowercase();
+            let is_live = status_lc.contains("live") || status_lc.contains("running")
+                || status_lc.as_bytes().windows(7).any(|w| &w[..2] == b"in" && &w[3..] == b"play");
+            let logo_ok = |v: &Value| -> bool {
+                let s = text(v);
+                let Some(rest) = s.strip_prefix("/images/teams/") else { return false };
+                let Some((stem, ext)) = rest.rsplit_once('.') else { return false };
+                stem.len() == 32 && stem.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+                    && ["png", "jpg", "gif", "webp"].contains(&ext) };
+            let mv = get(&l, "marketView");
+            let fmt_vol = |v: Option<&Value>| -> String {
+                match v { None | Some(Value::Null) => "–".into(), Some(x) => {
+                    let n = js_num(Some(x));
+                    if n >= 1e6 { format!("{:.1}M", n / 1e6) }
+                    else if n >= 1e3 { format!("{:.1}k", n / 1e3) }
+                    else { num_str(n.round()) } } } };
+            let mut out = String::new();
+            out += &(render(root, "head", locals_json, lang, stamp));
+            out += "\n";
+            out += &(render(root, "navbar", locals_json, lang, stamp));
+            out += "\n\n<style nonce=\"";
+            out += &(esc(get(&l, "cspNonce")));
+            out += "\">\n  /* Inline style attributes migrated to classes (CSP style-src-attr\n     hardening). Every migrated declaration was proved cascade-equivalent:\n     see tools/cascade-check.js. */\n  .dz83-1 { padding-top: 14px; padding-bottom: 90px; }\n  .dz83-2 { padding: 16px; margin: 20px 0; }\n  .dz83-3 { color: var(--text-accent); }\n  .dz83-4 { padding: 50px 20px; }\n  .dz83-5 { font-size: 40px; margin-bottom: 12px; }\n  .dz83-6 { font-size: 16px; font-weight: 600; }\n  .dz83-7 { color: var(--text-muted); }\n  .dz83-8 { margin-top: 20px; padding-top: 16px; border-top: 1px dashed #334155; }\n  .dz83-9 { border-radius: 8px; padding: 10px 20px; }\n  .pulse-live { animation: pulselive 1.5s ease-in-out infinite; }\n  @keyframes pulselive { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }\n\n  /* ===== Match detail: theme-independent colours (বাংলাদেশ গ্রিন থিমে কালো লেখা মিশে যেত) ===== */\n  .md-back {\n    display: inline-flex; align-items: center; gap: 6px;\n    color: #fff !important; text-decoration: none; font-weight: 600; font-size: 14px;\n    background: rgba(255,255,255,.14); border: 1px solid rgba(255,255,255,.22);\n    padding: 8px 14px; border-radius: 999px; margin-bottom: 12px;\n  }\n  .md-back:active { background: rgba(255,255,255,.26); }\n\n  .md-score {\n    background: linear-gradient(160deg, #0f172a 0%, #1e293b 100%);\n    border: 1px solid #334155; border-radius: 16px; overflow: hidden;\n    margin-bottom: 16px; color: #f8fafc;\n  }\n  .md-score-top {\n    display: flex; align-items: center; justify-content: space-between; gap: 8px;\n    padding: 10px 16px; background: rgba(0,0,0,.28);\n    font-size: 12px; font-weight: 700; letter-spacing: .4px; text-transform: uppercase; color: #cbd5e1;\n  }\n  .md-league { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }\n  .md-badge { flex-shrink: 0; padding: 3px 10px; border-radius: 999px; font-size: 11px; font-weight: 800; }\n  .md-badge-live { background: #dc2626; color: #fff; }\n  .md-badge-up { background: #334155; color: #e2e8f0; }\n  .md-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #fff; margin-right: 5px; }\n  .md-teams { padding: 6px 16px 12px; }\n  .md-team-row {\n    display: flex; align-items: center; gap: 12px; padding: 12px 0;\n    border-bottom: 1px solid rgba(148,163,184,.18);\n  }\n  .md-team-row:last-child { border-bottom: 0; }\n  .md-shirt {\n    width: 38px; height: 38px; border-radius: 50%; flex-shrink: 0;\n    display: flex; align-items: center; justify-content: center;\n    font-weight: 800; font-size: 15px; color: #fff;\n  }\n  .md-shirt-a { background: #2563eb; }\n  .md-shirt-b { background: #ea580c; }\n  .md-logo { object-fit: contain; background: #fff; border-radius: 50%; padding: 2px; }\n  .md-team-name { flex: 1; font-size: 17px; font-weight: 700; color: #f8fafc; min-width: 0; }\n  .md-team-score { font-size: 20px; font-weight: 800; color: #fff; font-variant-numeric: tabular-nums; }\n  .md-overs { padding: 0 16px 14px; font-size: 13px; color: #94a3b8; }\n  .md-status { padding: 0 16px 14px; font-size: 13px; font-weight: 600; color: #fbbf24; }\n\n  .market-box {\n    background: #1f2937; border-radius: 14px; margin-bottom: 14px;\n    overflow: hidden; border: 1px solid #334155;\n  }\n  .market-header {\n    padding: 13px 16px; background: #111827; font-weight: 800; font-size: 15px;\n    color: #fbbf24; display: flex; align-items: center; gap: 8px;\n  }\n  .market-row {\n    display: flex; align-items: center; gap: 12px;\n    padding: 12px 16px; border-top: 1px solid #334155; background: #1f2937;\n  }\n  .market-team { flex: 1; font-size: 16px; font-weight: 700; color: #f8fafc; min-width: 0; }\n  .odds {\n    padding: 12px 16px; border-radius: 10px; font-weight: 800; font-size: 17px;\n    min-width: 88px; text-align: center; cursor: pointer; user-select: none;\n    transition: transform .08s ease, filter .15s ease;\n  }\n  .odds:active { transform: scale(.95); }\n  /* Back = নীল, Lay = গোলাপী (এক্সচেঞ্জ সাইটের প্রচলিত রঙ) */\n  .back { background: #72bbef; color: #0b2540; }\n  .back:hover { filter: brightness(1.06); }\n  .lay { background: #faa9ba; color: #4a0d1c; }\n  .lay:hover { filter: brightness(1.06); }\n\n  .md-empty { background: #1f2937; border: 1px solid #334155; border-radius: 14px; color: #f8fafc; }\n  .md-empty .dz83-7 { color: #94a3b8; }\n\n  /* ===== ট্যাব ===== */\n  .md-tabs {\n    display: flex; gap: 6px; overflow-x: auto; padding: 4px 2px 10px; margin-bottom: 4px;\n    -webkit-overflow-scrolling: touch; scrollbar-width: none;\n  }\n  .md-tabs::-webkit-scrollbar { display: none; }\n  .md-tab {\n    flex-shrink: 0; border: 1px solid rgba(255,255,255,.25); background: rgba(0,0,0,.25);\n    color: #fff; font-weight: 700; font-size: 13px; padding: 8px 16px; border-radius: 999px; cursor: pointer;\n  }\n  .md-tab.active { background: #f59e0b; border-color: #f59e0b; color: #111; }\n\n  /* ===== মার্কেট কার্ড: ভাঁজযোগ্য, রানার গ্রিড ===== */\n  .market-box.hidden-by-tab { display: none; }\n  .market-header { cursor: pointer; justify-content: space-between; user-select: none; }\n  .market-header .mh-title { display: flex; align-items: center; gap: 8px; min-width: 0; line-height: 1.3; }\n  .market-header .mh-toggle { flex-shrink: 0; font-size: 18px; color: #94a3b8; transition: transform .2s; }\n  .market-box.collapsed .mh-toggle { transform: rotate(-90deg); }\n  .market-box.collapsed .market-body { display: none; }\n  .market-grid { display: grid; gap: 1px; background: #334155; }\n  .market-grid.cols-2 { grid-template-columns: 1fr 1fr; }\n  .market-grid.cols-3 { grid-template-columns: 1fr 1fr 1fr; }\n  .market-grid.cols-1 { grid-template-columns: 1fr; }\n  .market-cell {\n    background: #1f2937; color: #f8fafc; padding: 12px 10px; text-align: center; cursor: pointer;\n    display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0;\n    transition: background .15s;\n  }\n  .market-cell:active { background: #273449; }\n  .market-cell .mc-label { font-size: 13px; font-weight: 700; color: #e2e8f0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }\n  .market-cell .odds { min-width: 0; width: 100%; padding: 10px 0; font-size: 16px; }\n  .market-cell.selected { background: #14532d; }\n  /* Lay cell, odds flash, suspension */\n  .market-cell .odds.lay { background: #f4a6b8; color: #111; margin-top: 4px; }\n  .market-cell .odds { transition: background-color .35s ease, color .35s ease; }\n  .odds.flash-up { background: #16a34a !important; color: #fff !important; }\n  .odds.flash-down { background: #dc2626 !important; color: #fff !important; }\n  .market-cell.runner-suspended, .market-box.market-suspended .market-cell, .odds.price-unavailable {\n    opacity: .4; filter: grayscale(1); pointer-events: none; cursor: not-allowed;\n  }\n  .market-box.market-suspended .market-header::after { content: 'SUSPENDED'; font-size: 10px; font-weight: 800; color: #f87171; margin-left: 8px; }\n  /* Suspension overlay: blurs the market body and blocks clicks while the market is suspended */\n  .market-body { position: relative; }\n  .susp-overlay { display: none; position: absolute; inset: 0; z-index: 5; align-items: center; justify-content: center;\n    background: rgba(15,23,42,.55); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); }\n  .susp-overlay span { color: #f87171; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }\n  .market-box.market-suspended .susp-overlay { display: flex; }\n  /* On-screen numeric keypad */\n  .bs-keypad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 8px 0; }\n  .bs-key { border: 0; border-radius: 8px; padding: 12px 0; font-size: 18px; font-weight: 700; background: #1f2937; color: #fff; }\n  .bs-key:active { background: #374151; }\n  .bs-key-fn { background: #334155; }\n  .bs-side-tag { font-size: 11px; font-weight: 800; padding: 2px 6px; border-radius: 4px; margin-right: 6px; background: #1e3a5f; color: #fff; }\n  /* My Bets rows */\n  .mb-item { padding: 10px 14px; border-bottom: 1px solid #1f2937; font-size: 13px; }\n  .mb-top { display: flex; gap: 8px; align-items: center; }\n  .mb-match { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }\n  .mb-side { font-size: 10px; font-weight: 800; padding: 2px 6px; border-radius: 4px; background: #1e3a5f; color: #fff; }\n  .mb-side-lay { background: #9d174d; }\n  .mb-status { font-size: 11px; font-weight: 700; }\n  .mb-won .mb-status { color: #4ade80; } .mb-lost .mb-status { color: #f87171; } .mb-void .mb-status { color: #fbbf24; }\n  .mb-sel { color: #94a3b8; margin: 4px 0; }\n  .mb-figs { display: flex; gap: 14px; flex-wrap: wrap; } .mb-figs small { display: block; color: #94a3b8; font-size: 10px; }\n  .mb-note { padding: 18px; text-align: center; color: #94a3b8; } .mb-err { color: #f87171; }\n  .mb-more { display: block; margin: 10px auto; padding: 8px 18px; border: 0; border-radius: 16px; background: #1f2937; color: #fff; }\n  .bs-return[hidden] { display: none; }\n  /* SUSPEND overlay: blurred, unclickable */\n  .market-cell { position: relative; }\n  .market-cell.runner-suspended::after, .market-box.market-suspended .market-cell::after {\n    content: 'SUSPEND'; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;\n    background: rgba(15,23,42,.55); backdrop-filter: blur(2px); color: #f87171; font-size: 11px; font-weight: 800; letter-spacing: 1px;\n  }\n  .vol { display: block; font-size: 10px; color: #94a3b8; min-height: 12px; line-height: 12px; }\n  /* Live scoreboard */\n  .lb { background: #111827; border: 1px solid #1f2937; border-radius: 12px; padding: 12px; margin: 10px 0; color: #e5e7eb; }\n  .lb:empty { display: none; }\n  .lb-main { font-size: 22px; font-weight: 800; color: #fbbf24; }\n  .lb-sub { font-size: 12px; color: #94a3b8; margin-left: 8px; font-weight: 600; }\n  .lb table { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 8px; }\n  .lb th { color: #64748b; font-weight: 600; text-align: right; padding: 2px 4px; }\n  .lb td { text-align: right; padding: 3px 4px; }\n  .lb th:first-child, .lb td:first-child { text-align: left; }\n  .lb .strike td:first-child::after { content: ' *'; color: #fbbf24; }\n  .lb-balls { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; align-items: center; }\n  .lb-ball { width: 28px; height: 28px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 800; background: #1f2937; color: #e5e7eb; }\n  .lb-ball.b4 { background: #2563eb; color: #fff; } .lb-ball.b6 { background: #16a34a; color: #fff; } .lb-ball.bW { background: #dc2626; color: #fff; }\n  .lb-pill { display: inline-block; padding: 2px 10px; border-radius: 999px; background: #dc2626; color: #fff; font-size: 12px; font-weight: 800; }\n  .lb-mom { height: 6px; background: #7c2d12; border-radius: 3px; margin-top: 10px; overflow: hidden; }\n  .lb-mom > i { display: block; height: 100%; background: #0ea5e9; transition: width .6s ease; }\n  /* Keypad */\n  .bs-kp-toggle { background: none; border: 0; color: #93c5fd; font-size: 12px; font-weight: 700; margin: 0 0 8px; cursor: pointer; }\n  .bs-keypad { display: none; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 12px; }\n  .bs-keypad.open { display: grid; }\n  .bs-key { padding: 12px 0; border-radius: 8px; border: 1px solid #334155; background: #1e293b; color: #f8fafc; font-size: 18px; font-weight: 700; cursor: pointer; }\n  .bs-key:active { background: #334155; }\n  /* My Bets drawer */\n  .mb-fab { position: fixed; right: 12px; bottom: 84px; z-index: 900; padding: 10px 16px; border-radius: 999px; border: 0; background: #f59e0b; color: #111; font-weight: 800; cursor: pointer; box-shadow: 0 4px 14px rgba(0,0,0,.4); }\n  .mb-count { background: #111; color: #fbbf24; border-radius: 9px; padding: 0 6px; font-size: 11px; margin-left: 4px; }\n  .mb-count:empty { display: none; }\n  .mb-drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(420px, 100%); z-index: 1100; background: #0f172a; color: #e5e7eb; transform: translateX(100%); transition: transform .25s ease; display: flex; flex-direction: column; box-shadow: -6px 0 20px rgba(0,0,0,.5); }\n  .mb-drawer.open { transform: translateX(0); }\n  .mb-head { display: flex; justify-content: space-between; align-items: center; padding: 14px; border-bottom: 1px solid #1f2937; font-size: 16px; }\n  .mb-head button { background: none; border: 0; color: #e5e7eb; font-size: 24px; cursor: pointer; }\n  .mb-list { overflow-y: auto; padding: 10px; flex: 1; }\n  .mb-card { background: #1e293b; border-radius: 10px; padding: 10px; margin-bottom: 8px; border-left: 4px solid #64748b; font-size: 12px; }\n  .mb-card.back { border-left-color: #3b82f6; } .mb-card.lay { border-left-color: #f4a6b8; }\n  .mb-row { display: flex; justify-content: space-between; gap: 8px; margin-top: 3px; color: #94a3b8; }\n  .mb-row b { color: #e5e7eb; }\n  .mb-title { font-weight: 800; font-size: 13px; color: #f8fafc; }\n  .mb-st { padding: 1px 8px; border-radius: 8px; font-weight: 800; font-size: 11px; }\n  .mb-st.pending { background: #78350f; color: #fbbf24; } .mb-st.won { background: #14532d; color: #4ade80; } .mb-st.lost { background: #7f1d1d; color: #fca5a5; }\n  .md-tab-empty { display: none; text-align: center; color: #fff; padding: 30px 10px; font-weight: 600; }\n\n  /* ===== বেট স্লিপ (alert/prompt/confirm-এর বদলে) ===== */\n  .bs-overlay {\n    position: fixed; inset: 0; z-index: 10050; background: rgba(0,0,0,.6);\n    display: none; align-items: flex-end; justify-content: center;\n  }\n  .bs-overlay.open { display: flex; }\n  .bs-sheet {\n    width: 100%; max-width: 480px; background: #111827; color: #f8fafc;\n    border-radius: 20px 20px 0 0; border: 1px solid #334155; border-bottom: 0;\n    padding: 18px 16px calc(18px + env(safe-area-inset-bottom, 0px));\n    animation: bsUp .22s ease both;\n  }\n  @keyframes bsUp { from { transform: translateY(40px); opacity: 0; } to { transform: none; opacity: 1; } }\n  .bs-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin-bottom: 12px; }\n  .bs-title { font-size: 12px; color: #94a3b8; font-weight: 700; text-transform: uppercase; letter-spacing: .4px; }\n  .bs-market { font-size: 14px; color: #fbbf24; font-weight: 700; margin-top: 2px; }\n  .bs-close { background: #334155; color: #fff; border: 0; width: 32px; height: 32px; border-radius: 50%; font-size: 18px; cursor: pointer; flex-shrink: 0; }\n  .bs-pick { display: flex; align-items: center; justify-content: space-between; background: #1f2937; border-radius: 12px; padding: 12px 14px; margin-bottom: 14px; }\n  .bs-pick-name { font-weight: 800; font-size: 16px; }\n  .bs-pick-odd { background: #72bbef; color: #0b2540; font-weight: 800; padding: 6px 14px; border-radius: 8px; font-size: 16px; }\n  .bs-sheet.is-lay .bs-pick-odd { background: #faa9ba; color: #4a0d1c; }\n  .bs-side-tag { font-size: 11px; font-weight: 900; letter-spacing: .6px; text-transform: uppercase; padding: 4px 8px; border-radius: 6px; background: #72bbef; color: #0b2540; margin-right: 8px; }\n  .bs-sheet.is-lay .bs-side-tag { background: #faa9ba; color: #4a0d1c; }\n  .bs-pick-name { flex: 1; min-width: 0; }\n  .bs-liab { display: none; }\n  .bs-sheet.is-lay .bs-liab { display: flex; }\n  .bs-sheet.is-lay .bs-liab b { color: #fca5a5; }\n  .bs-label { font-size: 12px; color: #94a3b8; font-weight: 600; margin-bottom: 6px; display: block; }\n  .bs-input {\n    width: 100%; box-sizing: border-box; background: #0f172a; border: 1px solid #475569; border-radius: 12px;\n    color: #fff; font-size: 20px; font-weight: 800; padding: 12px 14px; outline: none;\n  }\n  .bs-input:focus { border-color: #22c55e; }\n  .bs-chips { display: flex; gap: 8px; margin: 10px 0 14px; flex-wrap: wrap; }\n  .bs-chip { flex: 1; min-width: 56px; background: #1f2937; color: #e2e8f0; border: 1px solid #334155; border-radius: 10px; padding: 9px 0; font-weight: 700; cursor: pointer; }\n  .bs-chip:active { background: #334155; }\n  .bs-return { display: flex; justify-content: space-between; font-size: 14px; color: #cbd5e1; margin-bottom: 14px; }\n  .bs-return b { color: #4ade80; font-size: 16px; }\n  .bs-error { color: #fca5a5; font-size: 13px; font-weight: 600; min-height: 18px; margin-bottom: 8px; }\n  .bs-actions { display: flex; gap: 10px; }\n  .bs-btn { flex: 1; border: 0; border-radius: 12px; padding: 14px; font-weight: 800; font-size: 15px; cursor: pointer; }\n  .bs-btn-cancel { background: #334155; color: #fff; }\n  .bs-btn-place { background: #22c55e; color: #06240f; flex: 2; }\n  .bs-btn:disabled { opacity: .55; cursor: not-allowed; }\n  .bs-login { display: block; text-align: center; text-decoration: none; }\n\n  /* ===== টোস্ট ===== */\n  .mb-fab { position: fixed; right: 14px; bottom: 80px; z-index: 40; border: 0; border-radius: 22px; padding: 10px 16px; background: #0f6cbd; color: #fff; font-weight: 700; cursor: pointer; box-shadow: 0 4px 14px rgba(0,0,0,.3); }\n  .mb-panel { position: fixed; left: 0; right: 0; bottom: 0; z-index: 60; max-height: 75vh; overflow-y: auto; background: #111827; color: #e5e7eb; border-radius: 16px 16px 0 0; padding: 14px; transform: translateY(105%); transition: transform .25s; box-shadow: 0 -6px 24px rgba(0,0,0,.45); }\n  .mb-panel.open { transform: translateY(0); }\n  .mb-head { display: flex; justify-content: space-between; align-items: center; font-weight: 700; margin-bottom: 8px; }\n  .mb-close { background: none; border: 0; color: #9ca3af; font-size: 22px; cursor: pointer; }\n  .mb-item { border: 1px solid #263244; border-left: 4px solid #6b7280; border-radius: 10px; padding: 10px; margin-bottom: 8px; font-size: 14px; }\n  .mb-item.won { border-left-color: #22c55e; } .mb-item.lost { border-left-color: #ef4444; } .mb-item.pending { border-left-color: #f59e0b; }\n  .mb-row { display: flex; justify-content: space-between; gap: 8px; } .mb-mut { color: #9ca3af; font-size: 12px; }\n  .mb-st { font-weight: 700; font-size: 12px; }\n  .md-toast {\n    position: fixed; left: 50%; bottom: 100px; transform: translateX(-50%) translateY(20px);\n    z-index: 10060; max-width: 90vw; padding: 12px 18px; border-radius: 12px; font-weight: 700; font-size: 14px;\n    color: #fff; background: #111827; border: 1px solid #334155; box-shadow: 0 8px 24px rgba(0,0,0,.5);\n    opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s;\n  }\n  .md-toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }\n  .md-toast.ok { border-color: #22c55e; }\n  .md-toast.err { border-color: #ef4444; }\n</style>\n\n<div class=\"container dz83-1\">\n\n  ";
+            out += "\n  <a href=\"/matches\" class=\"md-back\">← ";
+            out += &(esc(table.get("back_to_all_matches").unwrap_or(&Value::Null)));
+            out += "</a>\n\n  <!-- Match Header -->\n  <div class=\"md-score\">\n    <div class=\"md-score-top\">\n      <span class=\"md-league\">";
+            out += &(esc(&json!(or(get(m, "league"), &or(get(m, "sport"), "")))));
+            out += "</span>\n      ";
+            if is_live {
+            out += "\n        <span class=\"md-badge md-badge-live\" id=\"md-badge\"><span class=\"md-dot pulse-live\"></span>";
+            out += &(te("md_live"));
+            out += "</span>\n      ";
+            } else {
+            out += "\n        <span class=\"md-badge md-badge-up\" id=\"md-badge\">";
+            out += &(esc(&json!(or(get(m, "status"), &text(table.get("upcoming_matches").unwrap_or(&Value::Null))))));
+            out += "</span>\n      ";
+            }
+            out += "\n    </div>\n    <div class=\"md-teams\">\n      <div class=\"md-team-row\">\n        ";
+            if truthy(get(m, "logo_a")) && logo_ok(get(m, "logo_a")) {
+            out += "<img class=\"md-shirt md-logo\" src=\"";
+            out += &(esc(get(m, "logo_a")));
+            out += "\" alt=\"";
+            out += &(esc(&team_a));
+            out += "\" width=\"36\" height=\"36\" loading=\"lazy\">";
+            } else {
+            out += "<div class=\"md-shirt md-shirt-a\">";
+            out += &(esc(&json!(string_of(Some(&team_a)).chars().next().map(|c| c.to_uppercase().collect::<String>()).unwrap_or_default())));
+            out += "</div>";
+            }
+            out += "\n        <div class=\"md-team-name\">";
+            out += &(esc(&team_a));
+            out += "</div>\n        <div class=\"md-team-score\" id=\"score-a\">";
+            out += &(esc(&json!(or(get(m, "score_a"), ""))));
+            out += "</div>\n      </div>\n      <div class=\"md-team-row\">\n        ";
+            if truthy(get(m, "logo_b")) && logo_ok(get(m, "logo_b")) {
+            out += "<img class=\"md-shirt md-logo\" src=\"";
+            out += &(esc(get(m, "logo_b")));
+            out += "\" alt=\"";
+            out += &(esc(&team_b));
+            out += "\" width=\"36\" height=\"36\" loading=\"lazy\">";
+            } else {
+            out += "<div class=\"md-shirt md-shirt-b\">";
+            out += &(esc(&json!(string_of(Some(&team_b)).chars().next().map(|c| c.to_uppercase().collect::<String>()).unwrap_or_default())));
+            out += "</div>";
+            }
+            out += "\n        <div class=\"md-team-name\">";
+            out += &(esc(&team_b));
+            out += "</div>\n        <div class=\"md-team-score\" id=\"score-b\">";
+            out += &(esc(&json!(or(get(m, "score_b"), ""))));
+            out += "</div>\n      </div>\n    </div>\n    <div class=\"md-overs\" id=\"md-overs\">";
+            out += &(esc(&json!(or(get(m, "overs"), ""))));
+            out += "</div>\n    ";
+            if is_live && truthy(get(m, "status")) {
+            out += "<div class=\"md-status\">";
+            out += &(esc(get(m, "status")));
+            out += "</div>";
+            }
+            out += "\n    ";
+            if truthy(get(&l, "matchStale")) {
+            out += "<div class=\"md-status md-stale\" role=\"alert\">";
+            out += &(esc(table.get("matches_stale_badge").unwrap_or(&Value::Null)));
+            out += "</div>";
+            }
+            out += "\n  </div>\n\n  <div class=\"lb\" id=\"liveBoard\"></div>\n\n  <!-- Dynamic Markets -->\n  ";
+            if truthy(mv) && (get(mv, "markets").as_array().map_or(0, |a| a.len()) > 0 || get(mv, "tabs").as_array().map_or(0, |a| a.len()) > 1) {
+            out += "\n    <div class=\"md-tabs\" id=\"mdTabs\">\n      ";
+            for (i, tab) in get(mv, "tabs").as_array().cloned().unwrap_or_default().iter().enumerate() { let tab = tab;
+            out += "\n        <button type=\"button\" class=\"md-tab";
+            out += &(esc(&json!(if i == 0 { " active" } else { "" })));
+            out += "\" data-tab=\"";
+            out += &(esc(get(tab, "id")));
+            out += "\">";
+            out += &(esc(get(tab, "label")));
+            out += "</button>\n      ";
+            }
+            out += "\n    </div>\n\n    ";
+            out += "\n    ";
+            for market in get(mv, "markets").as_array().cloned().unwrap_or_default() { let market = &market; let cols = match get(market, "runners").as_array().map_or(0, |a| a.len()) { 2 => 2, 0 | 1 => 1, _ => 3 };
+            out += "\n      <div class=\"market-box";
+            out += &(esc(&json!(if get(market, "status").as_str() == Some("suspended") { " market-suspended" } else { "" })));
+            out += "\" data-market-id=\"";
+            out += &(esc(get(market, "id")));
+            out += "\" data-cat=\"";
+            out += &(esc(get(market, "category")));
+            out += "\" data-pop=\"";
+            out += &(esc(&json!(if truthy(get(market, "popular")) { "1" } else { "0" })));
+            out += "\">\n        <div class=\"market-header\" data-toggle>\n          <span class=\"mh-title\">";
+            out += &(esc(&json!(if matches!(get(market, "type").as_str(), Some("bookmaker") | Some("match_odds")) { "🏆" } else { "⚡" })));
+            out += " ";
+            out += &(esc(get(market, "name")));
+            out += "</span>\n          <span class=\"mh-toggle\">▾</span>\n        </div>\n        <div class=\"market-body\">\n          <div class=\"susp-overlay\" aria-hidden=\"true\"><span>";
+            out += &(esc(table.get("market_suspended").unwrap_or(&Value::Null)));
+            out += "</span></div>\n          <div class=\"market-grid cols-";
+            out += &(esc(&json!(cols.to_string())));
+            out += "\">\n            ";
+            for r in get(market, "runners").as_array().cloned().unwrap_or_default() { let r = &r;
+            out += "\n              <div class=\"market-cell";
+            out += &(esc(&json!(if get(r, "status").as_str() == Some("suspended") { " runner-suspended" } else { "" })));
+            out += "\" data-runner=\"";
+            out += &(esc(get(r, "key")));
+            out += "\">\n                <span class=\"mc-label\">";
+            out += &(esc(get(r, "label")));
+            out += "</span>\n                <div class=\"odds back\"\n                     data-bet-type=\"back\"\n                     data-market-id=\"";
+            out += &(esc(get(market, "id")));
+            out += "\"\n                     data-market-name=\"";
+            out += &(esc(get(market, "name")));
+            out += "\"\n                     data-runner=\"";
+            out += &(esc(get(r, "key")));
+            out += "\"\n                     data-label=\"";
+            out += &(esc(get(r, "label")));
+            out += "\"\n                     data-odd=\"";
+            out += &(esc(get(r, "odd")));
+            out += "\"";
+            out += &(if get(r, "status").as_str() == Some("suspended") || get(market, "status").as_str() == Some("suspended") { " aria-disabled=\"true\"".into() } else { String::new() });
+            out += ">";
+            out += &(esc(get(r, "odd")));
+            out += "</div>\n                <small class=\"vol\" data-vol=\"back\">";
+            out += &(esc(&json!(fmt_vol(r.get("backSize")))));
+            out += "</small>\n                ";
+            if truthy(get(r, "lay")) {
+            out += "\n                <div class=\"odds lay\"\n                     data-bet-type=\"lay\"\n                     data-market-id=\"";
+            out += &(esc(get(market, "id")));
+            out += "\"\n                     data-market-name=\"";
+            out += &(esc(get(market, "name")));
+            out += "\"\n                     data-runner=\"";
+            out += &(esc(get(r, "key")));
+            out += "\"\n                     data-label=\"";
+            out += &(esc(get(r, "label")));
+            out += "\"\n                     data-odd=\"";
+            out += &(esc(get(r, "lay")));
+            out += "\"";
+            out += &(if get(r, "status").as_str() == Some("suspended") || get(market, "status").as_str() == Some("suspended") { " aria-disabled=\"true\"".into() } else { String::new() });
+            out += ">";
+            out += &(esc(get(r, "lay")));
+            out += "</div>\n                <small class=\"vol\" data-vol=\"lay\">";
+            out += &(esc(&json!(fmt_vol(r.get("laySize")))));
+            out += "</small>\n                ";
+            }
+            out += "\n              </div>\n            ";
+            }
+            out += "\n          </div>\n        </div>\n      </div>\n    ";
+            }
+            out += "\n    <div class=\"md-tab-empty\" id=\"mdTabEmpty\">";
+            out += &(esc(&json!(t("waiting_live_feed"))));
+            out += "</div>\n  ";
+            } else {
+            out += "\n    <div class=\"md-empty text-center dz83-4\">\n      <div class=\"dz83-5\">⏳</div>\n      <p class=\"dz83-6\">";
+            out += &(esc(table.get("betting_options_soon").unwrap_or(&Value::Null)));
+            out += "</p>\n      <small class=\"dz83-7\">";
+            out += &(esc(table.get("check_back_later_short").unwrap_or(&Value::Null)));
+            out += "</small>\n\n      ";
+            if truthy(get(&l, "user")) && get(get(&l, "user"), "role").as_str() == Some("admin") {
+            out += "\n        <div class=\"dz83-8\">\n          <a href=\"/admin/markets/";
+            out += &(esc(get(m, "id")));
+            out += "\" class=\"btn btn-primary dz83-9\">\n            ";
+            out += &(esc(table.get("add_market_admin").unwrap_or(&Value::Null)));
+            out += "\n          </a>\n        </div>\n      ";
+            }
+            out += "\n    </div>\n  ";
+            }
+            out += "\n\n</div>\n\n<!-- বেট স্লিপ -->\n<div class=\"bs-overlay\" id=\"bsOverlay\" aria-hidden=\"true\">\n  <div class=\"bs-sheet\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"bsTitle\">\n    <div class=\"bs-head\">\n      <div>\n        <div class=\"bs-title\" id=\"bsTitle\">";
+            out += &(esc(table.get("bet_slip_title").unwrap_or(&Value::Null)));
+            out += "</div>\n        <div class=\"bs-market\" id=\"bsMarket\"></div>\n      </div>\n      <button type=\"button\" class=\"bs-close\" id=\"bsClose\" aria-label=\"";
+            out += &(te("ann_close"));
+            out += "\">×</button>\n    </div>\n    <div class=\"bs-pick\"><span class=\"bs-side-tag\" id=\"bsSideTag\"></span><span class=\"bs-pick-name\" id=\"bsPick\"></span><span class=\"bs-pick-odd\" id=\"bsOdd\"></span></div>\n    <label class=\"bs-label\" for=\"bsStake\">";
+            out += &(esc(table.get("bet_slip_stake").unwrap_or(&Value::Null)));
+            out += "</label>\n    <input type=\"number\" inputmode=\"numeric\" min=\"1\" step=\"1\" class=\"bs-input\" id=\"bsStake\" value=\"50\">\n    <div class=\"bs-chips\" id=\"bsChips\">\n      <button type=\"button\" class=\"bs-chip\" data-add=\"50\">+50</button>\n      <button type=\"button\" class=\"bs-chip\" data-add=\"100\">+100</button>\n      <button type=\"button\" class=\"bs-chip\" data-add=\"500\">+500</button>\n      <button type=\"button\" class=\"bs-chip\" data-add=\"1000\">+1000</button>\n    </div>\n    <button type=\"button\" class=\"bs-kp-toggle\" id=\"bsKpToggle\">";
+            out += &(te("ui_keypad"));
+            out += "</button>\n    <div class=\"bs-keypad\" id=\"bsKeypad\">\n      ";
+            for k in ["1","2","3","4","5","6","7","8","9","C","0","⌫"] {
+            out += "\n        <button type=\"button\" class=\"bs-key\" data-key=\"";
+            out += &(esc(&json!(k)));
+            out += "\">";
+            out += &(esc(&json!(k)));
+            out += "</button>\n      ";
+            }
+            out += "\n    </div>\n    <div class=\"bs-return\"><span id=\"bsReturnLabel\">";
+            out += &(esc(table.get("bet_slip_return").unwrap_or(&Value::Null)));
+            out += "</span><b id=\"bsReturn\">0</b></div>\n    <div class=\"bs-return\" id=\"bsLiabRow\" hidden><span id=\"bsLiabLabel\">";
+            out += &(te("ui_liability"));
+            out += "</span><b id=\"bsLiab\">0</b></div>\n    <div class=\"bs-error\" id=\"bsError\" role=\"alert\"></div>\n    <div class=\"bs-actions\">\n      <button type=\"button\" class=\"bs-btn bs-btn-cancel\" id=\"bsCancel\">";
+            out += &(esc(table.get("bet_slip_cancel").unwrap_or(&Value::Null)));
+            out += "</button>\n      ";
+            if truthy(get(&l, "user")) {
+            out += "\n        <button type=\"button\" class=\"bs-btn bs-btn-place\" id=\"bsPlace\">";
+            out += &(esc(table.get("bet_slip_place").unwrap_or(&Value::Null)));
+            out += "</button>\n      ";
+            } else {
+            out += "\n        <a href=\"/login\" class=\"bs-btn bs-btn-place bs-login\">";
+            out += &(esc(table.get("login_to_bet").unwrap_or(&Value::Null)));
+            out += "</a>\n      ";
+            }
+            out += "\n    </div>\n  </div>\n</div>\n";
+            if truthy(get(&l, "user")) {
+            out += "\n<button type=\"button\" class=\"mb-fab\" id=\"mbOpen\">";
+            out += &(te("my_bets"));
+            out += " <span class=\"mb-count\" id=\"mbCount\"></span></button>\n<aside class=\"mb-drawer\" id=\"mbDrawer\" aria-hidden=\"true\" aria-label=\"";
+            out += &(te("my_bets"));
+            out += "\">\n  <div class=\"mb-head\"><b>";
+            out += &(te("my_bets"));
+            out += "</b><button type=\"button\" id=\"mbClose\" aria-label=\"";
+            out += &(te("ann_close"));
+            out += "\">×</button></div>\n  <div class=\"mb-list\" id=\"mbList\"></div>\n</aside>\n";
+            }
+            out += "\n<div class=\"md-toast\" id=\"mdToast\" role=\"status\" aria-live=\"polite\"></div>\n";
+            if truthy(get(&l, "user")) {
+            out += "\n<button type=\"button\" class=\"mb-fab\" id=\"mbOpen\">";
+            out += &(esc(table.get("my_bets").unwrap_or(&Value::Null)));
+            out += "</button>\n<div class=\"mb-panel\" id=\"mbPanel\" aria-hidden=\"true\">\n  <div class=\"mb-head\"><span>";
+            out += &(esc(table.get("my_bets").unwrap_or(&Value::Null)));
+            out += "</span><button type=\"button\" class=\"mb-close\" id=\"mbClose\" aria-label=\"";
+            out += &(te("ann_close"));
+            out += "\">×</button></div>\n  <div id=\"mbList\"></div>\n</div>\n";
+            }
+            out += "\n\n<script type=\"application/json\" id=\"match-detailConfig\">";
+            out += &(json_safe(json!({
+                "loggedIn": truthy(get(&l, "user")),
+                "matchId": get(m, "id"),
+                "loginToBet": table.get("login_to_bet").cloned().unwrap_or(Value::Null),
+                "minBetMsg": table.get("min_bet_msg").cloned().unwrap_or(Value::Null),
+                "betConfirmMsg": table.get("bet_confirm_msg").cloned().unwrap_or(Value::Null),
+                "networkError": table.get("network_error").cloned().unwrap_or(Value::Null),
+                "minBet": get(&l, "minBet"),
+                "maxBet": get(&l, "maxBet"),
+                "sessionExpired": table.get("bet_slip_session_expired").cloned().unwrap_or(Value::Null),
+                "returnLabel": table.get("bet_slip_return").cloned().unwrap_or(Value::Null),
+                "profitLabel": t("bet_slip_profit_if_wins"),
+                "liabilityLabel": t("bet_slip_liability"),
+                "suspendedMsg": t("runner_suspended"),
+                "sport": get(m, "sport"),
+                "live": if truthy(get(m, "live")) { get(m, "live").clone() } else { Value::Null },
+                "isLive": matches!(status_lc.as_str(), "live" | "inplay" | "in_play" | "in-play"),
+                "waitingMsg": t("waiting_live_feed"),
+                "teamA": teams.first().cloned().unwrap_or(Value::Null),
+                "teamB": teams.get(1).cloned().unwrap_or(Value::Null)})));
+            out += "</script>\n<script src=\"/js/views/match-detail.js\"></script>\n\n";
+            out += &(render(root, "bottom-nav", locals_json, lang, stamp));
+            out += "\n</body>\n</html>\n";
+            out
+        }
+        _ => return None,
+    })
+}
+
+}
+
+pub(crate) mod night7_profile {
+//! night-batch-7 profile পেজ — native Rust rendering (partials.rs থেকে আলাদা ফাইল)।
+//! helper গুলো partials.rs থেকে হুবহু নকল করা, যাতে এই ফাইল নিজে নিজেই সম্পূর্ণ থাকে।
+use serde_json::{json, Value};
+use std::path::Path;
+
+fn truthy(v: &Value) -> bool {
+    match v { Value::Null => false, Value::Bool(b) => *b, Value::Number(n) => n.as_f64().is_some_and(|x| x != 0.0), Value::String(s) => !s.is_empty(), _ => true }
+}
+
+fn text(v: &Value) -> String {
+    match v { Value::Null => String::new(), Value::String(s) => s.clone(), Value::Bool(b) => b.to_string(),
+        Value::Number(n) => { let f = n.as_f64().unwrap_or(0.0); if f == f.trunc() && f.abs() < 1e15 { format!("{}", f as i64) } else { n.to_string() } }
+        Value::Array(a) => a.iter().map(|x| if x.is_null() { String::new() } else { text(x) }).collect::<Vec<_>>().join(","),
+        _ => "[object Object]".into() }
+}
+/// EJS <%= %> escape (ejs-utils escapeXML)
+
+/// EJS <%= %> escape (ejs-utils escapeXML)
+fn esc(v: &Value) -> String {
+    text(v).replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&#34;").replace('\'', "&#39;")
+}
+
+fn get<'a>(l: &'a Value, k: &str) -> &'a Value { l.get(k).unwrap_or(&Value::Null) }
+
+fn or<'a>(v: &'a Value, fallback: &'a str) -> String { if truthy(v) { text(v) } else { fallback.into() } }
+
+/// Date#toISOString
+fn iso_time(v: &Value) -> String {
+    let Some(ms) = date_ms(Some(v)) else { return String::new() };
+    let (y, m, d, h, min, sec) = ymd_hms(ms);
+    format!("{y:04}-{m:02}-{d:02}T{h:02}:{min:02}:{sec:02}.{:03}Z", ms.rem_euclid(1000))
+}
+/// adminUi.relTime (page.js)
+
+/// include() — মূল locals-এর ওপর মান বসিয়ে
+fn inc(root: &Path, l: &Value, lang: &str, stamp: &str, name: &str, extra: Value) -> String {
+    super::super::render(root, name, &merged(l, extra).to_string(), lang, stamp)
+}
+
+/// intl.js Number#toLocaleString('en-US'|'bn-BD') (ভগ্নাংশ সর্বোচ্চ ৩ ঘর)
+fn locale_num(v: Option<&Value>, en: bool) -> String {
+    let n = js_num(v);
+    if n.is_nan() { return "NaN".into(); }
+    if !n.is_finite() { return format!("{}∞", if n < 0.0 { "-" } else { "" }); }
+    let s = format!("{:.3}", n.abs());
+    let (whole, frac) = s.split_once('.').unwrap_or((&s, ""));
+    let frac = frac.trim_end_matches('0');
+    let out = format!("{}{}{}", if n.is_sign_negative() { "-" } else { "" }, group_num(whole, en),
+        if frac.is_empty() { String::new() } else { format!(".{frac}") });
+    if en { out } else { bangla_digits(&out) }
+}
+
+fn bangla_digits(s: &str) -> String {
+    s.chars().map(|c| if c.is_ascii_digit() { char::from_u32('০' as u32 + c as u32 - '0' as u32).unwrap() } else { c }).collect()
+}
+/// intl.js new Date(v).toLocaleString('en-US'|'bn-BD') (UTC); v JSON-এ ISO লেখা হয়ে আসে
+
+/// intl.js new Date(v).toLocaleString('en-US'|'bn-BD') (UTC); v JSON-এ ISO লেখা হয়ে আসে
+fn locale_date(v: Option<&Value>, en: bool) -> String {
+    let Some(ms) = date_ms(v) else { return "Invalid Date".into() };
+    let (y, m, d, h, min, sec) = ymd_hms(ms);
+    let h12 = if h % 12 == 0 { 12 } else { h % 12 };
+    let date = if en { format!("{m}/{d}/{y}") } else { format!("{d}/{m}/{y}") };
+    let out = format!("{date}, {h12}:{min:02}:{sec:02} {}", if h < 12 { "AM" } else { "PM" });
+    if en { out } else { bangla_digits(&out) }
+}
+
+fn parse_iso_ms(s: &str) -> Option<i64> {
+    let b = s.as_bytes();
+    let num = |a: usize, z: usize| -> Option<i64> {
+        let t = s.get(a..z)?;
+        if t.is_empty() || !t.bytes().all(|c| c.is_ascii_digit()) { return None; }
+        t.parse().ok()
+    };
+    if b.len() < 10 || b.get(4) != Some(&b'-') || b.get(7) != Some(&b'-') { return None; }
+    let (y, mo, d) = (num(0, 4)?, num(5, 7)?, num(8, 10)?);
+    let leap = y % 4 == 0 && (y % 100 != 0 || y % 400 == 0);
+    let last = match mo { 2 => if leap { 29 } else { 28 }, 4 | 6 | 9 | 11 => 30, 1..=12 => 31, _ => return None };
+    if d < 1 || d > last { return None; }
+    let (mut h, mut min, mut sec, mut ms, mut off) = (0i64, 0i64, 0i64, 0i64, 0i64);
+    if b.len() > 10 {
+        if !matches!(b[10], b'T' | b' ') || b.get(13) != Some(&b':') { return None; }
+        h = num(11, 13)?;
+        min = num(14, 16)?;
+        let mut i = 16;
+        if b.get(i) == Some(&b':') { sec = num(17, 19)?; i = 19; }
+        if b.get(i) == Some(&b'.') {
+            let start = i + 1;
+            let mut end = start;
+            while b.get(end).is_some_and(u8::is_ascii_digit) { end += 1; }
+            if end == start { return None; }
+            ms = format!("{:0<3}", &s[start..end.min(start + 3)]).parse().ok()?;
+            i = end;
+        }
+        match b.get(i) {
+            None => {}
+            Some(b'Z') if i + 1 == b.len() => {}
+            Some(&sign @ (b'+' | b'-')) => {
+                let rest = s.get(i + 1..)?.replace(':', "");
+                if rest.len() != 4 || !rest.bytes().all(|c| c.is_ascii_digit()) { return None; }
+                off = rest[..2].parse::<i64>().ok()? * 60 + rest[2..].parse::<i64>().ok()?;
+                if sign == b'-' { off = -off; }
+            }
+            _ => return None,
+        }
+        if h > 23 || min > 59 || sec > 59 { return None; }
+    }
+    let yy = if mo <= 2 { y - 1 } else { y };
+    let era = yy.div_euclid(400);
+    let yoe = yy - era * 400;
+    let doy = (153 * (mo + if mo > 2 { -3 } else { 9 }) + 2) / 5 + d - 1;
+    let days = era * 146_097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719_468;
+    Some((((days * 24 + h) * 60 + min - off) * 60 + sec) * 1000 + ms)
+}
+/// JS Number(v); ঘর না থাকলে undefined → NaN
+
+/// JS Number(v); ঘর না থাকলে undefined → NaN
+fn js_num(v: Option<&Value>) -> f64 {
+    match v {
+        None => f64::NAN,
+        Some(Value::Null) => 0.0,
+        Some(Value::Bool(b)) => f64::from(u8::from(*b)),
+        Some(Value::Number(x)) => x.as_f64().unwrap_or(f64::NAN),
+        Some(Value::String(s)) => js_num_str(s),
+        Some(Value::Array(a)) => js_num_str(&a.iter()
+            .map(|x| if x.is_null() { String::new() } else { text(x) })
+            .collect::<Vec<_>>().join(",")),
+        Some(_) => f64::NAN,
+    }
+}
+/// JS Number(লেখা)
+
+/// JS Number(লেখা)
+fn js_num_str(s: &str) -> f64 {
+    let s = s.trim();
+    if s.is_empty() { return 0.0; }
+    match s {
+        "Infinity" | "+Infinity" => return f64::INFINITY,
+        "-Infinity" => return f64::NEG_INFINITY,
+        _ => {}
+    }
+    for (prefix, radix) in [("0x", 16), ("0X", 16), ("0b", 2), ("0B", 2), ("0o", 8), ("0O", 8)] {
+        if let Some(rest) = s.strip_prefix(prefix) {
+            return i64::from_str_radix(rest, radix).map_or(f64::NAN, |n| n as f64);
+        }
+    }
+    s.parse().unwrap_or(f64::NAN)
+}
+/// JS String(obj[k]); ঘর না থাকলে "undefined", null হলে "null"
+
+/// intl.js new Date(v).toLocaleDateString('en-US'|'bn-BD') (UTC)
+fn locale_day(v: Option<&Value>, en: bool) -> String {
+    let s = locale_date(v, en);
+    s.split(", ").next().unwrap_or(&s).to_string()
+}
+
+fn num_str(n: f64) -> String {
+    if n.is_nan() { "NaN".into() }
+    else if n.is_infinite() { if n < 0.0 { "-Infinity".into() } else { "Infinity".into() } }
+    else { text(&json!(n)) }
+}
+/// JS String#replace(লেখা, লেখা): প্রথম মিল, $&, $$, $`, $' সহ
+
+/// JS String#replace(লেখা, লেখা): প্রথম মিল, $&, $$, $`, $' সহ
+fn js_replace(s: &str, pat: &str, repl: &str) -> String {
+    let Some(i) = s.find(pat) else { return s.into() };
+    let (pre, post) = (&s[..i], &s[i + pat.len()..]);
+    let mut r = String::new();
+    let mut chars = repl.chars();
+    while let Some(c) = chars.next() {
+        if c != '$' { r.push(c); continue; }
+        match chars.next() {
+            Some('$') => r.push('$'),
+            Some('&') => r += pat,
+            Some('`') => r += pre,
+            Some('\'') => r += post,
+            Some(other) => { r.push('$'); r.push(other); }
+            None => r.push('$'),
+        }
+    }
+    format!("{pre}{r}{post}")
+}
+/// JS parseInt(v, 10) || 1 (ডাকার জায়গায় Math.max(1, …))
+
+/// সংখ্যার পূর্ণ অংশে কমা: en হলে হাজার, নইলে লাখ (en-IN/bn-BD)
+fn group_num(whole: &str, en: bool) -> String {
+    if en {
+        let mut g = String::new();
+        for (i, c) in whole.chars().enumerate() {
+            if i > 0 && (whole.len() - i) % 3 == 0 { g.push(','); }
+            g.push(c);
+        }
+        g
+    } else if whole.len() > 3 {
+        let (head, tail) = whole.split_at(whole.len() - 3);
+        let mut g = String::new();
+        for (i, c) in head.chars().enumerate() {
+            if i > 0 && (head.len() - i) % 2 == 0 { g.push(','); }
+            g.push(c);
+        }
+        format!("{g},{tail}")
+    } else { whole.to_string() }
+}
+/// new Date(v).getTime(); v JSON-এ ISO লেখা হয়ে আসে
+
+/// new Date(v).getTime(); v JSON-এ ISO লেখা হয়ে আসে
+fn date_ms(v: Option<&Value>) -> Option<i64> {
+    match v {
+        None => None,
+        Some(Value::Null) => Some(0),
+        Some(Value::Bool(b)) => Some(i64::from(*b)),
+        Some(Value::Number(x)) => x.as_f64().filter(|f| f.is_finite()).map(|f| f as i64),
+        Some(Value::String(s)) => parse_iso_ms(s),
+        Some(_) => None,
+    }
+}
+/// (বছর, মাস, দিন, ঘণ্টা, মিনিট, সেকেন্ড) UTC
+
+/// (বছর, মাস, দিন, ঘণ্টা, মিনিট, সেকেন্ড) UTC
+fn ymd_hms(ms: i64) -> (i64, i64, i64, i64, i64, i64) {
+    let (days, rest) = (ms.div_euclid(86_400_000), ms.rem_euclid(86_400_000));
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let (d, m) = (doy - (153 * mp + 2) / 5 + 1, if mp < 10 { mp + 3 } else { mp - 9 });
+    let y = yoe + era * 400 + i64::from(m <= 2);
+    (y, m, d, rest / 3_600_000, rest / 60_000 % 60, rest / 1000 % 60)
+}
+/// intl.js new Date(v).toLocaleString('en-GB') (UTC)
+
+/// JS slice(0, 120)
+/// JS slice(0, n) UTF-16 এককে
+fn slice_utf16(s: &str, n: usize) -> String {
+    let units: Vec<u16> = s.encode_utf16().take(n).collect();
+    String::from_utf16_lossy(&units)
+}
+/// intl.js toLocaleString('en-US', { timeZone: 'Asia/Dhaka' })
+
+/// JS JSON.stringify-এর সংখ্যা: NaN/Infinity হলে null, পূর্ণ হলে দশমিক ছাড়া
+fn js_num_value(n: f64) -> Value {
+    if !n.is_finite() { Value::Null }
+    else if n == n.trunc() && n.abs() < 9.007_199_254_740_992e15 { json!(n as i64) }
+    else { json!(n) }
+}
+/// JS JSON.stringify
+
+fn now_ms() -> f64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
+        .map_or(0.0, |d| d.as_secs_f64() * 1000.0)
+}
+/// JS === (ঘর না থাকলে undefined, null থেকে আলাদা)
+
+/// মূল locals-এর ওপর include-এর মান বসিয়ে
+fn merged(l: &Value, extra: Value) -> Value {
+    let mut inner = l.clone();
+    if let (Some(o), Some(e)) = (inner.as_object_mut(), extra.as_object()) {
+        for (k, v) in e { o.insert(k.clone(), v.clone()); }
+    }
+    inner
+}
+/// admin-layout include
+
+fn json_safe(v: Value) -> String {
+    crate::admin_ui::call(&json!({"op": "jsonScriptSafe", "args": [v]})).as_str().unwrap_or("").to_string()
+}
+
+/// auth-shell include: মূল locals-এর ওপর include-এর মান বসিয়ে
+
+/// night-batch-7 পেজ — আলাদা function, নইলে render()-এর stack frame বড় হয়
+#[inline(never)]
+pub(crate) fn render(root: &Path, name: &str, l: &Value, lang: &str, stamp: &str,
+                 t: &dyn Fn(&str) -> String, te: &dyn Fn(&str) -> String) -> String {
+    let l = l.clone();
+    match name {
+        "profile-cashback" => {
+            let rb_num = |v: &Value| { let n = if truthy(v) { js_num(Some(v)) } else { 0.0 };
+                if n.is_nan() { return "NaN".to_string(); }
+                if !n.is_finite() { return format!("{}∞", if n < 0.0 { "-" } else { "" }); }
+                let s = format!("{:.2}", n.abs());
+                let (whole, frac) = s.split_once('.').unwrap_or((&s, "00"));
+                format!("{}{}.{frac}", if n < 0.0 { "-" } else { "" }, group_num(whole, true)) };
+            let rb_by = get(get(&l, "cashback"), "byCategory").clone();
+            let rb_total: f64 = ["sports", "casino", "live"].iter()
+                .map(|k| { let v = js_num(get(&rb_by, k).get("amount")); if v.is_nan() { 0.0 } else { v } }).sum();
+            let rb_any = ["sports", "casino", "live"].iter().any(|k| truthy(get(get(&rb_by, k), "available")));
+            let mut out = String::new();
+            out += &(inc(root, &l, lang, stamp, "head", json!({})));
+            out += "\n<link rel=\"stylesheet\" href=\"/css/reward-pages.css\">\n<style nonce=\"";
+            out += &(esc(get(&l, "cspNonce")));
+            out += "\">\n  /* Inline style attributes migrated to classes (CSP style-src-attr\n     hardening). Every migrated declaration was proved cascade-equivalent:\n     see tools/cascade-check.js. */\n  .dz56-1 { padding: 16px; padding-bottom: 100px; max-width: 600px; margin: 0 auto; }\n  .dz56-2 { color: var(--text-main); text-decoration: none; font-size: 20px; }\n  .dz56-3 { color: var(--text-main); font-size: 18px; font-weight: bold; }\n  .dz56-4 { background: var(--grad-primary); border-radius: 16px; padding: 20px; margin-bottom: 16px; text-align: center; }\n  .dz56-5 { color: var(--text-white); font-size: 16px; font-weight: bold; margin-bottom: 4px; }\n  .dz56-6 { color: rgba(255,255,255,0.9); font-size: 13px; }\n  .dz56-7 { color: var(--text-muted); font-size: 13px; margin-bottom: 10px; }\n  .dz56-8 { background: rgba(255,255,255,0.05); border-radius: 16px; padding: 16px; margin-bottom: 12px; }\n  .dz56-9 { color: var(--text-main); font-size: 14px; font-weight: bold; }\n  .dz56-10 { color: #10b981; font-size: 12px; }\n  .dz56-11 { display: flex; justify-content: space-between; padding: 4px 0; }\n  .dz56-12 { color: var(--text-muted); font-size: 13px; }\n  .dz56-13 { color: var(--red-text); font-size: 13px; font-weight: bold; }\n  .dz56-14 { display: flex; justify-content: space-between; padding: 4px 0; margin-bottom: 10px; }\n  .dz56-15 { color: #10b981; font-size: 13px; font-weight: bold; }\n  .dz56-16 { width: 100%; justify-content: center; font-weight: 700; font-size: 13px; padding: 10px; }\n  .dz56-17 { color: var(--text-muted); font-size: 12px; text-align: center; }\n  .dz56-18 { background: rgba(255,255,255,0.05); border-radius: 16px; padding: 16px; margin-top: 20px; }\n  .dz56-19 { color: var(--text-main); font-size: 14px; font-weight: bold; margin-bottom: 10px; }\n  .dz56-20 { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid rgba(255,255,255,0.05); }\n  .dz56-21 { color: #f59e0b; font-size: 13px; font-weight: bold; }\n  .dz56-22 { display: flex; justify-content: space-between; padding: 6px 0; }\n  .dz56-23 { font-size: .75rem; color: var(--text-muted); text-align: center; margin-top: 1rem; line-height: 1.6; }\n  .dz56-24 { background: rgba(255,255,255,0.05); border-radius: 16px; padding: 30px; text-align: center; color: var(--text-muted); }\n  /* Inline style attributes migrated to classes (CSP style-src-attr\n     hardening). Only declarations whose properties are free of any\n     !important rule in the site CSS were moved; otherwise such a rule\n     would suddenly start winning and change the layout. */\n  .im57-1 { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }\n  .im57-2 { font-size: 40px; margin-bottom: 8px; }\n  .im57-3 { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }\n</style>\n\n";
+            out += &(inc(root, &l, lang, stamp, "navbar", json!({})));
+            out += "\n<div class=\"container dz56-1 rb-wrap\">\n  ";
+            out += &(inc(root, &l, lang, stamp, "flash", json!({})));
+            out += "\n\n  ";
+            if ((l.get("loadError").is_some()) && truthy(get(&l, "loadError"))) {
+            out += "\n    <div role=\"alert\" class=\"data-load-error\">\n      ";
+            out += &(te("common_stats_load_failed"));
+            out += "\n    </div>\n  ";
+            }
+            out += "\n\n  <div class=\"rb-top\">\n    <a class=\"rb-back\" href=\"/profile\" aria-label=\"";
+            out += &(te("back"));
+            out += "\"><svg viewBox=\"0 0 24 24\" width=\"26\" height=\"26\" aria-hidden=\"true\"><path d=\"M15 4 7 12l8 8\" fill=\"none\" stroke=\"#fff\" stroke-width=\"2.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg></a>\n    <h1 class=\"rb-title\">";
+            out += &(te("rb_title"));
+            out += "</h1>\n  </div>\n\n  ";
+            if truthy(get(&l, "cashback")) {
+            out += "\n    <div class=\"rw-tabs rb-tabs\" role=\"tablist\">\n      <button class=\"mtab\" role=\"tab\" data-tab=\"mine\">";
+            out += &(te("rb_tab_mine"));
+            out += "</button>\n      <button class=\"mtab\" role=\"tab\" data-tab=\"history\">";
+            out += &(te("rb_tab_history"));
+            out += "</button>\n    </div>\n    ";
+            out += "\n    <div class=\"mtab-panel\" data-panel=\"mine\">\n    <div class=\"rb-row\"><span class=\"rb-lab rb-c1\">";
+            out += &(te("cb_date_label"));
+            out += "</span><span class=\"rb-val\">";
+            out += &(esc(get(get(&l, "cashback"), "yesterday")));
+            out += "</span><span class=\"rb-end rb-c6\"></span></div>\n    <div class=\"rb-row\"><span class=\"rb-lab rb-c2\">";
+            out += &(te("rb_slot"));
+            out += "</span><span class=\"rb-val\">";
+            out += &(esc(&json!(rb_num(get(get(&rb_by, "casino"), "amount")))));
+            out += "</span><span class=\"rb-end rb-c2\"></span></div>\n    <div class=\"rb-row\"><span class=\"rb-lab rb-c3\">";
+            out += &(te("rb_live"));
+            out += "</span><span class=\"rb-val\">";
+            out += &(esc(&json!(rb_num(get(get(&rb_by, "live"), "amount")))));
+            out += "</span><span class=\"rb-end rb-c3\"></span></div>\n    <div class=\"rb-row\"><span class=\"rb-lab rb-c4\">";
+            out += &(te("rb_poker"));
+            out += "</span><span class=\"rb-val\">";
+            out += &(esc(&json!(rb_num(&json!(0)))));
+            out += "</span><span class=\"rb-end rb-c4\"></span></div>\n    <div class=\"rb-row\"><span class=\"rb-lab rb-c5\">";
+            out += &(te("rb_sport"));
+            out += "</span><span class=\"rb-val\">";
+            out += &(esc(&json!(rb_num(get(get(&rb_by, "sports"), "amount")))));
+            out += "</span><span class=\"rb-end rb-c5\"></span></div>\n    <div class=\"rb-row\"><span class=\"rb-lab rb-c6\">";
+            out += &(te("rb_fish"));
+            out += "</span><span class=\"rb-val\">";
+            out += &(esc(&json!(rb_num(&json!(0)))));
+            out += "</span><span class=\"rb-end rb-c6\"></span></div>\n    <div class=\"rb-row\"><span class=\"rb-lab rb-c7\">";
+            out += &(te("cb_total_label"));
+            out += "</span><span class=\"rb-val\">";
+            out += &(esc(&json!(rb_num(&json!(rb_total)))));
+            out += "</span><span class=\"rb-end rb-c7\"></span></div>\n    <div id=\"rb-claims\"></div>\n    ";
+            for cat in ["sports", "casino", "live"] {
+            let c = get(get(get(&l, "cashback"), "byCategory"), cat);
+            if truthy(get(c, "available")) || truthy(get(c, "claimed")) {
+            out += "\n    <div class=\"dz56-8\">\n      <div class=\"im57-3\">\n        <span class=\"dz56-9\">";
+            out += &(esc(get(c, "label")));
+            out += "</span>\n        ";
+            if truthy(get(c, "claimed")) {
+            out += "\n          <span class=\"dz56-10\">✅ ";
+            out += &(te("cb_claimed"));
+            out += "</span>\n        ";
+            }
+            out += "\n      </div>\n      <div class=\"dz56-11\">\n        <span class=\"dz56-12\">";
+            out += &(te("cb_net_loss"));
+            out += "</span>\n        <span class=\"dz56-13\">";
+            out += &(esc(&json!(locale_num(c.get("netLoss"), (get(&l, "lang").as_str() == Some("en"))))));
+            out += " ";
+            out += &(te("taka"));
+            out += "</span>\n      </div>\n      <div class=\"dz56-14\">\n        <span class=\"dz56-12\">";
+            out += &(te("cb_cashback_5"));
+            out += "</span>\n        <span class=\"dz56-15\">";
+            out += &(esc(&json!(locale_num(c.get("amount"), (get(&l, "lang").as_str() == Some("en"))))));
+            out += " ";
+            out += &(te("taka"));
+            out += "</span>\n      </div>\n      ";
+            if truthy(get(c, "available")) {
+            out += "\n        <form action=\"/profile/cashback/claim\" method=\"POST\">\n          <input type=\"hidden\" name=\"category\" value=\"";
+            out += &(esc(&json!(cat.to_string())));
+            out += "\">\n          <button type=\"submit\" class=\"btn btn-primary dz56-16\">\n            💸 ";
+            out += &(esc(&json!(js_replace(&(t("cb_claim")), "{value}", &(locale_num(c.get("amount"), (get(&l, "lang").as_str() == Some("en"))))))));
+            out += "\n          </button>\n        </form>\n      ";
+            } else if !(truthy(get(c, "claimed"))) {
+            out += "\n        <div class=\"dz56-17\">";
+            out += &(te("cb_none"));
+            out += "</div>\n      ";
+            }
+            out += "\n    </div>\n    ";
+            }
+            }
+            out += "\n\n    </div>\n    <div class=\"mtab-panel\" data-panel=\"history\" style=\"display:none;\">\n    <!-- সাপ্তাহিক/মাসিক সামারি -->\n    <div class=\"dz56-18\">\n      <div class=\"dz56-19\">📊 ";
+            out += &(te("cb_summary"));
+            out += "</div>\n      <div class=\"dz56-20\">\n        <span class=\"dz56-12\">";
+            out += &(te("cb_weekly_total"));
+            out += "</span>\n        <span class=\"dz56-21\">";
+            out += &(esc(&json!(locale_num(get(get(&l, "cashback"), "weekly").get("cashbackEarned"), (get(&l, "lang").as_str() == Some("en"))))));
+            out += " ";
+            out += &(te("taka"));
+            out += "</span>\n      </div>\n      <div class=\"dz56-22\">\n        <span class=\"dz56-12\">";
+            out += &(te("cb_monthly_total"));
+            out += "</span>\n        <span class=\"dz56-21\">";
+            out += &(esc(&json!(locale_num(get(get(&l, "cashback"), "monthly").get("cashbackEarned"), (get(&l, "lang").as_str() == Some("en"))))));
+            out += " ";
+            out += &(te("taka"));
+            out += "</span>\n      </div>\n    </div>\n\n    </div>\n    ";
+            if rb_any {
+            out += "<a href=\"#rb-claims\" class=\"rb-claim rb-claim-on\">";
+            out += &(te("rb_claim"));
+            out += "</a>";
+            } else {
+            out += "<button type=\"button\" class=\"rb-claim\" disabled>";
+            out += &(te("rb_claim"));
+            out += "</button>";
+            }
+            out += "\n    <div class=\"rb-fabs\"><button type=\"button\" class=\"rb-x\" aria-label=\"";
+            out += &(te("rm_close"));
+            out += "\">×</button><button type=\"button\" class=\"rb-up\" aria-label=\"top\"><svg viewBox=\"0 0 24 24\" width=\"22\" height=\"22\"><path d=\"m6 12 6-6 6 6M6 19l6-6 6 6\" fill=\"none\" stroke=\"#fff\" stroke-width=\"2.4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg></button><a class=\"rb-chest\" href=\"/promotions\" aria-label=\"";
+            out += &(te("rm_tb_title"));
+            out += "\"><svg viewBox=\"0 0 120 100\" width=\"64\" height=\"54\" aria-hidden=\"true\"><ellipse cx=\"60\" cy=\"90\" rx=\"52\" ry=\"8\" fill=\"#f2b705\"/><path d=\"M14 44h92v38H14z\" fill=\"#b3121d\"/><path d=\"M14 44c0-24 20-34 46-34s46 10 46 34z\" fill=\"#d7263d\"/><path d=\"M14 44h92\" stroke=\"#f2b705\" stroke-width=\"6\"/><rect x=\"52\" y=\"40\" width=\"16\" height=\"20\" rx=\"3\" fill=\"#f2b705\"/></svg></a></div>\n    <div class=\"rb-note\"><i>!</i><span>";
+            out += &(te("rb_note"));
+            out += "</span></div>\n    <script src=\"/js/views/profile-cashback-tabs.js\"></script>\n    <p class=\"dz56-23\">\n      ⏰ ";
+            out += &(te("cb_info_daily"));
+            out += "<br>\n      ";
+            out += &(te("cb_info_formula"));
+            out += "\n    </p>\n\n  ";
+            } else {
+            out += "\n    <div class=\"dz56-24\">\n      ";
+            out += &(te("cb_load_error"));
+            out += "\n    </div>\n  ";
+            }
+            out += "\n\n</div>\n";
+            out += &(inc(root, &l, lang, stamp, "bottom-nav", json!({})));
+            out += "\n</body></html>\n";
+            out
+        }
+        "profile-freebet" => {
+            let all_fb = get(&l, "freebets").as_array().cloned().unwrap_or_default();
+            let active_fb: Vec<Value> = all_fb.iter().filter(|f| get(f, "status").as_str() == Some("active")).cloned().collect();
+            let used_fb: Vec<Value> = all_fb.iter().filter(|f| get(f, "status").as_str() != Some("active")).cloned().collect();
+            let mut out = String::new();
+            out += &(inc(root, &l, lang, stamp, "head", json!({})));
+            out += "\n<style nonce=\"";
+            out += &(esc(get(&l, "cspNonce")));
+            out += "\">\n  /* Inline style attributes migrated to classes (CSP style-src-attr\n     hardening). Every migrated declaration was proved cascade-equivalent:\n     see tools/cascade-check.js. */\n  .dz64-1 { padding: 16px; padding-bottom: 100px; max-width: 600px; margin: 0 auto; }\n  .dz64-2 { color: var(--text-main); text-decoration: none; font-size: 20px; }\n  .dz64-3 { color: var(--text-main); font-size: 18px; font-weight: bold; }\n  .dz64-4 { background: linear-gradient(135deg,#10b981,#059669); border-radius: 16px; padding: 20px; margin-bottom: 16px; text-align: center; }\n  .dz64-5 { color: var(--text-main); font-size: 16px; font-weight: bold; margin-bottom: 4px; }\n  .dz64-6 { color: rgba(255,255,255,0.9); font-size: 13px; }\n  .dz64-7 { background: rgba(245,158,11,0.08); border: 1px solid rgba(245,158,11,0.3); border-radius: 14px; padding: 16px; margin-bottom: 16px; }\n  .dz64-8 { color: #f59e0b; font-weight: bold; font-size: 13px; margin-bottom: 8px; }\n  .dz64-9 { color: var(--text-muted); font-size: 12px; line-height: 1.7; }\n  .dz64-10 { background: rgba(16,185,129,0.1); border: 1px solid #10b981; border-radius: 14px; padding: 16px; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; }\n  .dz64-11 { color: var(--text-muted); font-size: 11px; margin-top: 2px; }\n  .dz64-12 { margin: 0; }\n  .dz64-13 { background: #10b981; color: #fff; border: none; border-radius: 8px; padding: 8px 18px; font-size: 13px; font-weight: bold; cursor: pointer; }\n  .dz64-14 { background: rgba(255,255,255,0.05); border-radius: 16px; padding: 30px; text-align: center; color: var(--text-muted); margin-bottom: 16px; }\n  .dz64-15 { background: rgba(255,255,255,0.05); border-radius: 16px; padding: 18px; }\n  .dz64-16 { color: var(--text-main); font-weight: bold; margin-bottom: 12px; }\n  .dz64-17 { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid rgba(255,255,255,0.05); }\n  .dz64-18 { color: var(--text-muted); font-size: 13px; }\n  .dz64-19 { color: var(--text-muted); font-size: 11px; }\n  .dz64-20 { font-size: .75rem; color: var(--text-muted); text-align: center; margin-top: 1rem; line-height: 1.6; }\n  /* Inline style attributes migrated to classes (CSP style-src-attr\n     hardening). Only declarations whose properties are free of any\n     !important rule in the site CSS were moved; otherwise such a rule\n     would suddenly start winning and change the layout. */\n  .im65-1 { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }\n  .im65-2 { font-size: 40px; margin-bottom: 8px; }\n</style>\n\n";
+            out += &(inc(root, &l, lang, stamp, "navbar", json!({})));
+            out += "\n<div class=\"container dz64-1\">\n  ";
+            out += &(inc(root, &l, lang, stamp, "flash", json!({})));
+            out += "\n\n  ";
+            if ((l.get("loadError").is_some()) && truthy(get(&l, "loadError"))) {
+            out += "\n    <div role=\"alert\" class=\"data-load-error\">\n      ";
+            out += &(te("common_stats_load_failed"));
+            out += "\n    </div>\n  ";
+            }
+            out += "\n\n  <div class=\"im65-1\">\n    <a class=\"dz64-2\" href=\"/profile\" data-back>←</a>\n    <h1 class=\"dz64-3\">🎁 ";
+            out += &(te("fb_title"));
+            out += "</h1>\n  </div>\n\n  <div class=\"dz64-4\">\n    <div class=\"im65-2\">🎁</div>\n    <div class=\"dz64-5\">";
+            out += &(te("fb_coins"));
+            out += "</div>\n    <div class=\"dz64-6\">";
+            out += &(te("fb_sub"));
+            out += "</div>\n  </div>\n\n  <!-- কনভার্সন রুলস -->\n  <div class=\"dz64-7\">\n    <div class=\"dz64-8\">📋 ";
+            out += &(te("fb_rules_heading"));
+            out += "</div>\n    <div class=\"dz64-9\">\n      • ";
+            out += &(te("fb_rule_1"));
+            out += "<br>\n      • ";
+            out += &(te("fb_rule_2"));
+            out += "<br>\n      • ";
+            out += &(te("fb_rule_3"));
+            out += "<br>\n      • ";
+            out += &(te("fb_rule_4"));
+            out += "\n    </div>\n  </div>\n\n  ";
+            out += "\n\n  ";
+            if (active_fb.len() as f64 > 0.0) {
+            out += "\n    ";
+            for f in &active_fb.clone() { let f = f;
+            out += "\n      <div class=\"dz64-10\">\n        <div>\n          <div class=\"dz64-3\">🎁 ";
+            out += &(esc(&json!(js_replace(&(t("fb_amount_coins")), "{value}", &(text(get(f, "amount")))))));
+            out += "</div>\n          <div class=\"dz64-11\">";
+            out += &(esc(&json!(locale_day(f.get("created_at"), (get(&l, "lang").as_str() == Some("en"))))));
+            out += "</div>\n        </div>\n        <form class=\"dz64-12\" action=\"/profile/freebet/claim/";
+            out += &(esc(get(f, "id")));
+            out += "\" method=\"POST\">\n          <button class=\"dz64-13\" type=\"submit\">\n            ";
+            out += &(te("fb_claim"));
+            out += "\n          </button>\n        </form>\n      </div>\n    ";
+            }
+            out += "\n  ";
+            } else {
+            out += "\n    <div class=\"dz64-14\">\n      ";
+            out += &(te("fb_none"));
+            out += "<br>";
+            out += &(te("fb_none_sub"));
+            out += "\n    </div>\n  ";
+            }
+            out += "\n\n  ";
+            if (used_fb.len() as f64 > 0.0) {
+            out += "\n    <div class=\"dz64-15\">\n      <div class=\"dz64-16\">📜 ";
+            out += &(te("fb_used_heading"));
+            out += "</div>\n      ";
+            for f in &used_fb.clone() { let f = f;
+            out += "\n        <div class=\"dz64-17\">\n          <div class=\"dz64-18\">";
+            out += &(esc(&json!(js_replace(&(t("fb_amount_coins")), "{value}", &(text(get(f, "amount")))))));
+            out += "</div>\n          <span class=\"dz64-19\">✅ ";
+            out += &(te("fb_used"));
+            out += "</span>\n        </div>\n      ";
+            }
+            out += "\n    </div>\n  ";
+            }
+            out += "\n\n  <p class=\"dz64-20\">\n    ";
+            out += &(te("fb_info_1"));
+            out += "<br>\n    ";
+            out += &(te("fb_info_2"));
+            out += "\n  </p>\n\n</div>\n";
+            out += &(inc(root, &l, lang, stamp, "bottom-nav", json!({})));
+            out += "\n</body></html>\n";
+            out
+        }
+        "profile-index" => {
+            let cl = { let v = get(&l, "communityLinks"); if truthy(v) { v.clone() } else { json!({}) } };
+            let mut out = String::new();
+            out += &(inc(root, &l, lang, stamp, "head", json!({})));
+            out += "\n<style nonce=\"";
+            out += &(esc(get(&l, "cspNonce")));
+            out += "\">\n  /* Profile — রেফারেন্স লেআউট, সাইটের আগের ডার্ক-গ্রিন/গোল্ড রঙেই।\n     style.css-এর `body:not(.light-mode) * { color:#fff !important }` হারাতে\n     গোল্ড/ম্যুটেড রঙ `body .pf2 …` + !important দিয়ে বসানো। */\n  .pf2 { padding:0 15px 110px; }\n  .pf2-bar { height:54px; display:flex; align-items:center; justify-content:center; position:relative; margin:0 -15px 10px; }\n  .pf2-back { position:absolute; left:10px; top:50%; transform:translateY(-50%); width:36px; height:36px; display:flex; align-items:center; justify-content:center; text-decoration:none; font-size:19px; }\n  .pf2-bar-title { font-size:17px; font-weight:700; }\n  .pf2-card { background:linear-gradient(160deg,#003615,#001f0a 65%); border-radius:26px; padding:20px 18px 18px; position:relative; overflow:hidden; border:1px solid rgba(245,158,11,0.25); box-shadow:0 10px 30px rgba(0,0,0,0.5); }\n  .pf2-card::after { content:\"\"; position:absolute; top:-60px; right:-60px; width:170px; height:170px; background:radial-gradient(circle,rgba(212,167,44,0.55) 0%,rgba(212,167,44,0.18) 55%,transparent 75%); border-radius:50%; pointer-events:none; }\n  .pf2-top { display:flex; align-items:center; gap:14px; position:relative; z-index:1; }\n  .pf2-avatar-wrap { position:relative; flex:0 0 auto; }\n  .pf2-avatar { width:78px; height:78px; border-radius:50%; background:var(--grad-gold); background-size:cover; background-position:center; display:flex; align-items:center; justify-content:center; font-size:30px; font-weight:800; border:3px solid rgba(255,255,255,0.85); box-shadow:0 4px 16px rgba(0,0,0,0.5); cursor:pointer; }\n  .pf2-cam { position:absolute; right:-3px; bottom:-3px; width:26px; height:26px; border-radius:50%; background:var(--grad-gold); border:2px solid #002d0b; display:flex; align-items:center; justify-content:center; font-size:12px; cursor:pointer; box-shadow:0 2px 8px rgba(0,0,0,0.4); }\n  .pf2-info { flex:1; min-width:0; display:flex; flex-direction:column; gap:6px; }\n  .pf2-vip { align-self:flex-start; text-decoration:none; display:inline-flex; }\n  .pf2-vip span { background:var(--grad-gold); font-size:11px; font-weight:900; padding:3px 14px; border-radius:20px; text-transform:uppercase; box-shadow:0 2px 8px rgba(212,167,44,0.35); }\n  .pf2-name-row { display:flex; align-items:center; gap:6px; min-width:0; flex-wrap:wrap; }\n  .pf2-name { font-size:19px; font-weight:800; letter-spacing:.5px; overflow-wrap:anywhere; line-height:1.2; }\n  .pf2-icon-btn { background:rgba(255,255,255,0.08); border:none; width:22px; height:22px; border-radius:6px; cursor:pointer; flex:0 0 auto; display:inline-flex; align-items:center; justify-content:center; font-size:10px; padding:0; }\n  .pf2-meta { display:flex; align-items:center; gap:6px; font-size:12px; flex-wrap:wrap; }\n  .pf2-progress { display:flex; align-items:center; gap:8px; margin-top:2px; }\n  .pf2-track { flex:1; height:6px; background:rgba(255,255,255,0.1); border-radius:10px; overflow:hidden; }\n  .pf2-fill { height:100%; background:var(--grad-gold); border-radius:10px; }\n  .pf2-pts { font-family:'Teko',sans-serif; font-size:12px; }\n  .pf2-wallet { margin-top:18px; background:rgba(0,0,0,0.32); border-radius:18px; padding:14px 16px 16px; border:1px solid rgba(255,255,255,0.06); backdrop-filter:blur(5px); position:relative; z-index:1; }\n  .pf2-balance { display:flex; align-items:center; justify-content:space-between; }\n  .pf2-balance-label { font-size:11px; text-transform:uppercase; letter-spacing:1px; }\n  .pf2-balance-row { display:flex; align-items:center; gap:8px; }\n  .pf2-amount { font-size:32px; font-weight:800; font-family:'Teko',sans-serif; line-height:1.2; }\n  .pf2-refresh { background:rgba(255,255,255,0.06); border:none; cursor:pointer; border-radius:50%; width:26px; height:26px; display:flex; align-items:center; justify-content:center; font-size:12px; padding:0; }\n  .pf2-last { font-size:10px; }\n  .pf2-hist { background:rgba(245,158,11,0.12); width:38px; height:38px; border-radius:50%; display:flex; align-items:center; justify-content:center; text-decoration:none; flex:0 0 auto; }\n  .pf2-actions { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; margin-top:14px; }\n  .pf2-act { height:44px; border-radius:22px; display:flex; align-items:center; justify-content:center; gap:6px; text-decoration:none; font-size:13px; font-weight:800; white-space:nowrap; }\n  .pf2-act-1 { background:var(--grad-gold); box-shadow:0 4px 14px rgba(212,167,44,0.3); }\n  .pf2-act-2 { background:rgba(255,255,255,0.07); border:1px solid rgba(245,158,11,0.3); }\n  .pf2-act-3 { background:rgba(255,255,255,0.07); border:1px solid rgba(255,255,255,0.12); }\n  .pf2-section { margin-top:22px; background:#10291D; border:1px solid #1E4633; border-radius:20px; padding:18px 14px 20px; }\n  .pf2-section-head { display:flex; align-items:center; gap:10px; margin-bottom:16px; }\n  .pf2-section-chip { background:rgba(255,255,255,0.08); border-radius:14px; padding:4px 14px; font-size:13px; font-weight:700; white-space:nowrap; }\n  .pf2-section-line { flex:1; height:1px; background:#1E4633; }\n  .pf2-foot { text-align:center; margin-top:26px; font-size:12px; }\n  .pf2-foot div + div { font-size:11px; margin-top:5px; }\n  .rs2-41.rs2-41.rs2-41 { position:fixed; bottom:90px; left:50%; transform:translateX(-50%) translateY(20px); opacity:0; transition:0.3s; background:#000; color:#fff; padding:10px 18px; border-radius:20px; font-size:13px; z-index:999; pointer-events:none; }\n  .rs2-42.rs2-42.rs2-42 { background:var(--bg-card, #10251a); border-radius:20px; padding:20px; max-width:360px; width:100%; border:1px solid rgba(245,158,11,0.3); }\n  .rs2-43.rs2-43.rs2-43 { display:flex; justify-content:space-between; align-items:center; margin-bottom:14px; }\n  .rs2-44.rs2-44.rs2-44 { color:#fff; font-weight:800; }\n  .rs2-45.rs2-45.rs2-45 { color:#fff; cursor:pointer; font-size:18px; }\n  .rs2-46.rs2-46.rs2-46 { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; }\n\n  /* রঙ — আগের ডিজাইনের মতোই */\n  body .pf2 .pf2-avatar { color:#000 !important; -webkit-text-fill-color:#000 !important; }\n  body .pf2 .pf2-cam, body .pf2 .pf2-cam * { color:#000 !important; -webkit-text-fill-color:#000 !important; }\n  body .pf2 .pf2-vip span { color:#1a1400 !important; -webkit-text-fill-color:#1a1400 !important; }\n  body .pf2 .pf2-icon-btn, body .pf2 .pf2-icon-btn i, body .pf2 .pf2-refresh, body .pf2 .pf2-refresh i, body .pf2 .pf2-hist i, body .pf2 .pf2-pts { color:var(--gold) !important; -webkit-text-fill-color:var(--gold) !important; }\n  body .pf2 .pf2-meta, body .pf2 .pf2-meta span { color:rgba(255,255,255,0.55) !important; -webkit-text-fill-color:rgba(255,255,255,0.55) !important; }\n  body .pf2 .pf2-balance-label { color:rgba(255,255,255,0.5) !important; -webkit-text-fill-color:rgba(255,255,255,0.5) !important; }\n  body .pf2 .pf2-amount { color:var(--gold) !important; -webkit-text-fill-color:var(--gold) !important; }\n  body .pf2 .pf2-last { color:var(--text-muted) !important; -webkit-text-fill-color:var(--text-muted) !important; }\n  body .pf2 .pf2-act-1, body .pf2 .pf2-act-1 * { color:#1a1400 !important; -webkit-text-fill-color:#1a1400 !important; }\n  body .pf2 .pf2-act-2, body .pf2 .pf2-act-2 * { color:var(--gold) !important; -webkit-text-fill-color:var(--gold) !important; }\n  body .pf2 .pf2-section-chip { color:#8FA396 !important; -webkit-text-fill-color:#8FA396 !important; }\n  body .pf2 .pf2-foot, body .pf2 .pf2-foot * { color:var(--text-muted) !important; -webkit-text-fill-color:var(--text-muted) !important; }\n</style>\n\n<div class=\"pf2\">\n  <div class=\"pf2-bar\">\n    <a class=\"pf2-back\" href=\"/\" data-pf-back=\"1\" aria-label=\"";
+            out += &(esc(&json!(({ let v = t("back"); if v == "back" { "Back".to_string() } else { v } }))));
+            out += "\"><i class=\"fas fa-chevron-left\"></i></a>\n    <span class=\"pf2-bar-title\">";
+            out += &(te("pf2_my_account"));
+            out += "</span>\n  </div>\n  ";
+            out += &(inc(root, &l, lang, stamp, "flash", json!({})));
+            out += "\n\n  <div class=\"pf2-card\">\n    <div class=\"pf2-top\">\n      <div class=\"pf2-avatar-wrap\">\n        <div id=\"avatarCircle\" class=\"pf2-avatar\" data-profile-action=\"avatar-open\" style=\"background-image: ";
+            out += &(esc(&json!(if truthy(get(get(&l, "user"), "avatar")) { format!("{}{}{}", "url('".to_string(), text(get(get(&l, "user"), "avatar")), "')".to_string()) } else { "none".to_string() })));
+            out += ";\">\n          ";
+            if !(truthy(get(get(&l, "user"), "avatar"))) {
+            out += &(esc(&json!(((text(get(get(&l, "user"), "username"))).chars().next().map(|c| c.to_string()).unwrap_or_default()).to_uppercase())));
+            }
+            out += "\n        </div>\n        <div class=\"pf2-cam\" data-profile-action=\"avatar-open\"><i class=\"fas fa-camera\"></i></div>\n      </div>\n\n      <div class=\"pf2-info\">\n        <a href=\"/profile/vip\" class=\"pf-vip-badge-sm pf2-vip\" data-pm=\"vip\"><span>VIP";
+            out += &(esc(&json!(or(get(get(&l, "user"), "vip_level"), "0"))));
+            out += "</span></a>\n        <div class=\"pf2-name-row\">\n          <span class=\"pf2-name\" id=\"usernameText\">";
+            out += &(esc(get(get(&l, "user"), "username")));
+            out += "</span>\n          <button class=\"pf2-icon-btn\" type=\"button\" data-profile-action=\"copy-username\" aria-label=\"";
+            out += &(esc(&json!(({ let v = t("copy_username"); if v == "copy_username" { "Copy username".to_string() } else { v } }))));
+            out += "\"><i class=\"fas fa-copy\"></i></button>\n          <button class=\"pf2-icon-btn\" type=\"button\" data-profile-action=\"copy-profile-url\" aria-label=\"";
+            out += &(esc(&json!(({ let v = t("copy_profile_url"); if v == "copy_profile_url" { "Copy profile link".to_string() } else { v } }))));
+            out += "\" title=\"";
+            out += &(esc(&json!(({ let v = t("shr_copy_link"); if v == "shr_copy_link" { "Copy link".to_string() } else { v } }))));
+            out += "\"><i class=\"fas fa-link\"></i></button>\n          <button class=\"pf2-icon-btn\" type=\"button\" data-profile-action=\"share-profile-url\" aria-label=\"";
+            out += &(esc(&json!(({ let v = t("share_profile"); if v == "share_profile" { "Share profile".to_string() } else { v } }))));
+            out += "\" title=\"";
+            out += &(esc(&json!(({ let v = t("share"); if v == "share" { "Share".to_string() } else { v } }))));
+            out += "\"><i class=\"fas fa-share-alt\"></i></button>\n        </div>\n        <div class=\"pf2-meta\">\n          <span>ID: ";
+            out += &(esc(&json!(num_str((100000.0 + js_num(Some(get(get(&l, "user"), "id"))))))));
+            out += "</span>\n          <button class=\"pf2-icon-btn\" type=\"button\" data-profile-action=\"copy-uid\" aria-label=\"";
+            out += &(esc(&json!(({ let v = t("copy_uid"); if v == "copy_uid" { "Copy ID".to_string() } else { v } }))));
+            out += "\"><i class=\"fas fa-copy\"></i></button>\n          ";
+            if truthy(get(get(&l, "user"), "created_at")) {
+            out += "<span>· ";
+            out += &(te("pf2_joined"));
+            out += " ";
+            out += &(esc(&json!(slice_utf16(&(iso_time(get(get(&l, "user"), "created_at"))), 10))));
+            out += "</span>";
+            }
+            out += "\n        </div>\n        <div style=\"display:none;\"><span id=\"profileUrlText\">";
+            out += &(esc(get(&l, "baseUrl")));
+            out += "/profile</span></div>\n        <div class=\"pf2-progress\">\n          <div class=\"pf2-track\"><div class=\"pf2-fill\" style=\"width: ";
+            out += &(esc(&json!(num_str(((js_num(Some(get(get(&l, "user"), "total_points"))) % 1000.0) / 10.0)))));
+            out += "%;\"></div></div>\n          <span class=\"pf2-pts\">";
+            out += &(esc(&json!(num_str((js_num(Some(get(get(&l, "user"), "total_points"))) % 1000.0)))));
+            out += "/1000</span>\n        </div>\n      </div>\n    </div>\n\n    <div class=\"pf2-wallet\">\n    <div class=\"pf2-balance\">\n      <div>\n        <div class=\"pf2-balance-label\">";
+            out += &(te("total_balance"));
+            out += "</div>\n        <div class=\"pf2-balance-row\">\n          <div class=\"pf2-amount\" id=\"balanceText\">৳ ";
+            out += &(esc(&json!(locale_num(get(&l, "user").get("coins"), !((get(&l, "lang").as_str() == Some("bn")))))));
+            out += "</div>\n          <button class=\"pf2-refresh\" type=\"button\" data-profile-action=\"refresh-balance\" aria-label=\"";
+            out += &(esc(&json!(({ let v = t("refresh_balance"); if v == "refresh_balance" { "Refresh balance".to_string() } else { v } }))));
+            out += "\"><i id=\"refreshIcon\" class=\"fas fa-sync-alt\"></i></button>\n        </div>\n        <div class=\"pf2-last\" id=\"lastUpdatedText\"></div>\n      </div>\n      <a class=\"pf2-hist\" href=\"/profile/transactions\" aria-label=\"";
+            out += &(esc(&json!(({ let v = t("transactions"); if v == "transactions" { "History".to_string() } else { v } }))));
+            out += "\"><i class=\"fas fa-history\"></i></a>\n    </div>\n\n    <div class=\"pf2-actions\">\n      <a class=\"pf2-act pf2-act-1\" href=\"/payment/deposit\"><i class=\"fas fa-plus-circle\"></i>";
+            out += &(te("deposit"));
+            out += "</a>\n      <a class=\"pf2-act pf2-act-2\" href=\"/payment/withdraw\"><i class=\"fas fa-hand-holding-usd\"></i>";
+            out += &(te("withdraw"));
+            out += "</a>\n      <a class=\"pf2-act pf2-act-3\" href=\"/profile/cards\" data-pm=\"cards\"><i class=\"fas fa-credit-card\"></i>";
+            out += &(te("pf2_my_cards"));
+            out += "</a>\n    </div>\n    </div>\n\n  </div>\n\n  <!-- Member Center: flat grid, every feature is one tap away -->\n  <div class=\"pf2-section\">\n    <div class=\"pf2-section-head\"><span class=\"pf2-section-chip\">";
+            out += &(te("member_center"));
+            out += "</span><span class=\"pf2-section-line\"></span></div>\n\n    <div class=\"mc-flat-grid\">\n\n      <a href=\"/profile/rewards\" class=\"mc-tile\">\n        <div class=\"mc-tile-icon\">\n          <i class=\"fas fa-trophy\"></i>\n          <span class=\"mc-tile-star\"><i class=\"fas fa-star\"></i></span>\n          <span class=\"mc-tile-badge\" data-badge=\"reward\" style=\"display:none;\"></span>\n          <span class=\"mc-tile-badge mc-tile-badge-claim\" data-reward-total style=\"display:none;\"></span>\n        </div>\n        <span class=\"mc-tile-label\">";
+            out += &(te("pf2_my_rewards"));
+            out += "</span>\n      </a>\n\n      <a href=\"/profile/history\" class=\"mc-tile\">\n        <div class=\"mc-tile-icon\"><i class=\"fas fa-clipboard-list\"></i></div>\n        <span class=\"mc-tile-label\">";
+            out += &(te("pf2_bet_history"));
+            out += "</span>\n      </a>\n\n      <a href=\"/profile/stats\" class=\"mc-tile\">\n        <div class=\"mc-tile-icon\"><i class=\"fas fa-shuffle\"></i></div>\n        <span class=\"mc-tile-label\">";
+            out += &(te("pf2_profit_loss"));
+            out += "</span>\n      </a>\n\n      <a href=\"/payment/history?type=deposit\" class=\"mc-tile\">\n        <div class=\"mc-tile-icon\"><i class=\"fas fa-file-arrow-up\"></i></div>\n        <span class=\"mc-tile-label\">";
+            out += &(te("pf2_deposit_records"));
+            out += "</span>\n      </a>\n\n      <a href=\"/payment/history?type=withdraw\" class=\"mc-tile\">\n        <div class=\"mc-tile-icon\"><i class=\"fas fa-file-arrow-down\"></i></div>\n        <span class=\"mc-tile-label\">";
+            out += &(te("pf2_withdraw_records"));
+            out += "</span>\n      </a>\n\n      <a href=\"/profile/transactions\" class=\"mc-tile\">\n        <div class=\"mc-tile-icon\"><i class=\"fas fa-clock-rotate-left\"></i></div>\n        <span class=\"mc-tile-label\">";
+            out += &(te("pf2_transaction_history"));
+            out += "</span>\n      </a>\n\n      <!-- আমার অ্যাকাউন্ট: /profile/security{/:tab}-এর 'personal' ট্যাব\n           (views/profile/security.ejs, activeTab==='personal') ইউজারনেম,\n           পূর্ণ নাম, ফোন নম্বর দেখায় ও POST /profile/update-personal দিয়ে\n           এডিট করা যায় — এটাই আসল \"personal account info\" পেজ। আগে এটা\n           নিজের /profile পেজেই (প্রোফাইল হোম) পয়েন্ট করত, যা ভুল ছিল। -->\n      <a href=\"/profile/security/personal\" class=\"mc-tile\" data-pm=\"security-personal\">\n        <div class=\"mc-tile-icon\"><i class=\"fas fa-user\"></i></div>\n        <span class=\"mc-tile-label\">";
+            out += &(te("pf2_my_account"));
+            out += "</span>\n      </a>\n\n      <a href=\"/profile/security\" class=\"mc-tile\">\n        <div class=\"mc-tile-icon\"><i class=\"fas fa-user-shield\"></i></div>\n        <span class=\"mc-tile-label\">";
+            out += &(te("pf2_security_center"));
+            out += "</span>\n        <span class=\"mc-tile-sublabel\">";
+            out += &(te("pf2_security_sub"));
+            out += "</span>\n      </a>\n\n      <a href=\"/profile/referral\" class=\"mc-tile\" data-pm=\"referral\">\n        <div class=\"mc-tile-icon\"><i class=\"fas fa-user-plus\"></i></div>\n        <span class=\"mc-tile-label\">";
+            out += &(te("pf2_invite_friends"));
+            out += "</span>\n      </a>\n\n      <a href=\"/profile/missions\" class=\"mc-tile\" data-rm2=\"missions\">\n        <div class=\"mc-tile-icon\">\n          <i class=\"fas fa-gift\"></i>\n          <span class=\"mc-tile-badge\" data-badge=\"mission\" style=\"display:none;\"></span>\n        </div>\n        <span class=\"mc-tile-label\">";
+            out += &(te("pf2_missions"));
+            out += "</span>\n      </a>\n\n      <a href=\"/profile/cashback\" class=\"mc-tile\" data-rm2=\"cashback\">\n        <div class=\"mc-tile-icon\"><i class=\"fas fa-coins\"></i></div>\n        <span class=\"mc-tile-label\">";
+            out += &(te("pf2_rebate"));
+            out += "</span>\n      </a>\n\n      <a href=\"/notifications\" class=\"mc-tile\">\n        <div class=\"mc-tile-icon\">\n          <i class=\"fas fa-at\"></i>\n          <span class=\"mc-tile-badge\" data-badge=\"message\" style=\"display:none;\"></span>\n        </div>\n        <span class=\"mc-tile-label\">";
+            out += &(te("pf2_mail"));
+            out += "</span>\n      </a>\n\n      <a href=\"/profile/feedback\" class=\"mc-tile\" data-pm=\"feedback\">\n        <div class=\"mc-tile-icon\">\n          <i class=\"fas fa-comment-alt\"></i>\n          <span class=\"mc-tile-star\"><i class=\"fas fa-star\"></i></span>\n        </div>\n        <span class=\"mc-tile-label\">";
+            out += &(te("pf2_feedback"));
+            out += "</span>\n      </a>\n\n      <a href=\"/profile/app-download\" class=\"mc-tile\" data-pm=\"app-download\">\n        <div class=\"mc-tile-icon\"><i class=\"fas fa-mobile-screen-button\"></i></div>\n        <span class=\"mc-tile-label\">";
+            out += &(te("pf2_app_download"));
+            out += "</span>\n      </a>\n\n      <a href=\"/profile/chat\" class=\"mc-tile\">\n        <div class=\"mc-tile-icon\"><i class=\"fas fa-headset\"></i></div>\n        <span class=\"mc-tile-label\">";
+            out += &(te("pf2_customer_service"));
+            out += "</span>\n      </a>\n\n      <a href=\"/help-center\" class=\"mc-tile\" data-pm=\"support\">\n        <div class=\"mc-tile-icon\"><i class=\"fas fa-question-circle\"></i></div>\n        <span class=\"mc-tile-label\">";
+            out += &(te("pf2_help_center"));
+            out += "</span>\n      </a>\n\n      <!-- অফিসিয়াল টেলিগ্রাম চ্যানেল ও ফেসবুক গ্রুপ — লিংক utils/communityLinks.js থেকে -->\n      ";
+            out += "\n      ";
+            if truthy(get(&cl, "telegram")) {
+            out += "\n      <a href=\"";
+            out += &(esc(get(&cl, "telegram")));
+            out += "\" class=\"mc-tile\" target=\"_blank\" rel=\"noopener noreferrer\">\n        <div class=\"mc-tile-icon mc-tile-icon-telegram\"><i class=\"fab fa-telegram-plane\" aria-hidden=\"true\"></i></div>\n        <span class=\"mc-tile-label\">";
+            out += &(te("community_telegram"));
+            out += "</span>\n      </a>\n      ";
+            }
+            out += "\n      ";
+            if truthy(get(&cl, "facebook")) {
+            out += "\n      <a href=\"";
+            out += &(esc(get(&cl, "facebook")));
+            out += "\" class=\"mc-tile\" target=\"_blank\" rel=\"noopener noreferrer\">\n        <div class=\"mc-tile-icon mc-tile-icon-facebook\"><i class=\"fab fa-facebook-f\" aria-hidden=\"true\"></i></div>\n        <span class=\"mc-tile-label\">";
+            out += &(te("community_facebook"));
+            out += "</span>\n      </a>\n      ";
+            }
+            out += "\n\n      <!-- Lucky Wheel, Badges, Loyalty, Daily Streak, Free Bet, Periodic Reward,\n           Contest — মেম্বার সেন্টারের ফ্ল্যাট গ্রিড থেকে সরিয়ে \"Reward Center\"\n           পেজেই (views/profile/rewards.ejs, href=\"/profile/rewards\" — টাইল\n           তালিকায় সবার প্রথমে) নেস্ট করা হয়েছে, যেহেতু ওটাই \"Daily Reward\"\n           সেকশন। -->\n\n      <a href=\"/profile/share\" class=\"mc-tile\" data-pm=\"share\">\n        <div class=\"mc-tile-icon\"><i class=\"fas fa-share-alt\"></i></div>\n        <span class=\"mc-tile-label\">";
+            out += &(te("pf2_share"));
+            out += "</span>\n      </a>\n\n      <a href=\"/profile/responsible\" class=\"mc-tile\" data-pm=\"responsible\">\n        <div class=\"mc-tile-icon\"><i class=\"fas fa-hand-holding-heart\"></i></div>\n        <span class=\"mc-tile-label\">";
+            out += &(te("pf2_responsible_gaming"));
+            out += "</span>\n      </a>\n\n      <a href=\"/profile/vip\" class=\"mc-tile\" data-pm=\"vip\">\n        <div class=\"mc-tile-icon\"><i class=\"fas fa-crown\"></i></div>\n        <span class=\"mc-tile-label\">VIP</span>\n      </a>\n\n      <a href=\"/logout\" class=\"mc-tile\" data-confirm=\"";
+            out += &(te("auth_logout_confirm_body"));
+            out += "\" data-confirm-danger data-confirm-ok=\"";
+            out += &(te("auth_logout_confirm_button"));
+            out += "\">\n        <div class=\"mc-tile-icon mc-tile-icon-danger\"><i class=\"fas fa-right-from-bracket\"></i></div>\n        <span class=\"mc-tile-label\">";
+            out += &(te("logout"));
+            out += "</span>\n      </a>\n\n    </div>\n  </div>\n\n  <div class=\"pf2-foot\">\n    <div>";
+            out += &(te("version"));
+            out += " 2.1.0</div>\n    <div>© ";
+            out += &(esc(&json!(ymd_hms(now_ms() as i64).0.to_string())));
+            out += " ";
+            out += &(esc(get(&l, "siteName")));
+            out += " Gaming</div>\n  </div>\n\n</div>\n\n<script nonce=\"";
+            out += &(esc(get(&l, "cspNonce")));
+            out += "\">\n  document.addEventListener('DOMContentLoaded', function () {\n    var editBtn = document.getElementById('avatarEditBtn');\n    var fileInput = document.getElementById('avatarInput');\n    var form = document.getElementById('avatarForm');\n    if (!editBtn || !fileInput || !form) return;\n    editBtn.addEventListener('click', function () { fileInput.click(); });\n    fileInput.addEventListener('change', function () {\n      if (fileInput.files && fileInput.files.length > 0) form.submit();\n    });\n  });\n</script>\n<div class=\"rs2-41\" id=\"copyToast\"></div>\n<script type=\"application/json\" id=\"profileConfig\">";
+            out += &(json_safe(json!({"uid": js_num_value((100000.0 + js_num(Some(get(get(&l, "user"), "id"))))), "siteName": get(&l, "siteName").clone(), "locale": json!(if (get(&l, "lang").as_str() == Some("bn")) { "bn-BD".to_string() } else { "en-US".to_string() })})));
+            out += "</script>\n\n<style nonce=\"";
+            out += &(esc(get(&l, "cspNonce")));
+            out += "\">\n.mc-flat-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:20px 8px;align-items:start;justify-items:center}\n@media (max-width:339px){.mc-flat-grid{grid-template-columns:repeat(3,1fr)}}\n@media (min-width:768px){.mc-flat-grid{grid-template-columns:repeat(6,1fr)}}\n.mc-tile{min-height:64px;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:8px;text-decoration:none;width:100%;min-width:0;align-self:start}\n.mc-tile-label{color:#F2F5F3;font-size:12px;font-weight:700;line-height:1.25;text-align:center;overflow-wrap:anywhere;width:100%;min-height:calc(1.25em * 2);display:block}\n.mc-tile-sublabel{display:none}\n.mc-tile-icon{flex:0 0 62px;width:62px;height:62px;border-radius:50%;background:linear-gradient(145deg,#008F5A 0%,#006A4E 100%);border:2px solid #34d399;display:flex;align-items:center;justify-content:center;font-size:25px;color:#ffffff;position:relative;box-shadow:0 4px 12px rgba(0,0,0,0.45)}\n.mc-tile-icon i,.mc-tile-icon i::before{color:#ffffff !important;-webkit-text-fill-color:#ffffff !important;opacity:1 !important;filter:drop-shadow(0 0 4px rgba(16,185,129,0.65))}\n.mc-tile-icon-danger{background:linear-gradient(145deg,#D62828 0%,#8f1a1a 100%);border-color:#F26B6B;box-shadow:0 4px 12px rgba(214,40,40,0.35)}\n.mc-tile-icon-danger i,.mc-tile-icon-danger i::before{filter:drop-shadow(0 0 4px rgba(242,107,107,0.65))}\n.mc-tile-icon-telegram{background:linear-gradient(145deg,#2AABEE 0%,#1E88C7 100%);border-color:#7FD0F7;box-shadow:0 4px 12px rgba(42,171,238,0.35)}\n.mc-tile-icon-facebook{background:linear-gradient(145deg,#1877F2 0%,#0E5BC4 100%);border-color:#7FB0F7;box-shadow:0 4px 12px rgba(24,119,242,0.35)}\n.mc-tile-icon-telegram i,.mc-tile-icon-telegram i::before,.mc-tile-icon-facebook i,.mc-tile-icon-facebook i::before{filter:none}\n.mc-tile-star{position:absolute;top:-3px;right:3px;color:#FFD54A;font-size:12px;text-shadow:0 0 3px rgba(0,0,0,0.6)}\n.mc-tile-star i,.mc-tile-star i::before{filter:none !important;color:#FFD54A !important;-webkit-text-fill-color:#FFD54A !important}\nbody:not(.light-mode) .pf2 .mc-tile .mc-tile-label{color:#F2F5F3 !important;-webkit-text-fill-color:#F2F5F3 !important}\nbody:not(.light-mode) .pf2 .mc-tile .mc-tile-icon i{color:#ffffff !important;-webkit-text-fill-color:#ffffff !important}\nbody:not(.light-mode) .pf2 .mc-tile .mc-tile-star i{color:#FFD54A !important;-webkit-text-fill-color:#FFD54A !important}\n/* মেম্বার সেন্টার আইকন ব্যাজ — public/js/badges-realtime.js এইগুলোর টেক্সট/দৃশ্যমানতা নিয়ন্ত্রণ করে */\n.mc-tile-badge-claim{right:auto;left:-4px}\n.mc-tile-badge{position:absolute;top:-4px;right:-4px;min-width:18px;height:18px;padding:0 4px;border-radius:10px;background:#e53935;color:#fff;font-size:10px;font-weight:800;line-height:18px;text-align:center;border:2px solid #fff;box-shadow:0 0 6px rgba(229,57,53,0.6)}\n</style>\n<link rel=\"stylesheet\" href=\"/css/modal-unify.css?v=";
+            out += &(esc(&json!(or(get(&l, "assetVersion"), "dev"))));
+            out += "\">\n\n<div id=\"avatarModal\" class=\"pu-overlay\" style=\"display:none; position:fixed; inset:0; background:rgba(0,0,0,0.75); z-index:200; align-items:center; justify-content:center; padding:20px;\">\n  <div class=\"rs2-42 pu-card\">\n    <div class=\"rs2-43 pu-head\">\n      <span class=\"rs2-44 pu-title\">";
+            out += &(te("pf2_choose_avatar"));
+            out += "</span>\n      <span class=\"rs2-45 pu-close\" data-profile-action=\"avatar-close\">&times;</span>\n    </div>\n    <div class=\"rs2-46 pu-grid\" id=\"avatarGrid\"></div>\n  </div>\n</div>\n\n";
+            out += &(inc(root, &l, lang, stamp, "navbar", json!({})));
+            out += "\n";
+            out += &(inc(root, &l, lang, stamp, "bottom-nav", json!({})));
+            out += "\n";
+            out += "\n";
+            out += &(inc(root, &l, lang, stamp, "partials-floating-promo", json!({})));
+            out += "\n";
+            out += &(inc(root, &l, lang, stamp, "reward-modal-assets", json!({})));
+            out += "\n";
+            out += &(inc(root, &l, lang, stamp, "profile-modal-assets", json!({})));
+            out += "\n<script src=\"/js/profile-index.js\"></script>\n";
+            out
+        }
+        "profile-responsible" => {
+            let mut out = String::new();
+            out += &(inc(root, &l, lang, stamp, "head", json!({})));
+            out += "\n<style nonce=\"";
+            out += &(esc(get(&l, "cspNonce")));
+            out += "\">\n  /* Inline style attributes migrated to classes (CSP style-src-attr\n     hardening). Every migrated declaration was proved cascade-equivalent:\n     see tools/cascade-check.js. */\n  .dz63-1 { padding: 16px; padding-bottom: 100px; max-width: 600px; margin: 0 auto; }\n  .dz63-2 { color: var(--text-main); text-decoration: none; font-size: 20px; }\n  .dz63-3 { color: var(--text-main); font-size: 18px; font-weight: bold; }\n  .dz63-4 { background: var(--grad-secondary); border-radius: 16px; padding: 20px; margin-bottom: 16px; text-align: center; }\n  .dz63-5 { color: var(--text-white); font-size: 16px; font-weight: bold; margin-bottom: 4px; }\n  .dz63-6 { color: rgba(255,255,255,0.9); font-size: 13px; }\n  .dz63-7 { background: rgba(255,255,255,0.05); border-radius: 16px; padding: 20px; margin-bottom: 16px; }\n  .dz63-8 { color: var(--text-main); font-weight: bold; margin-bottom: 6px; }\n  .dz63-9 { color: var(--text-muted); font-size: 12px; margin-bottom: 12px; }\n  .dz63-10 { background: rgba(16,185,129,0.1); border: 1px solid #10b981; border-radius: 8px; padding: 10px; margin-bottom: 12px; color: #10b981; font-size: 13px; }\n  .dz63-11 { width: 100%; background: var(--bg-surface-elevated); border: 1px solid var(--border-glass); color: var(--text-main); padding: 12px; border-radius: 8px; margin-bottom: 10px; }\n  .dz63-12 { background: rgba(255,255,255,0.05); border-radius: 16px; padding: 20px; }\n  .dz63-13 { background: rgba(239,68,68,0.1); border: 1px solid #ef4444; border-radius: 8px; padding: 10px; color: var(--red-text); font-size: 13px; }\n  .dz63-14 { width: 100%; justify-content: center; background: rgba(239,68,68,0.15); color: var(--red-text); border: 1px solid #ef4444; }\n  .dz63-15 { font-size: .75rem; color: var(--text-muted); text-align: center; margin-top: 1rem; line-height: 1.6; }\n  /* Inline style attributes migrated to classes (CSP style-src-attr\n     hardening). Only declarations whose properties are free of any\n     !important rule in the site CSS were moved; otherwise such a rule\n     would suddenly start winning and change the layout. */\n  .im64-1 { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }\n  .im64-2 { font-size: 40px; margin-bottom: 8px; }\n  .im64-3 { width: 100%; justify-content: center; }\n</style>\n\n";
+            out += &(inc(root, &l, lang, stamp, "navbar", json!({})));
+            out += "\n<div class=\"container dz63-1\">\n  ";
+            out += &(inc(root, &l, lang, stamp, "flash", json!({})));
+            out += "\n\n  <div class=\"im64-1\">\n    <a class=\"dz63-2\" href=\"/profile\" data-back>←</a>\n    <h1 class=\"dz63-3\">🛡️ ";
+            out += &(te("rg_title"));
+            out += "</h1>\n  </div>\n\n  ";
+            if ((l.get("loadError").is_some()) && truthy(get(&l, "loadError"))) {
+            out += "\n    <!-- আপনার বর্তমান সীমা/self-exclusion অবস্থা লোড করা যায়নি — নিচের ফর্মগুলো\n         \"কোনো সীমা নেই\"-এর বদলে \"জানা যায়নি\" ধরে নিতে হবে, নাহলে ইউজার ভাবতে\n         পারেন তার আগের self-exclusion উঠে গেছে। -->\n    <div role=\"alert\" class=\"data-load-error\">\n      ";
+            out += &(te("common_stats_load_failed"));
+            out += "\n    </div>\n  ";
+            }
+            out += "\n\n  <!-- ব্যানার -->\n  <div class=\"dz63-4\">\n    <div class=\"im64-2\">🛡️</div>\n    <div class=\"dz63-5\">";
+            out += &(te("rg_hero_title"));
+            out += "</div>\n    <div class=\"dz63-6\">";
+            out += &(te("rg_hero_sub"));
+            out += "</div>\n  </div>\n\n  <!-- দৈনিক ডিপোজিট সীমা -->\n  <div class=\"dz63-7\">\n    <div class=\"dz63-8\">💰 ";
+            out += &(te("rg_deposit_limit"));
+            out += "</div>\n    <div class=\"dz63-9\">\n      ";
+            out += &(te("rg_deposit_limit_desc"));
+            out += "\n    </div>\n    ";
+            if (truthy(get(&l, "rg")) && truthy(get(get(&l, "rg"), "daily_deposit_limit"))) {
+            out += "\n      <div class=\"dz63-10\">\n        ";
+            out += &(js_replace(&(t("rg_current_limit")), "{value}", &(format!("{}{}{}", "<strong>".to_string(), locale_num(get(&l, "rg").get("daily_deposit_limit"), (get(&l, "lang").as_str() == Some("en"))), "</strong>".to_string()))));
+            out += "\n      </div>\n    ";
+            }
+            out += "\n    <form action=\"/profile/responsible/deposit-limit\" method=\"POST\">\n      <input class=\"dz63-11\" type=\"number\" name=\"limit\" placeholder=\"";
+            out += &(te("rg_limit_placeholder"));
+            out += "\" min=\"0\">\n      <button type=\"submit\" class=\"btn btn-primary im64-3\">";
+            out += &(te("rg_set_limit"));
+            out += "</button>\n    </form>\n  </div>\n\n  <!-- সেল্ফ এক্সক্লুশন -->\n  <div class=\"dz63-12\">\n    <div class=\"dz63-8\">⏸️ ";
+            out += &(te("rg_self_exclusion"));
+            out += "</div>\n    <div class=\"dz63-9\">\n      ";
+            out += &(te("rg_self_exclusion_desc"));
+            out += "\n    </div>\n    ";
+            if ((truthy(get(&l, "rg")) && truthy(get(get(&l, "rg"), "self_exclude_until"))) && (date_ms(get(&l, "rg").get("self_exclude_until")).unwrap_or(i64::MIN) as f64 > now_ms())) {
+            out += "\n      <div class=\"dz63-13\">\n        ";
+            out += &(esc(&json!(js_replace(&(t("rg_excluded_until")), "{date}", &(locale_day(get(&l, "rg").get("self_exclude_until"), (get(&l, "lang").as_str() == Some("en"))))))));
+            out += "\n      </div>\n    ";
+            } else {
+            out += "\n      <form action=\"/profile/responsible/self-exclude\" method=\"POST\" data-confirm=\"";
+            out += &(te("rg_confirm"));
+            out += "\" data-confirm-danger>\n        <select class=\"dz63-11\" name=\"days\">\n          <option value=\"1\">";
+            out += &(te("rg_days_1"));
+            out += "</option>\n          <option value=\"7\">";
+            out += &(te("rg_days_7"));
+            out += "</option>\n          <option value=\"30\">";
+            out += &(te("rg_days_30"));
+            out += "</option>\n          <option value=\"90\">";
+            out += &(te("rg_days_90"));
+            out += "</option>\n        </select>\n        <button type=\"submit\" class=\"btn dz63-14\">\n          ";
+            out += &(te("rg_take_break"));
+            out += "\n        </button>\n      </form>\n    ";
+            }
+            out += "\n  </div>\n\n  <p class=\"dz63-15\">\n    ";
+            out += &(te("rg_footer_warning"));
+            out += "<br>\n    ";
+            out += &(te("rg_footer_help"));
+            out += "\n  </p>\n\n</div>\n";
+            out += &(inc(root, &l, lang, stamp, "bottom-nav", json!({})));
+            out += "\n</body></html>\n";
+            out
+        }
+        _ => String::new(),
+    }
+}
+
+}
+
+pub(crate) mod night7_public {
+//! night-batch-7 public পেজ — native Rust rendering (partials.rs থেকে আলাদা ফাইল)।
+//! helper গুলো partials.rs থেকে হুবহু নকল করা, যাতে এই ফাইল নিজে নিজেই সম্পূর্ণ থাকে।
+use serde_json::{json, Value};
+use std::path::Path;
+
+fn truthy(v: &Value) -> bool {
+    match v { Value::Null => false, Value::Bool(b) => *b, Value::Number(n) => n.as_f64().is_some_and(|x| x != 0.0), Value::String(s) => !s.is_empty(), _ => true }
+}
+
+fn text(v: &Value) -> String {
+    match v { Value::Null => String::new(), Value::String(s) => s.clone(), Value::Bool(b) => b.to_string(),
+        Value::Number(n) => { let f = n.as_f64().unwrap_or(0.0); if f == f.trunc() && f.abs() < 1e15 { format!("{}", f as i64) } else { n.to_string() } }
+        Value::Array(a) => a.iter().map(|x| if x.is_null() { String::new() } else { text(x) }).collect::<Vec<_>>().join(","),
+        _ => "[object Object]".into() }
+}
+/// EJS <%= %> escape (ejs-utils escapeXML)
+
+/// EJS <%= %> escape (ejs-utils escapeXML)
+fn esc(v: &Value) -> String {
+    text(v).replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&#34;").replace('\'', "&#39;")
+}
+
+fn get<'a>(l: &'a Value, k: &str) -> &'a Value { l.get(k).unwrap_or(&Value::Null) }
+
+fn or<'a>(v: &'a Value, fallback: &'a str) -> String { if truthy(v) { text(v) } else { fallback.into() } }
+
+/// include() — মূল locals-এর ওপর মান বসিয়ে
+fn inc(root: &Path, l: &Value, lang: &str, stamp: &str, name: &str, extra: Value) -> String {
+    super::super::render(root, name, &merged(l, extra).to_string(), lang, stamp)
+}
+
+fn bangla_digits(s: &str) -> String {
+    s.chars().map(|c| if c.is_ascii_digit() { char::from_u32('০' as u32 + c as u32 - '0' as u32).unwrap() } else { c }).collect()
+}
+/// intl.js new Date(v).toLocaleString('en-US'|'bn-BD') (UTC); v JSON-এ ISO লেখা হয়ে আসে
+
+/// intl.js new Date(v).toLocaleString('en-US'|'bn-BD') (UTC); v JSON-এ ISO লেখা হয়ে আসে
+fn locale_date(v: Option<&Value>, en: bool) -> String {
+    let Some(ms) = date_ms(v) else { return "Invalid Date".into() };
+    let (y, m, d, h, min, sec) = ymd_hms(ms);
+    let h12 = if h % 12 == 0 { 12 } else { h % 12 };
+    let date = if en { format!("{m}/{d}/{y}") } else { format!("{d}/{m}/{y}") };
+    let out = format!("{date}, {h12}:{min:02}:{sec:02} {}", if h < 12 { "AM" } else { "PM" });
+    if en { out } else { bangla_digits(&out) }
+}
+
+fn parse_iso_ms(s: &str) -> Option<i64> {
+    let b = s.as_bytes();
+    let num = |a: usize, z: usize| -> Option<i64> {
+        let t = s.get(a..z)?;
+        if t.is_empty() || !t.bytes().all(|c| c.is_ascii_digit()) { return None; }
+        t.parse().ok()
+    };
+    if b.len() < 10 || b.get(4) != Some(&b'-') || b.get(7) != Some(&b'-') { return None; }
+    let (y, mo, d) = (num(0, 4)?, num(5, 7)?, num(8, 10)?);
+    let leap = y % 4 == 0 && (y % 100 != 0 || y % 400 == 0);
+    let last = match mo { 2 => if leap { 29 } else { 28 }, 4 | 6 | 9 | 11 => 30, 1..=12 => 31, _ => return None };
+    if d < 1 || d > last { return None; }
+    let (mut h, mut min, mut sec, mut ms, mut off) = (0i64, 0i64, 0i64, 0i64, 0i64);
+    if b.len() > 10 {
+        if !matches!(b[10], b'T' | b' ') || b.get(13) != Some(&b':') { return None; }
+        h = num(11, 13)?;
+        min = num(14, 16)?;
+        let mut i = 16;
+        if b.get(i) == Some(&b':') { sec = num(17, 19)?; i = 19; }
+        if b.get(i) == Some(&b'.') {
+            let start = i + 1;
+            let mut end = start;
+            while b.get(end).is_some_and(u8::is_ascii_digit) { end += 1; }
+            if end == start { return None; }
+            ms = format!("{:0<3}", &s[start..end.min(start + 3)]).parse().ok()?;
+            i = end;
+        }
+        match b.get(i) {
+            None => {}
+            Some(b'Z') if i + 1 == b.len() => {}
+            Some(&sign @ (b'+' | b'-')) => {
+                let rest = s.get(i + 1..)?.replace(':', "");
+                if rest.len() != 4 || !rest.bytes().all(|c| c.is_ascii_digit()) { return None; }
+                off = rest[..2].parse::<i64>().ok()? * 60 + rest[2..].parse::<i64>().ok()?;
+                if sign == b'-' { off = -off; }
+            }
+            _ => return None,
+        }
+        if h > 23 || min > 59 || sec > 59 { return None; }
+    }
+    let yy = if mo <= 2 { y - 1 } else { y };
+    let era = yy.div_euclid(400);
+    let yoe = yy - era * 400;
+    let doy = (153 * (mo + if mo > 2 { -3 } else { 9 }) + 2) / 5 + d - 1;
+    let days = era * 146_097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719_468;
+    Some((((days * 24 + h) * 60 + min - off) * 60 + sec) * 1000 + ms)
+}
+/// JS Number(v); ঘর না থাকলে undefined → NaN
+
+/// intl.js new Date(v).toLocaleDateString('en-US'|'bn-BD') (UTC)
+fn locale_day(v: Option<&Value>, en: bool) -> String {
+    let s = locale_date(v, en);
+    s.split(", ").next().unwrap_or(&s).to_string()
+}
+
+/// new Date(v).getTime(); v JSON-এ ISO লেখা হয়ে আসে
+fn date_ms(v: Option<&Value>) -> Option<i64> {
+    match v {
+        None => None,
+        Some(Value::Null) => Some(0),
+        Some(Value::Bool(b)) => Some(i64::from(*b)),
+        Some(Value::Number(x)) => x.as_f64().filter(|f| f.is_finite()).map(|f| f as i64),
+        Some(Value::String(s)) => parse_iso_ms(s),
+        Some(_) => None,
+    }
+}
+/// (বছর, মাস, দিন, ঘণ্টা, মিনিট, সেকেন্ড) UTC
+
+/// (বছর, মাস, দিন, ঘণ্টা, মিনিট, সেকেন্ড) UTC
+fn ymd_hms(ms: i64) -> (i64, i64, i64, i64, i64, i64) {
+    let (days, rest) = (ms.div_euclid(86_400_000), ms.rem_euclid(86_400_000));
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let (d, m) = (doy - (153 * mp + 2) / 5 + 1, if mp < 10 { mp + 3 } else { mp - 9 });
+    let y = yoe + era * 400 + i64::from(m <= 2);
+    (y, m, d, rest / 3_600_000, rest / 60_000 % 60, rest / 1000 % 60)
+}
+/// intl.js new Date(v).toLocaleString('en-GB') (UTC)
+
+/// মূল locals-এর ওপর include-এর মান বসিয়ে
+fn merged(l: &Value, extra: Value) -> Value {
+    let mut inner = l.clone();
+    if let (Some(o), Some(e)) = (inner.as_object_mut(), extra.as_object()) {
+        for (k, v) in e { o.insert(k.clone(), v.clone()); }
+    }
+    inner
+}
+/// admin-layout include
+
+fn json_safe(v: Value) -> String {
+    crate::admin_ui::call(&json!({"op": "jsonScriptSafe", "args": [v]})).as_str().unwrap_or("").to_string()
+}
+
+/// night-batch-7 পেজ — আলাদা function, নইলে render()-এর stack frame বড় হয়
+#[inline(never)]
+pub(crate) fn render(root: &Path, name: &str, l: &Value, lang: &str, stamp: &str,
+                 t: &dyn Fn(&str) -> String, te: &dyn Fn(&str) -> String) -> String {
+    let l = l.clone();
+    match name {
+        "help-center" => {
+            let cl = { let v = get(&l, "communityLinks"); if truthy(v) { v.clone() } else { json!({}) } };
+            let mut out = String::new();
+            out += "<!DOCTYPE html>\n<html lang=\"bn\">\n<head>\n    <meta charset=\"UTF-8\">\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n    <title>";
+            out += &(te("help_center_title"));
+            out += "</title>\n    <link rel=\"stylesheet\" href=\"/fonts/fontawesome/css/all.min.css?v=";
+            out += &(esc(&json!(or(get(&l, "assetVersion"), "dev"))));
+            out += "\">\n    <style nonce=\"";
+            out += &(esc(get(&l, "cspNonce")));
+            out += "\">\n        * {\n            margin: 0;\n            padding: 0;\n            box-sizing: border-box;\n            font-family: 'Segoe UI', 'Nikosh', 'SolaimanLipi', sans-serif;\n        }\n\n        body {\n            background: linear-gradient(135deg, #0A1C14 0%, #006A4E 100%);\n            display: flex;\n            justify-content: center;\n            align-items: center;\n            min-height: 100vh;\n            padding: 20px;\n        }\n\n        .container {\n            width: 100%;\n            max-width: 1200px;\n            background-color: white;\n            border-radius: 15px;\n            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);\n            overflow: hidden;\n            display: flex;\n            flex-direction: column;\n        }\n\n        .header {\n            background: linear-gradient(90deg, #0A1C14 0%, #006A4E 50%, #0A1C14 100%);\n            color: white;\n            padding: 20px;\n            text-align: center;\n            position: relative;\n        }\n\n        .header h1 {\n            font-size: 28px;\n            margin-bottom: 5px;\n        }\n\n        .header p {\n            font-size: 16px;\n            opacity: 0.9;\n        }\n\n        .header::after {\n            content: '';\n            position: absolute;\n            bottom: 0;\n            left: 0;\n            width: 100%;\n            height: 3px;\n            background: linear-gradient(90deg, #D4A72C, #D62828);\n        }\n\n        .main-content {\n            display: flex;\n            flex: 1;\n            height: 500px;\n        }\n\n        .sidebar {\n            width: 280px;\n            background-color: var(--text-accent);\n            color: white;\n            padding: 20px;\n            display: flex;\n            flex-direction: column;\n            overflow-y: auto;\n        }\n\n        .logo {\n            text-align: center;\n            margin-bottom: 30px;\n            padding-bottom: 20px;\n            border-bottom: 1px solid rgba(255, 255, 255, 0.2);\n        }\n\n        .logo h2 {\n            font-size: 22px;\n            margin-top: 10px;\n        }\n\n        .category-list {\n            list-style: none;\n            margin-top: 20px;\n        }\n\n        .category-list li {\n            margin-bottom: 10px;\n        }\n\n        .category-list a {\n            display: flex;\n            align-items: center;\n            padding: 12px 15px;\n            color: white;\n            text-decoration: none;\n            background-color: rgba(255, 255, 255, 0.1);\n            border-radius: 8px;\n            transition: background-color 0.3s;\n        }\n\n        .category-list a:hover {\n            background-color: rgba(255, 255, 255, 0.2);\n        }\n\n        .category-list i {\n            margin-right: 10px;\n            font-size: 16px;\n            width: 20px;\n            text-align: center;\n        }\n\n        .category-list a.community-telegram {\n            background-color: #2AABEE;\n        }\n\n        .category-list a.community-facebook {\n            background-color: #1877F2;\n        }\n\n        .category-list a.community-link:hover {\n            filter: brightness(1.1);\n        }\n\n        .live-agent {\n            flex: 1;\n            display: flex;\n            flex-direction: column;\n            align-items: center;\n            justify-content: center;\n            gap: 16px;\n            padding: 30px 20px;\n            text-align: center;\n            color: #333;\n            background-color: #f9f9f9;\n        }\n\n        .live-agent > i {\n            font-size: 42px;\n            color: #008F5A;\n        }\n\n        .live-agent-button {\n            background-color: #008F5A;\n            color: white;\n            border-radius: 20px;\n            padding: 12px 24px;\n            font-weight: bold;\n            text-decoration: none;\n        }\n\n        .live-agent-button:hover {\n            background-color: #0A3D2C;\n        }\n\n        @media (max-width: 768px) {\n            .main-content {\n                flex-direction: column;\n                height: auto;\n            }\n\n            .sidebar {\n                width: 100%;\n                padding: 15px;\n            }\n\n            .category-list {\n                display: flex;\n                overflow-x: auto;\n                gap: 10px;\n            }\n\n            .category-list li {\n                white-space: nowrap;\n                margin-bottom: 0;\n            }\n        }\n    </style>\n\n<!-- ==================== CSRF টোকেন ==================== -->\n<meta name=\"csrf-token\" content=\"";
+            out += &(esc(&json!(or(get(&l, "csrfToken"), ""))));
+            out += "\">\n<script src=\"/js/csrf-inject.js?v=";
+            out += &(esc(&json!(or(get(&l, "assetVersion"), "dev"))));
+            out += "\"></script>\n</head>\n<body>\n    <div class=\"container\">\n        <div class=\"header\">\n            <h1>";
+            out += &(te("help_center_title"));
+            out += "</h1>\n            <p>";
+            out += &(te("help_center_subtitle"));
+            out += "</p>\n        </div>\n\n        <div class=\"main-content\">\n            <div class=\"sidebar\">\n                <div class=\"logo\">\n                    <h2>";
+            out += &(te("quick_help"));
+            out += "</h2>\n                </div>\n                <h3>";
+            out += &(te("category"));
+            out += "</h3>\n                <ul class=\"category-list\">\n                    <li><a href=\"/chat?category=deposit\"><i class=\"fas fa-wallet\"></i> ";
+            out += &(te("deposit_issue"));
+            out += "</a></li>\n                    <li><a href=\"/chat?category=withdraw\"><i class=\"fas fa-money-bill-wave\"></i> ";
+            out += &(te("withdraw_issue"));
+            out += "</a></li>\n                    <li><a href=\"/chat\"><i class=\"fas fa-right-to-bracket\"></i> ";
+            out += &(te("login_issue"));
+            out += "</a></li>\n                    <li><a href=\"/chat\"><i class=\"fas fa-gift\"></i> ";
+            out += &(te("bonus_issue"));
+            out += "</a></li>\n                    <li><a href=\"/chat\"><i class=\"fas fa-ticket-alt\"></i> ";
+            out += &(te("ticket_issue"));
+            out += "</a></li>\n                    <li><a href=\"/chat\"><i class=\"fas fa-futbol\"></i> ";
+            out += &(te("football_issue"));
+            out += "</a></li>\n                    <!-- অফিসিয়াল টেলিগ্রাম চ্যানেল ও ফেসবুক গ্রুপ — লিংক utils/communityLinks.js থেকে -->\n                    ";
+            out += "\n                    ";
+            if truthy(get(&cl, "telegram")) {
+            out += "\n                    <li><a href=\"";
+            out += &(esc(get(&cl, "telegram")));
+            out += "\" class=\"community-link community-telegram\" target=\"_blank\" rel=\"noopener noreferrer\"><i class=\"fab fa-telegram-plane\"></i> ";
+            out += &(te("community_telegram"));
+            out += "</a></li>\n                    ";
+            }
+            out += "\n                    ";
+            if truthy(get(&cl, "facebook")) {
+            out += "\n                    <li><a href=\"";
+            out += &(esc(get(&cl, "facebook")));
+            out += "\" class=\"community-link community-facebook\" target=\"_blank\" rel=\"noopener noreferrer\"><i class=\"fab fa-facebook-f\"></i> ";
+            out += &(te("community_facebook"));
+            out += "</a></li>\n                    ";
+            }
+            out += "\n                </ul>\n            </div>\n\n            <div class=\"live-agent\">\n                <i class=\"fas fa-headset\"></i>\n                <p>";
+            out += &(te("contact_live_agent"));
+            out += "</p>\n                <a href=\"/chat\" class=\"live-agent-button\">";
+            out += &(te("chat_talk_to_live_agent"));
+            out += "</a>\n            </div>\n        </div>\n    </div>\n\n</body>\n</html>\n";
+            out
+        }
+        "news" => {
+            let mut out = String::new();
+            out += &(inc(root, &l, lang, stamp, "head", json!({})));
+            out += "\n<style nonce=\"";
+            out += &(esc(get(&l, "cspNonce")));
+            out += "\">\n  /* Inline style attributes migrated to classes (CSP style-src-attr\n     hardening). Every migrated declaration was proved cascade-equivalent:\n     see tools/cascade-check.js. */\n  .dz49-1 { color: var(--muted); grid-column: 1/-1; }\n  /* Inline style attributes migrated to classes (CSP style-src-attr\n     hardening). Only declarations whose properties are free of any\n     !important rule in the site CSS were moved; otherwise such a rule\n     would suddenly start winning and change the layout. */\n  .im49-1 { display: flex; align-items: center; justify-content: space-between; margin-bottom: 1.5rem; flex-wrap: wrap; gap: 1rem; }\n  .im49-2 { font-size: 1.8rem; font-weight: 800; }\n  .im49-3 { display: flex; gap: .75rem; flex-wrap: wrap; }\n  .im49-4 { display: flex; align-items: center; justify-content: center; font-size: 3rem; }\n  .im49-5 { margin-top: .5rem; display: flex; gap: .75rem; }\n</style>\n\n";
+            out += &(inc(root, &l, lang, stamp, "navbar", json!({})));
+            out += "\n<div class=\"container page\">\n  <div class=\"im49-1\">\n    <h1 class=\"im49-2\">📰 ";
+            out += &(te("sports_news"));
+            out += "</h1>\n    <div class=\"im49-3\">\n      ";
+            for s in ["", "football", "cricket", "basketball", "tennis"] {
+            out += "\n        <a href=\"/news?sport=";
+            out += &(esc(&json!(s.to_string())));
+            out += "\" class=\"btn btn-sm ";
+            out += &(esc(&json!(if (or(get(&l, "sport"), "") == s.to_string()) { "btn-primary".to_string() } else { "btn-outline".to_string() })));
+            out += "\">\n          ";
+            out += &(esc(&json!(if !s.is_empty() { { let k = s.to_string(); let v = t(&k); if v == k { s.to_string() } else { v } } } else { t("all") })));
+            out += "\n        </a>\n      ";
+            }
+            out += "\n    </div>\n  </div>\n  <div class=\"grid grid-3\">\n    ";
+            if (get(&l, "news").as_array().map_or(0, |a| a.len()) as f64 == 0.0) {
+            out += "\n      <p class=\"dz49-1\">";
+            out += &(te("no_news"));
+            out += "</p>\n    ";
+            }
+            out += "\n    ";
+            for n in &get(&l, "news").as_array().cloned().unwrap_or_default() { let n = n;
+            out += "\n      <a href=\"/news/";
+            out += &(esc(get(n, "id")));
+            out += "\" class=\"news-card\">\n        ";
+            if truthy(get(n, "image")) {
+            out += "\n          <img src=\"";
+            out += &(esc(get(n, "image")));
+            out += "\" class=\"news-img\" alt=\"";
+            out += &(esc(get(n, "title")));
+            out += "\" loading=\"lazy\">\n        ";
+            } else {
+            out += "\n          <div class=\"news-img im49-4\">📰</div>\n        ";
+            }
+            out += "\n        <div class=\"news-body\">\n          <div class=\"news-title\">";
+            out += &(esc(get(n, "title")));
+            out += "</div>\n          <div class=\"news-meta im49-5\">\n            <span>";
+            out += &(te("author_label"));
+            out += ": ";
+            out += &(esc(get(n, "author")));
+            out += "</span>\n            <span>";
+            out += &(te("views_label"));
+            out += ": ";
+            out += &(esc(get(n, "views")));
+            out += "</span>\n            <span>";
+            out += &(esc(&json!(locale_day(n.get("created_at"), !((get(&l, "lang").as_str() == Some("bn")))))));
+            out += "</span>\n          </div>\n        </div>\n      </a>\n    ";
+            }
+            out += "\n  </div>\n</div>\n";
+            out += &(inc(root, &l, lang, stamp, "partials-footer", json!({})));
+            out += "\n";
+            out += &(inc(root, &l, lang, stamp, "bottom-nav", json!({})));
+            out += "\n";
+            out += "\n";
+            out += &(inc(root, &l, lang, stamp, "partials-floating-promo", json!({})));
+            out += "\n</body></html>\n";
+            out
+        }
+        "predictions" => {
+            let mut out = String::new();
+            out += &(inc(root, &l, lang, stamp, "head", json!({})));
+            out += "\n";
+            out += &(inc(root, &l, lang, stamp, "navbar", json!({})));
+            out += "\n\n<style nonce=\"";
+            out += &(esc(get(&l, "cspNonce")));
+            out += "\">\n  /* Inline style attributes migrated to classes (CSP style-src-attr\n     hardening). Every migrated declaration was proved cascade-equivalent:\n     see tools/cascade-check.js. */\n  .dz102-1 { font-size: 40px; margin-bottom: 10px; }\n    body { background:#0a0a14; color:#e8e8f0; font-family:'Hind Siliguri',sans-serif; margin-bottom:70px; }\n    .container { padding:15px; max-width:600px; margin:0 auto; }\n    .header { margin-bottom:20px; display:flex; align-items:center; gap:10px; }\n    .header h1 { font-size:24px; color:#f5c518; }\n    .prediction-card { background:#12121f; border:1px solid #1e1e35; border-radius:12px; padding:15px; margin-bottom:15px; }\n    .match-time { font-size:12px; color:#7070a0; margin-bottom:8px; }\n    .teams { display:flex; align-items:center; justify-content:space-between; margin-bottom:12px; }\n    .team { text-align:center; flex:1; }\n    .team-name { font-weight:700; font-size:15px; margin-top:5px; }\n    .vs { color:#f5c518; font-weight:900; padding:0 10px; }\n    .league { font-size:13px; color:#f5c518; background:rgba(245,197,24,0.1); padding:4px 10px; border-radius:20px; display:inline-block; margin-bottom:10px; }\n    .prediction-details { border-top:1px solid #1a1a30; padding-top:10px; display:grid; grid-template-columns:1fr 1fr; gap:10px; }\n    .detail-item { font-size:13px; }\n    .detail-label { color:#7070a0; margin-bottom:2px; }\n    .detail-value { font-weight:600; color:#00d26a; }\n    .empty-state { text-align:center; padding:50px 20px; color:#7070a0; }\n</style>\n\n<div class=\"container\">\n    <div class=\"header\">\n        <h1>";
+            out += &(te("football_prediction_title"));
+            out += "</h1>\n    </div>\n\n    ";
+            out += &(inc(root, &l, lang, stamp, "flash", json!({})));
+            out += "\n\n    ";
+            if (((l.get("predictions").is_some()) && truthy(get(&l, "predictions"))) && (get(&l, "predictions").as_array().map_or(0, |a| a.len()) as f64 > 0.0)) {
+            out += "\n        ";
+            for item in &get(&l, "predictions").as_array().cloned().unwrap_or_default() { let item = item;
+            out += "\n            <div class=\"prediction-card\">\n                <div class=\"league\">";
+            out += &(esc(get(item, "league")));
+            out += "</div>\n                <div class=\"match-time\">📅 ";
+            out += &(esc(get(item, "date")));
+            out += " | 🕒 ";
+            out += &(esc(get(item, "time")));
+            out += "</div>\n                <div class=\"teams\">\n                    <div class=\"team\">\n                        <div class=\"team-name\">";
+            out += &(esc(get(item, "home_team")));
+            out += "</div>\n                    </div>\n                    <div class=\"vs\">VS</div>\n                    <div class=\"team\">\n                        <div class=\"team-name\">";
+            out += &(esc(get(item, "away_team")));
+            out += "</div>\n                    </div>\n                </div>\n                <div class=\"prediction-details\">\n                    <div class=\"detail-item\">\n                        <div class=\"detail-label\">";
+            out += &(te("prediction"));
+            out += ":</div>\n                        <div class=\"detail-value\">";
+            out += &(esc(get(item, "prediction")));
+            out += "</div>\n                    </div>\n                    <div class=\"detail-item\">\n                        <div class=\"detail-label\">";
+            out += &(te("probability"));
+            out += ":</div>\n                        <div class=\"detail-value\">";
+            out += &(esc(get(item, "probability")));
+            out += "%</div>\n                    </div>\n                    <div class=\"detail-item\">\n                        <div class=\"detail-label\">";
+            out += &(te("odds_home"));
+            out += ":</div>\n                        <div class=\"detail-value\">";
+            out += &(esc(get(item, "odds_home")));
+            out += "</div>\n                    </div>\n                    <div class=\"detail-item\">\n                        <div class=\"detail-label\">";
+            out += &(te("odds_away"));
+            out += ":</div>\n                        <div class=\"detail-value\">";
+            out += &(esc(get(item, "odds_away")));
+            out += "</div>\n                    </div>\n                </div>\n            </div>\n        ";
+            }
+            out += "\n    ";
+            } else {
+            out += "\n        <div class=\"empty-state\">\n            <div class=\"dz102-1\">🏟️</div>\n            <p>";
+            out += &(te("no_predictions_msg"));
+            out += "</p>\n        </div>\n    ";
+            }
+            out += "\n</div>\n\n";
+            out += &(inc(root, &l, lang, stamp, "bottom-nav", json!({"activePage": "matches"})));
+            out += "\n";
+            out += "\n";
+            out += &(inc(root, &l, lang, stamp, "partials-floating-promo", json!({})));
+            out += "\n</body></html>\n";
+            out
+        }
+        "partials-footer" => {
+            let mut out = String::new();
+            out += "<style nonce=\"";
+            out += &(esc(get(&l, "cspNonce")));
+            out += "\">\n  /* Inline style attributes migrated to classes (CSP style-src-attr\n     hardening). Every migrated declaration was proved cascade-equivalent:\n     see tools/cascade-check.js. */\n  .dz3-1 { background: var(--bg-surface); border-top: 1px solid var(--border-glass); color: var(--text-muted); padding: 10px 10px 0; margin-top: 12px; }\n  .dz3-2 { max-width: 900px; margin: 0 auto; }\n  .dz3-3 { text-align: center; }\n  .dz3-4 { font-size: 1.3rem; font-weight: 700; margin: 0; }\n  /* লোগো সারি: 18+ বাঁয়ে, লোগো মাঝে, লাইসেন্স ডানে — আলাদা সারির জায়গা বাঁচে */\n  .dz3-logo-row { display: flex; align-items: center; justify-content: center; gap: 10px; margin-bottom: 4px; }\n  .dz3-5 { display: flex; flex-wrap: wrap; gap: 0 4px; justify-content: center; align-items: center; margin-bottom: 6px; line-height: 1.3; }\n  .dz3-6 { display: flex; gap: 8px; justify-content: center; margin-bottom: 8px; }\n  .dz3-7 { padding: 3px 8px; font-size: 9.5px; font-weight: 600; line-height: 1.3; border-radius: 8px; }\n  body footer .footer-18plus { width: 26px; height: 26px; font-size: 9.5px; border-width: 1.5px; flex: 0 0 auto; }\n  .dz3-8 { margin-bottom: 5px; }\n  .dz3-9 { font-size: 10px; font-weight: 700; margin: 0 0 3px; line-height: 1.2; text-align: center; }\n  .dz3-10 { display: grid; grid-template-columns: repeat(6,1fr); gap: 3px; }\n  .dz3-11 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 0; }\n  .dz3-12 { font-size: 10px; font-weight: 700; margin: 0 0 3px; line-height: 1.2; }\n  .dz3-13 { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; }\n  .dz3-14 { padding-top: 6px; margin-top: 6px; border-top: 1px solid var(--border-glass); text-align: center; }\n  .dz3-15 { font-size: 10px; color: var(--text-muted); letter-spacing: 0.3px; margin: 0 0 2px; line-height: 1.4; }\n.footer-badge {\n  padding: 3px 2px;\n  border-radius: 6px;\n  text-align: center;\n  font-size: 7px;\n  font-weight: 800;\n  line-height: 1.15;\n  text-transform: uppercase;\n  letter-spacing: 0.2px;\n  min-height: 0;\n  display: flex;\n  flex-direction: row; /* আইকন লেখার পাশে — ব্যাজের উচ্চতা অর্ধেক */\n  align-items: center;\n  justify-content: center;\n  gap: 3px;\n  color: var(--text-main);\n  background: var(--bg-surface-elevated);\n  border: 1px solid var(--border-glass);\n  box-shadow: none;\n  transition: transform 0.2s, box-shadow 0.2s;\n}\n.footer-badge:hover {\n  transform: translateY(-2px);\n  box-shadow: 0 4px 14px rgba(0,0,0,0.25); border-color: var(--secondary);\n}\n.footer-badge i { font-size: 8px; color: var(--gold); }\n.footer-badge-security { color: var(--text-main); }\n.footer-badge-security i { color: #6FB6E8; }\n.footer-badge-responsible { color: var(--text-main); }\n.footer-badge-responsible i { color: var(--secondary); }\n\n.footer-link {\n  color: var(--text-muted);\n  font-size: 11px;\n  font-weight: 600;\n  text-decoration: none;\n  padding: 1px 2px;\n  position: relative;\n  transition: color 0.2s;\n}\n.footer-link:hover, .footer-link:focus {\n  color: var(--secondary);\n}\n.footer-link:not(:last-child)::after {\n  content: \"\";\n  display: inline-block;\n  width: 3px;\n  height: 3px;\n  border-radius: 50%;\n  background: var(--border-glass, rgba(255,255,255,0.2));\n  margin-left: 10px;\n  vertical-align: middle;\n}\n.footer-copyright {\n  margin: 0;\n  font-size: 10px;\n  color: var(--text-muted);\n  letter-spacing: 0.2px;\n}\n\nbody.light-mode .footer-badge {\n  background: #FFFFFF;\n  border: 1px solid var(--border-glass);\n  color: var(--text-main);\n  box-shadow: 0 2px 8px rgba(0,0,0,0.06);\n}\nbody.light-mode .footer-badge i { color: var(--gold); }\nbody.light-mode .footer-badge-security { color: var(--text-main); }\nbody.light-mode .footer-badge-security i { color: #1e78c9; }\nbody.light-mode .footer-badge-responsible { color: var(--text-main); }\nbody.light-mode .footer-badge-responsible i { color: var(--secondary); }\nbody.light-mode .footer-link:hover, body.light-mode .footer-link:focus { color: var(--text-accent); }\n</style>\n\n<footer class=\"dz3-1\">\n  <div class=\"dz3-2\">\n\n    <!-- Brand and Links -->\n    <div class=\"dz3-3\">\n      <div class=\"dz3-logo-row\">\n        <div class=\"footer-18plus\" title=\"18+\">18+</div>\n        <a href=\"/\" class=\"brand-link dz3-4\" aria-label=\"";
+            out += &(esc(get(&l, "siteName")));
+            out += "\"><picture><source srcset=\"/images/brand/bet420-wordmark.webp\" type=\"image/webp\"><img class=\"brand-logo brand-logo--footer\" src=\"/images/brand/bet420-wordmark.png\" width=\"720\" height=\"239\" alt=\"";
+            out += &(esc(get(&l, "siteName")));
+            out += "\" decoding=\"async\"></picture></a>\n        <div class=\"footer-license dz3-7\">Curacao Licensed</div>\n      </div>\n      <div class=\"dz3-5\">\n        <a href=\"/privacy\" class=\"footer-link\">";
+            out += &(te("privacy_policy"));
+            out += "</a>\n        <a href=\"/terms\" class=\"footer-link\">";
+            out += &(te("terms_conditions"));
+            out += "</a>\n        <a href=\"/rules\" class=\"footer-link\">";
+            out += &(te("rules_regulation"));
+            out += "</a>\n      </div>\n    </div>\n\n    ";
+            out += "\n    ";
+            if truthy(get(&l, "showHomeFeatures")) {
+            out += "\n      ";
+            out += &(inc(root, &l, lang, stamp, "home-features", json!({})));
+            out += "\n\n    <!-- লাইসেন্স সেকশন -->\n    <div class=\"dz3-8\">\n      <h3 class=\"text-main dz3-9\">";
+            out += &(te("footer_license_title"));
+            out += "</h3>\n      <div class=\"dz3-10\">\n        <div class=\"footer-badge\"><i class=\"fas fa-shield-alt\"></i>BMM</div>\n        <div class=\"footer-badge\"><i class=\"fas fa-shield-alt\"></i>iTech Labs</div>\n        <div class=\"footer-badge\"><i class=\"fas fa-certificate\"></i>GLI Certified</div>\n        <div class=\"footer-badge\"><i class=\"fas fa-shield-alt\"></i>MGA</div>\n        <div class=\"footer-badge\"><i class=\"fas fa-flask\"></i>Gaming Labs</div>\n        <div class=\"footer-badge\"><i class=\"fas fa-certificate\"></i>PAGCOR</div>\n      </div>\n    </div>\n\n    <div class=\"dz3-11\">\n      <!-- সুরক্ষা করা সেকশন -->\n      <div>\n        <h3 class=\"text-main dz3-12\">";
+            out += &(te("footer_security_title"));
+            out += "</h3>\n        <div class=\"dz3-13\">\n          <div class=\"footer-badge footer-badge-security\"><i class=\"fas fa-lock\"></i>iovation</div>\n          <div class=\"footer-badge footer-badge-security\"><i class=\"fas fa-user-shield\"></i>ThreatMetrix</div>\n        </div>\n      </div>\n\n      <!-- দায়িত্বশীলভাবে খেলুন সেকশন -->\n      <div>\n        <h3 class=\"text-main dz3-12\">";
+            out += &(te("footer_responsible_gaming_title"));
+            out += "</h3>\n        <div class=\"dz3-13\">\n          <div class=\"footer-badge footer-badge-responsible\"><i class=\"fas fa-heart\"></i>GamCare</div>\n          <div class=\"footer-badge footer-badge-responsible\"><i class=\"fas fa-hand-paper\"></i>BeGambleAware</div>\n        </div>\n      </div>\n    </div>\n    ";
+            }
+            out += "\n\n    <!-- Copyright -->\n    <div class=\"dz3-14\">\n      <p class=\"dz3-15\">\n        ";
+            out += &(te("responsible_gaming_msg"));
+            out += "\n      </p>\n      <p class=\"footer-copyright\">\n        ";
+            out += &(te("footer_copyright"));
+            out += "\n      </p>\n    </div>\n\n  </div>\n</footer>\n";
+            out
+        }
+        "partials-floating-promo" => {
+            let mut out = String::new();
+            if !truthy(get(&l, "isAgentUser")) {
+            out += "<!-- ভাসমান প্রোমো + প্যানেল + দৈনিক রিওয়ার্ড (গ্লাস মডাল) -->\n";
+            let popup_lang = if get(&l, "lang").as_str() == Some("en") { "en" } else { "bn" };
+            let popup_images: Vec<String> = (1..=4).map(|n| format!("/images/popups/offer-{n}-{popup_lang}.webp")).collect();
+            let popup_titles: Vec<String> = (1..=4).map(|n| t(&format!("pp_pop_{n}"))).collect();
+            let mut popup_words = serde_json::Map::new();
+            for k in ["taken", "locked", "claim", "wait", "won", "done", "problem", "pick", "egg_taken", "egg_locked", "egg_more"] {
+                popup_words.insert(k.to_string(), json!(t(&format!("drp_{k}"))));
+            }
+            out += "\n\n<style nonce=\"";
+            out += &(esc(get(&l, "cspNonce")));
+            out += "\">\n  /* Inline style attributes migrated to classes (CSP style-src-attr\n     hardening). Every migrated declaration was proved cascade-equivalent:\n     see tools/cascade-check.js. */\n  .dz2-1 { left: 20px; top: 6px; }\n  .dz2-2 { right: 20px; top: 0px; }\n  .dz2-3 { left: 50%; top: -8px; transform: translateX(-50%); }\n  #lpPromo { position: fixed; right: 12px; bottom: 100px; z-index: 9990; width: 60px; height: 60px; cursor: pointer; animation: lpFloat 3s ease-in-out infinite; }\n  #lpPromo.hide { display: none !important; }\n  @keyframes lpFloat { 0%,100%{transform:translateY(0);} 50%{transform:translateY(-9px);} }\n  #lpPromo .lp-pack { width: 60px; height: 60px; border-radius: 14px; background: radial-gradient(circle at 32% 26%, #ff6b6b, #c81d1d); box-shadow: 0 6px 16px rgba(200,29,29,0.55); display: flex; align-items: center; justify-content: center; font-size: 30px; border: 2px solid rgba(255,255,255,0.3); }\n  #lpPromo .lp-dot { position: absolute; top: -3px; right: -3px; width: 14px; height: 14px; background: #f59e0b; border-radius: 50%; border: 2px solid #111; }\n  #lpPanel { position: fixed; right: 10px; bottom: 90px; z-index: 10005; width: 76px; max-height: 70vh; background: rgba(20,20,20,0.92); box-shadow: 0 8px 28px rgba(0,0,0,0.55); border-radius: 18px; transform: translateX(140%); transition: transform .35s ease; display: flex; flex-direction: column; padding: 48px 0 10px; overflow-y: auto; }\n  #lpPanel.open { transform: translateX(0); }\n  #lpPanel .lp-top { position: absolute; top: 8px; left: 0; right: 0; display: flex; justify-content: space-around; align-items: center; }\n  #lpPanel .lp-top button { width: 30px; height: 30px; border-radius: 50%; border: none; font-size: 15px; color: #fff; cursor: pointer; }\n  #lpPanel .lp-close { background: #6b7280; }\n  #lpPanel .lp-up { background: linear-gradient(135deg,#f97316,#ea580c); }\n  #lpPanel .lp-item { display: flex; flex-direction: column; align-items: center; gap: 3px; text-decoration: none; padding: 7px 4px; background: none; border: none; cursor: pointer; }\n  #lpPanel .lp-icon { width: 46px; height: 46px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 24px; box-shadow: 0 4px 12px rgba(0,0,0,0.4); }\n  #lpPanel .lp-label { color: #fff; font-size: 9px; font-weight: 600; text-align: center; }\n  .lp-ic-trophy { background: linear-gradient(135deg,#fbbf24,#d97706); }\n  .lp-ic-wheel  { background: linear-gradient(135deg,#dc2626,#7f1d1d); }\n  .lp-ic-egg    { background: linear-gradient(135deg,#a855f7,#6b21a8); }\n  .lp-ic-packet { background: linear-gradient(135deg,#ef4444,#991b1b); }\n\n  /* ===== Popup modal: responsive 320px -> 3200px, WebP-ready image ===== */\n  /* ফ্রেম/ওভারলে/অ্যানিমেশন — মানগুলো অ্যাডমিন সেটিংস থেকে JS দিয়ে CSS ভেরিয়েবলে বসে (/admin/popups) */\n  #lpPopup { position: fixed; inset: 0; background: rgba(0,0,0,var(--pp-overlay, 0.55)); backdrop-filter: blur(var(--pp-blur, 8px)); -webkit-backdrop-filter: blur(var(--pp-blur, 8px)); z-index: 10010; display: none; align-items: var(--pp-align, center); justify-content: center; padding: 22px; }\n  #lpPopup .pp-box { background: var(--pp-bg, linear-gradient(180deg, rgba(10,30,30,.72), rgba(5,10,14,.84))); -webkit-backdrop-filter: blur(24px) saturate(1.6); backdrop-filter: blur(24px) saturate(1.6); border-radius: var(--pp-radius, 26px); border: var(--pp-bw, 1.5px) solid var(--pp-bc, rgba(125,245,220,.55)); box-shadow: 0 24px 70px rgba(0,0,0,.6), 0 0 46px rgba(0,212,154,.28), inset 0 1px 0 rgba(255,255,255,.25); max-width: min(var(--pp-maxw, 480px), 95vw, var(--pp-vhw, 95vw)); width: 100%; max-height: 88vh; position: relative; overflow: hidden; display: flex; flex-direction: column; margin: 0 auto; }\n  @media (prefers-reduced-motion: no-preference) {\n    #lpPopup .pp-box { animation: ppIn .5s cubic-bezier(.2,1.2,.35,1) both; }\n    @keyframes ppIn { from { opacity: 0; transform: translateY(34px) scale(.92); } }\n  }\n  #lpPopup .pp-scroll { overflow-y: auto; flex: 1; }\n  #lpPopup .pp-media { width: 100%; overflow: hidden; }\n  #lpPopup .pp-media.fixed { aspect-ratio: var(--pp-ratio); }\n  #lpPopup .pp-link { display: block; width: 100%; height: 100%; }\n  #lpPopup .pp-img {\n    width: 100%;\n    height: auto;\n    display: block;\n    image-rendering: -webkit-optimize-contrast;\n    image-rendering: crisp-edges;\n  }\n  #lpPopup .pp-media.fixed .pp-img { height: 100%; object-fit: var(--pp-fit, cover); }\n  @keyframes ppFade { from { opacity: 0; } to { opacity: 1; } }\n  @keyframes ppZoom { from { opacity: 0; transform: scale(0.9); } to { opacity: 1; transform: scale(1); } }\n  @keyframes ppSlide { from { opacity: 0; transform: translateX(28px); } to { opacity: 1; transform: translateX(0); } }\n  #lpPopup .pp-anim-fade .pp-media { animation: ppFade 0.35s ease both; }\n  #lpPopup .pp-anim-zoom .pp-media { animation: ppZoom 0.35s ease both; }\n  #lpPopup .pp-anim-slide .pp-media { animation: ppSlide 0.35s ease both; }\n  #lpPopup .pp-caption { padding: 14px 18px 4px; text-align: center; }\n  #lpPopup .pp-caption h2 { font-size: 17px; font-weight: 800; margin: 0 0 5px; color: var(--pp-fg, #fff) !important; -webkit-text-fill-color: var(--pp-fg, #fff) !important; background: none !important; }\n  #lpPopup .pp-caption p { font-size: 13px; margin: 0; color: var(--pp-fg, #c9f2e8) !important; -webkit-text-fill-color: var(--pp-fg, #c9f2e8) !important; line-height: 1.5; }\n\n  /* ===== Cross / close button ===== */\n  #lpPopup button.pp-close, .dr-overlay button.dr-close, .lpFrame-box button.lpFrame-close { position: absolute; top: 12px; right: 12px; width: 36px; height: 36px; min-width: 0 !important; min-height: 0 !important; padding: 0 !important; display: grid; place-items: center; color: #fff !important; background: rgba(6,16,18,.55) !important; -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,.4) !important; border-radius: 50%; font-size: 20px; line-height: 1; cursor: pointer; z-index: 6; box-shadow: 0 4px 14px rgba(0,0,0,.35); transition: transform .25s ease; }\n  #lpPopup .pp-close:hover { transform: rotate(90deg); }\n\n  #lpPopup .pp-actions { display: flex; gap: 10px; padding: 12px 14px 14px; }\n  #lpPopup .pp-actions button { flex: 1; padding: 12px; min-height: 48px; border-radius: 14px; font-size: 15px; font-weight: 800; cursor: pointer; }\n  #lpPopup .pp-actions .pp-prev { color: #fff !important; background: rgba(13,26,30,.6) !important; border: 1.5px solid #2fb2f0 !important; }\n  #lpPopup .pp-actions .pp-next, #lpPopup .pp-actions .pp-next * { color: #03181a !important; -webkit-text-fill-color: #03181a !important; }\n  #lpPopup .pp-actions .pp-next { background: linear-gradient(100deg, #00d49a, #2fb2f0) !important; border: 0 !important; box-shadow: 0 6px 18px rgba(0,212,154,.32); }\n  #lpPopup .pp-dots { display: flex; justify-content: center; gap: 6px; padding: 12px 0 2px; }\n  #lpPopup .pp-dots span { width: 7px; height: 7px; border-radius: 7px; background: rgba(255,255,255,.35); transition: width .3s; }\n  #lpPopup .pp-dots span.on { width: 22px; background: linear-gradient(90deg, #00d49a, #2fb2f0); }\n\n  .dr-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.55); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); z-index: 10020; display: none; align-items: center; justify-content: center; padding: 18px; }\n  .dr-box { position: relative; max-width: 360px; width: 100%; border-radius: 26px; overflow: hidden; border: 1.5px solid rgba(255,216,107,.55); box-shadow: 0 24px 70px rgba(0,0,0,.6), inset 0 1px 0 rgba(255,255,255,.3); -webkit-backdrop-filter: blur(24px) saturate(1.5); backdrop-filter: blur(24px) saturate(1.5); }\n  .dr-red { background: radial-gradient(circle at 50% 0%, rgba(214,31,49,.86), rgba(74,8,18,.88) 75%); padding: 18px 16px 20px; }\n  .dr-egg { background: radial-gradient(circle at 50% 0%, rgba(120,92,18,.84), rgba(20,16,6,.9) 75%); padding: 18px 16px 20px; }\n  .dr-banner-wrap{position:relative;text-align:center;margin-bottom:4px;}\n  .dr-crown{font-size:34px;filter:drop-shadow(0 3px 4px rgba(0,0,0,.4));margin-bottom:-8px;}\n  .dr-banner { background: linear-gradient(180deg,#ff4d4d,#d61f1f); color: #fff; font-weight: 800; font-size: 17px; text-align: center; padding: 9px 0; border-radius: 30px; margin: 0 auto 6px; max-width: 70%; border: 2px solid #ffd06b; }\n  .dr-subtitle { color: #ffe08a; font-size: 13px; text-align: center; font-weight: 700; margin: 8px 6px 12px; line-height: 1.5; }\n  .dr-timer { display: flex; justify-content: center; align-items: center; gap: 6px; margin-bottom: 14px; }\n  .dr-timer .t-label { color: #ffe08a; font-size: 11px; margin-right: 4px; }\n  .dr-timer .t-cell { background: #fff; color: #c81d1d; font-weight: 800; font-size: 18px; border-radius: 7px; padding: 4px 9px; min-width: 36px; text-align: center; }\n  .dr-timer .t-colon { color: #fff; font-weight: 800; }\n  .dr-bigpack { text-align: center; font-size: 110px; line-height: 1; margin: 6px 0 4px; }\n\n  /* সোনার ডিম — লাল স্ট্যান্ডে বসানো ডিম */\n  .dr-eggs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 10px 0 10px; }\n  .dr-egg-item { position: relative; aspect-ratio: 3/4.4; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; cursor: pointer; }\n  .dr-egg-item .egg-glow{ position:absolute; top:2px; left:50%; transform:translateX(-50%); width:60%; height:55%; background:radial-gradient(circle,rgba(255,215,120,.55),rgba(255,215,120,0) 70%); border-radius:50%; }\n  .dr-egg-item .egg-emoji { font-size: 34px; position:relative; z-index:2; filter:drop-shadow(0 3px 3px rgba(0,0,0,.5)); }\n  .dr-egg-item .egg-stand{ width:70%; height:14px; background:linear-gradient(180deg,#c81d1d,#7f1d1d); border-radius:6px 6px 3px 3px; margin-top:-6px; box-shadow:0 3px 6px rgba(0,0,0,.5); position:relative; z-index:1; }\n  .dr-egg-item.opened .egg-emoji { font-size: 22px; opacity: .5; }\n  .dr-egg-item .egg-amt { display: none; font-size: 13px; font-weight: 800; color: #ffd700; margin-top: 2px; }\n  .dr-egg-item.opened .egg-amt { display: block; }\n  .dr-egg-item.win .egg-amt { color: #4ade80; font-size: 15px; }\n\n  /* লাল প্যাকেট — টাকা সহ স্তুপাকার প্যাকেট */\n  .dr-red-stack{ position:relative; width:220px; height:220px; margin:4px auto 10px; }\n  .dr-red-stack .env{ position:absolute; width:150px; height:190px; left:50%; top:50%; border-radius:14px; background:linear-gradient(180deg,#ff6b6b,#c81d1d); border:2px solid #ffd06b; box-shadow:0 8px 18px rgba(0,0,0,.4); }\n  .dr-red-stack .env::after{ content:''; position:absolute; left:50%; top:52%; transform:translate(-50%,-50%); width:38px; height:38px; border-radius:50%; background:radial-gradient(circle at 35% 30%,#ffe9a8,#d4a11a); border:2px solid #fff3cf; }\n  .dr-red-stack .env.e1{ transform:translate(-50%,-50%) rotate(-18deg) translateX(-46px); z-index:1; opacity:.9;}\n  .dr-red-stack .env.e2{ transform:translate(-50%,-50%) rotate(18deg) translateX(46px); z-index:1; opacity:.9;}\n  .dr-red-stack .env.e3{ transform:translate(-50%,-50%); z-index:3; }\n  .dr-red-stack .coin{ position:absolute; width:26px; height:26px; border-radius:50%; background:radial-gradient(circle at 35% 30%,#ffe9a8,#d4a11a); border:2px solid #fff3cf; box-shadow:0 3px 6px rgba(0,0,0,.4); z-index:4; }\n\n  .dr-claim { display: block; width: 86%; margin: 6px auto 4px; padding: 13px; border: none; border-radius: 30px; background: linear-gradient(180deg,#ffd86b,#f0a91e); color: #7a3e00; font-size: 16px; font-weight: 800; cursor: pointer; }\n  .dr-claim:disabled { opacity: .6; }\n  .dr-hint { text-align: center; color: #ffe08a; font-size: 11px; margin-top: 6px; }\n  .dr-success { text-align: center; color: #4ade80; font-size: 16px; font-weight: 800; margin: 8px 0; }\n\n  .lpFrame-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.55); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); z-index: 10030; display: none; align-items: center; justify-content: center; padding: 14px; }\n  .lpFrame-box { position: relative; width: 100%; max-width: 420px; height: 80vh; background: #14151a; border-radius: 18px; overflow: hidden; box-shadow: 0 12px 40px rgba(0,0,0,0.6); }\n  .lpFrame-box iframe { width: 100%; height: 100%; border: none; }\n</style>\n\n<div id=\"lpPopup\"><div class=\"pp-box\"><button class=\"pp-close\" id=\"lpPopClose\">×</button><div class=\"pp-scroll\"><div id=\"lpPopupBody\"></div><div class=\"pp-dots\" id=\"lpPopupDots\"></div></div><div class=\"pp-actions\"><button class=\"pp-prev\" id=\"lpPopPrev\">";
+            out += &(te("previous"));
+            out += "</button><button class=\"pp-next\" id=\"lpPopNext\">";
+            out += &(te("next"));
+            out += "</button></div></div></div>\n\n<div class=\"dr-overlay\" id=\"drRedOverlay\"><div class=\"dr-box dr-red\"><button class=\"dr-close\" id=\"drRedClose\">×</button><div class=\"dr-banner-wrap\"><div class=\"dr-crown\">👑</div><div class=\"dr-banner\">";
+            out += &(te("prize"));
+            out += "</div></div><div class=\"dr-subtitle\">";
+            out += &(te("red_packet_desc"));
+            out += "</div><div class=\"dr-timer\"><span class=\"t-label\">";
+            out += &(te("time_remaining"));
+            out += "</span><span class=\"t-cell\" id=\"drRedH\">00</span><span class=\"t-colon\">:</span><span class=\"t-cell\" id=\"drRedM\">00</span><span class=\"t-colon\">:</span><span class=\"t-cell\" id=\"drRedS\">00</span></div><div class=\"dr-red-stack\"><div class=\"env e1\"></div><div class=\"env e2\"></div><div class=\"env e3\"></div><div class=\"coin dz2-1\"></div><div class=\"coin dz2-2\"></div><div class=\"coin dz2-3\"></div></div><div id=\"drRedResult\"></div><button class=\"dr-claim\" id=\"drRedBtn\">";
+            out += &(te("claim"));
+            out += "</button><div class=\"dr-hint\">";
+            out += &(te("claim_once_per_day"));
+            out += "</div></div></div>\n\n<div class=\"dr-overlay\" id=\"drEggOverlay\"><div class=\"dr-box dr-egg\"><button class=\"dr-close\" id=\"drEggClose\">×</button><div class=\"dr-banner-wrap\"><div class=\"dr-crown\">👑</div><div class=\"dr-banner\">";
+            out += &(te("prize"));
+            out += "</div></div><div class=\"dr-subtitle\">";
+            out += &(te("golden_egg_desc"));
+            out += "</div><div class=\"dr-timer\"><span class=\"t-label\">";
+            out += &(te("time_remaining"));
+            out += "</span><span class=\"t-cell\" id=\"drEggH\">00</span><span class=\"t-colon\">:</span><span class=\"t-cell\" id=\"drEggM\">00</span><span class=\"t-colon\">:</span><span class=\"t-cell\" id=\"drEggS\">00</span></div><div class=\"dr-eggs\" id=\"drEggGrid\"></div><div id=\"drEggResult\"></div><div class=\"dr-hint\" id=\"drEggHint\">";
+            out += &(te("tap_an_egg"));
+            out += "</div></div></div>\n\n<div class=\"lpFrame-overlay\" id=\"lpFrameOverlay\"><div class=\"lpFrame-box\"><button class=\"lpFrame-close\" id=\"lpFrameClose\">×</button><iframe id=\"lpFrame\" src=\"about:blank\"></iframe></div></div>\n\n<div id=\"lpPanel\"><div class=\"lp-top\"><button class=\"lp-close\" id=\"lpBtnClose\">×</button><button class=\"lp-up\" id=\"lpBtnUp\">⌃</button></div>\n<button class=\"lp-item\" id=\"lpBtnTour\"><div class=\"lp-icon lp-ic-trophy\">🏆</div><div class=\"lp-label\">";
+            out += &(te("tournaments"));
+            out += "</div></button>\n<button class=\"lp-item\" id=\"lpBtnWheel\"><div class=\"lp-icon lp-ic-wheel\">🎡</div><div class=\"lp-label\">";
+            out += &(te("lucky_spin"));
+            out += "</div></button>\n<button class=\"lp-item\" id=\"lpBtnEgg\"><div class=\"lp-icon lp-ic-egg\">🥚</div><div class=\"lp-label\">";
+            out += &(te("golden_egg"));
+            out += "</div></button>\n<button class=\"lp-item\" id=\"lpBtnRed\"><div class=\"lp-icon lp-ic-packet\">🧧</div><div class=\"lp-label\">";
+            out += &(te("red_packet"));
+            out += "</div></button></div>\n\n<div id=\"lpPromo\"><div class=\"lp-dot\"></div><div class=\"lp-pack\">🧧</div></div>\n\n<script src=\"/js/vendor/confetti.browser.js\"></script>\n<script type=\"application/json\" id=\"partials-floating-promoConfig\">";
+            out += &(json_safe(json!({"images": popup_images, "titles": popup_titles, "words": popup_words, "popup": if truthy(get(&l, "promoPopup")) { get(&l, "promoPopup").clone() } else { Value::Null }})));
+            out += "</script>\n<script src=\"/js/views/partials-floating-promo.js?v=";
+            out += &(esc(&json!(or(get(&l, "assetVersion"), "dev"))));
+            out += "\"></script>\n\n";
+            }
+            out
+        }
+        _ => String::new(),
+    }
+}
+
+}

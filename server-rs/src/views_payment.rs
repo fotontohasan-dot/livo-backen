@@ -1333,3 +1333,420 @@ pub(crate) fn page(root: &Path, name: &str, l: &Value, locals_json: &str, lang: 
 }
 
 }
+
+pub(crate) mod night7 {
+//! night-batch-7 payment পেজ — native Rust rendering (partials.rs থেকে আলাদা ফাইল)।
+//! helper গুলো partials.rs থেকে হুবহু নকল করা, যাতে এই ফাইল নিজে নিজেই সম্পূর্ণ থাকে।
+use serde_json::{json, Value};
+use std::path::Path;
+
+fn truthy(v: &Value) -> bool {
+    match v { Value::Null => false, Value::Bool(b) => *b, Value::Number(n) => n.as_f64().is_some_and(|x| x != 0.0), Value::String(s) => !s.is_empty(), _ => true }
+}
+
+fn text(v: &Value) -> String {
+    match v { Value::Null => String::new(), Value::String(s) => s.clone(), Value::Bool(b) => b.to_string(),
+        Value::Number(n) => { let f = n.as_f64().unwrap_or(0.0); if f == f.trunc() && f.abs() < 1e15 { format!("{}", f as i64) } else { n.to_string() } }
+        Value::Array(a) => a.iter().map(|x| if x.is_null() { String::new() } else { text(x) }).collect::<Vec<_>>().join(","),
+        _ => "[object Object]".into() }
+}
+/// EJS <%= %> escape (ejs-utils escapeXML)
+
+/// EJS <%= %> escape (ejs-utils escapeXML)
+fn esc(v: &Value) -> String {
+    text(v).replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&#34;").replace('\'', "&#39;")
+}
+
+fn get<'a>(l: &'a Value, k: &str) -> &'a Value { l.get(k).unwrap_or(&Value::Null) }
+
+fn or<'a>(v: &'a Value, fallback: &'a str) -> String { if truthy(v) { text(v) } else { fallback.into() } }
+
+/// include() — মূল locals-এর ওপর মান বসিয়ে
+fn inc(root: &Path, l: &Value, lang: &str, stamp: &str, name: &str, extra: Value) -> String {
+    super::super::render(root, name, &merged(l, extra).to_string(), lang, stamp)
+}
+
+/// JS Number(v); ঘর না থাকলে undefined → NaN
+fn js_num(v: Option<&Value>) -> f64 {
+    match v {
+        None => f64::NAN,
+        Some(Value::Null) => 0.0,
+        Some(Value::Bool(b)) => f64::from(u8::from(*b)),
+        Some(Value::Number(x)) => x.as_f64().unwrap_or(f64::NAN),
+        Some(Value::String(s)) => js_num_str(s),
+        Some(Value::Array(a)) => js_num_str(&a.iter()
+            .map(|x| if x.is_null() { String::new() } else { text(x) })
+            .collect::<Vec<_>>().join(",")),
+        Some(_) => f64::NAN,
+    }
+}
+/// JS Number(লেখা)
+
+/// JS Number(লেখা)
+fn js_num_str(s: &str) -> f64 {
+    let s = s.trim();
+    if s.is_empty() { return 0.0; }
+    match s {
+        "Infinity" | "+Infinity" => return f64::INFINITY,
+        "-Infinity" => return f64::NEG_INFINITY,
+        _ => {}
+    }
+    for (prefix, radix) in [("0x", 16), ("0X", 16), ("0b", 2), ("0B", 2), ("0o", 8), ("0O", 8)] {
+        if let Some(rest) = s.strip_prefix(prefix) {
+            return i64::from_str_radix(rest, radix).map_or(f64::NAN, |n| n as f64);
+        }
+    }
+    s.parse().unwrap_or(f64::NAN)
+}
+/// JS String(obj[k]); ঘর না থাকলে "undefined", null হলে "null"
+
+fn num_str(n: f64) -> String {
+    if n.is_nan() { "NaN".into() }
+    else if n.is_infinite() { if n < 0.0 { "-Infinity".into() } else { "Infinity".into() } }
+    else { text(&json!(n)) }
+}
+/// JS String#replace(লেখা, লেখা): প্রথম মিল, $&, $$, $`, $' সহ
+
+/// JS String#replace(লেখা, লেখা): প্রথম মিল, $&, $$, $`, $' সহ
+fn js_replace(s: &str, pat: &str, repl: &str) -> String {
+    let Some(i) = s.find(pat) else { return s.into() };
+    let (pre, post) = (&s[..i], &s[i + pat.len()..]);
+    let mut r = String::new();
+    let mut chars = repl.chars();
+    while let Some(c) = chars.next() {
+        if c != '$' { r.push(c); continue; }
+        match chars.next() {
+            Some('$') => r.push('$'),
+            Some('&') => r += pat,
+            Some('`') => r += pre,
+            Some('\'') => r += post,
+            Some(other) => { r.push('$'); r.push(other); }
+            None => r.push('$'),
+        }
+    }
+    format!("{pre}{r}{post}")
+}
+/// JS parseInt(v, 10) || 1 (ডাকার জায়গায় Math.max(1, …))
+
+/// cards walletLogo
+fn wallet_logo(v: &Value) -> &'static str {
+    let n = if truthy(v) { text(v).to_lowercase() } else { String::new() };
+    for name in ["bkash", "nagad", "rocket", "upay"] {
+        if n.contains(name) { return name; }
+    }
+    if n.contains("usdt") || n.contains("tether") { "usdt" } else { "" }
+}
+
+
+/// মূল locals-এর ওপর include-এর মান বসিয়ে
+
+/// মূল locals-এর ওপর include-এর মান বসিয়ে
+fn merged(l: &Value, extra: Value) -> Value {
+    let mut inner = l.clone();
+    if let (Some(o), Some(e)) = (inner.as_object_mut(), extra.as_object()) {
+        for (k, v) in e { o.insert(k.clone(), v.clone()); }
+    }
+    inner
+}
+/// admin-layout include
+
+/// night-batch-7 পেজ — আলাদা function, নইলে render()-এর stack frame বড় হয়
+#[inline(never)]
+pub(crate) fn render(root: &Path, name: &str, l: &Value, lang: &str, stamp: &str,
+                 t: &dyn Fn(&str) -> String, te: &dyn Fn(&str) -> String) -> String {
+    let l = l.clone();
+    match name {
+        "payment-withdraw" => {
+            let cards_v = get(&l, "cards").as_array().cloned().unwrap_or_default();
+            let crypto_v = get(&l, "cryptoCards").as_array().cloned().unwrap_or_default();
+            let window_closed = truthy(get(&l, "withdrawalWindow")) && !truthy(get(get(&l, "withdrawalWindow"), "open"));
+            let no_destination = cards_v.is_empty() && crypto_v.is_empty();
+            let lock_info = { let v = get(&l, "withdrawLock"); if truthy(v) { v.clone() } else { json!({"allowed": true, "pending": []}) } };
+            let turnover_locked = get(&lock_info, "allowed") == &json!(false);
+            let other_gates = window_closed || !truthy(get(&l, "hasWithdrawPin")) || no_destination;
+            let form_gated = turnover_locked || other_gates;
+            let locked_rows: Vec<Value> = get(&lock_info, "pending").as_array().cloned().unwrap_or_default()
+                .into_iter().filter(|p| js_num(p.get("remaining")) > 0.0).collect();
+            let to_sum = |k: &str| locked_rows.iter().map(|p| { let v = js_num(p.get(k)); if v.is_nan() { 0.0 } else { v } }).sum::<f64>();
+            let to_total_required = to_sum("required");
+            let to_total_completed = to_sum("completed");
+            let to_total_remaining = to_sum("remaining");
+            let to_total_percent = if to_total_required > 0.0 { (to_total_completed / to_total_required * 100.0).floor() } else { 0.0 };
+            let to_type_label = |ty: &str| { let k = format!("to_type_{ty}"); let v = t(&k); if v != k { v } else { ty.to_string() } };
+            let withdraw_wallets: Vec<Value> = cards_v.iter().chain(crypto_v.iter()).cloned().collect();
+            let mut out = String::new();
+            out += &(inc(root, &l, lang, stamp, "head", json!({})));
+            out += "\n<style nonce=\"";
+            out += &(esc(get(&l, "cspNonce")));
+            out += "\">\n  /* Inline style attributes migrated to classes (CSP style-src-attr\n     hardening). Class selectors are repeated so the generated rules keep\n     the specificity the inline declarations had, without !important —\n     JS-set element.style still wins. */\n  .rt2-1.rt2-1.rt2-1 { background:#E6007E; }\n  .rt2-2.rt2-2.rt2-2 { background:#F7931A; }\n  .rt2-3.rt2-3.rt2-3 { font-size:40px; opacity:0.2; margin-bottom:8px; }\n  .rt2-4.rt2-4.rt2-4 { margin-top:10px; }\n  .rt2-5.rt2-5.rt2-5 { color:#fbbf24; }\n  .rt2-6.rt2-6.rt2-6 { color:#60a5fa; }\n</style>\n<style nonce=\"";
+            out += &(esc(get(&l, "cspNonce")));
+            out += "\">\n\n  body { background-color: var(--bg-dark) !important; color: var(--text-main) !important; font-family: 'Hind Siliguri', sans-serif; }\n  .wd-wrap { max-width: 480px; margin: 0 auto; padding-bottom: 110px; position: relative; }\n  .wd-topbar { background: #000; color: #fff; padding: 14px 16px; display: flex; align-items: center; justify-content: space-between; position: sticky; top: 0; z-index: 50; }\n  .wd-topbar .left { display: flex; align-items: center; gap: 14px; }\n  .wd-topbar a, .wd-topbar i { color: #fff; }\n  .wd-topbar h1 { font-size: 16px; font-weight: 700; margin: 0; }\n  .wd-icons { display: flex; gap: 14px; font-size: 16px; }\n\n  .wd-tabs { display: flex; background: var(--bg-surface); }\n  .wd-tab { flex: 1; text-align: center; padding: 12px 0; font-weight: 700; color: var(--text-muted); border-bottom: 3px solid transparent; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px; }\n  .wd-tab.active { color: #e61e26; border-color: #e61e26; }\n  .wd-tab .dot { width: 22px; height: 22px; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center; font-size: 11px; color: #fff; }\n\n  .fab-add { position: absolute; right: 16px; top: 130px; width: 44px; height: 44px; background: #e61e26; color: #fff; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 20px; box-shadow: 0 4px 10px rgba(230,30,38,0.35); z-index: 10; text-decoration: none; }\n\n  .wd-section { padding: 16px; }\n  .wd-label { color: var(--text-muted); font-weight: 700; margin-bottom: 10px; }\n  .wallet-card { background: var(--bg-surface); border: 1px solid var(--border-glass); border-radius: 12px; padding: 14px; display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }\n  .wallet-card .info { display: flex; align-items: center; gap: 10px; }\n  .wallet-card .ic { width: 38px; height: 38px; border-radius: 8px; background: rgba(230,30,38,0.12); color: #e61e26; display: flex; align-items: center; justify-content: center; }\n  .wallet-card b { font-size: 14px; }\n  .wallet-card small { color: var(--text-muted); display: block; }\n  .wallet-card .del { color: #e61e26; cursor: pointer; background: none; border: none; font-size: 18px; }\n\n  .empty-wallet { display: flex; flex-direction: column; align-items: center; padding: 30px 0; color: var(--text-muted); }\n\n  .instr { font-size: 13px; line-height: 1.7; padding: 0 16px; }\n  .instr .muted { color: var(--text-muted); }\n  .instr .bold { font-weight: 700; }\n  .refresh-btn { width: 100%; margin-top: 14px; padding: 10px; border-radius: 30px; border: none; background: rgba(59,130,246,0.15); color: #60a5fa; font-weight: 700; }\n  a.refresh-btn { display: block; text-align: center; text-decoration: none; }\n\n  .field-group { padding: 0 16px; margin-bottom: 16px; }\n  .field-group label { display: block; font-weight: 700; margin-bottom: 6px; font-size: 14px; }\n  .field-group select, .field-group input {\n    width: 100%; padding: 13px; border: 2px solid var(--border-glass); border-radius: 12px;\n    background: var(--bg-surface); color: var(--text-main); font-weight: 700;\n  }\n  .field-group select:focus, .field-group input:focus { outline: none; border-color: #e61e26; }\n  .field-with-icon { position: relative; }\n  .field-with-icon .toggle-eye { position: absolute; right: 14px; top: 50%; transform: translateY(-50%); background: none; border: none; color: var(--text-muted); }\n\n  .submit-btn { display: block; width: calc(100% - 32px); margin: 8px 16px 0; background: #e61e26; color: #fff; border: none; padding: 15px; border-radius: 14px; font-size: 16px; font-weight: 800; }\n  .pin-note { font-size: 12px; color: var(--text-muted); padding: 0 16px 8px; }\n  .rounded-msg-box { background: rgba(230,30,38,0.15); border: 1px solid rgba(230,30,38,0.55); color: #fff; border-radius: 14px; padding: 12px 16px; font-size: 13px; font-weight: 600; margin: 16px; line-height: 1.6; }\n  .ic.has-logo { background: transparent; overflow: hidden; padding: 0; }\n  .ic.has-logo img { width: 100%; height: 100%; object-fit: cover; border-radius: inherit; display: block; }\n  #withdrawSubmitBtn:disabled { opacity: 0.55; cursor: not-allowed; }\n\n  /* ===== টার্নওভার লক: ব্যানার + পপআপ ===== */\n  .to-banner { display: flex; align-items: center; gap: 10px; margin: 12px 16px; padding: 12px 14px; border-radius: 14px; background: rgba(230,30,38,0.15); border: 1px solid rgba(230,30,38,0.55); color: #fff; font-size: 13px; font-weight: 600; line-height: 1.5; }\n  .to-banner i { color: #ff5a60; }\n  .to-banner-btn { margin-left: auto; flex-shrink: 0; background: #e61e26; color: #fff; border: 0; border-radius: 10px; padding: 7px 12px; font-size: 12px; font-weight: 700; cursor: pointer; }\n  .to-modal { display: none; position: fixed; inset: 0; z-index: 1000; background: rgba(0,0,0,0.72); align-items: center; justify-content: center; padding: 16px; }\n  .to-modal.show { display: flex; }\n  .to-card { width: 100%; max-width: 420px; max-height: 88vh; overflow-y: auto; background: var(--bg-card, #171b23); color: var(--text-main, #fff); border: 1px solid rgba(230,30,38,0.5); border-radius: 18px; padding: 18px 16px; box-shadow: 0 16px 48px rgba(0,0,0,0.5); }\n  .to-head { display: flex; align-items: center; gap: 10px; }\n  .to-head i { color: #ff5a60; font-size: 20px; }\n  .to-head h3 { margin: 0; font-size: 18px; font-weight: 800; }\n  .to-sub { margin: 8px 0 12px; font-size: 13px; opacity: 0.85; line-height: 1.5; }\n  .to-row { background: rgba(255,255,255,0.05); border-radius: 12px; padding: 10px 12px; margin-bottom: 10px; }\n  .to-row-title { font-weight: 800; font-size: 13px; margin-bottom: 6px; color: #fbbf24; }\n  .to-line { display: flex; justify-content: space-between; font-size: 13px; margin-top: 4px; }\n  .to-bar { width: 100%; height: 8px; margin-top: 4px; accent-color: #22c55e; }\n  .to-meta { font-size: 11px; opacity: 0.7; margin-top: 2px; }\n  .to-actions { display: flex; gap: 8px; margin: 12px 0 8px; }\n  .to-btn { flex: 1; text-align: center; border: 0; border-radius: 12px; padding: 11px 8px; font-size: 14px; font-weight: 700; cursor: pointer; text-decoration: none; display: block; }\n  .to-btn-primary { background: #e61e26; color: #fff; }\n  .to-btn-ghost { width: 100%; background: rgba(255,255,255,0.1); color: inherit; }\n  .to-unlocked { background: rgba(34,197,94,0.15); border: 1px solid rgba(34,197,94,0.6); border-radius: 12px; padding: 12px; font-weight: 700; font-size: 14px; text-align: center; margin-bottom: 8px; }\n</style>\n<link rel=\"stylesheet\" href=\"/css/payment-pages.css?v=";
+            out += &(esc(&json!(or(get(&l, "assetVersion"), "dev"))));
+            out += "\">\n\n";
+            out += "\n<div class=\"wd-wrap\">\n  <div class=\"wd-topbar\">\n    <div class=\"left\"><a href=\"/profile\" data-back><i class=\"fas fa-chevron-left\"></i></a><h1>";
+            out += &(te("wd2_title"));
+            out += "</h1></div>\n    <div class=\"wd-icons\"><i class=\"fas fa-file-alt\"></i><i class=\"fas fa-headset\"></i></div>\n  </div>\n\n  <div class=\"wd-tabs\">\n    <div class=\"wd-tab active\" id=\"tabEwallet\">\n      <span class=\"dot rt2-1\">e</span> ";
+            out += &(te("wd2_ewallet_label"));
+            out += "\n    </div>\n    <div class=\"wd-tab\" id=\"tabCrypto\">\n      <span class=\"dot rt2-2\">₿</span> ";
+            out += &(te("wd2_crypto_wallet"));
+            out += "\n    </div>\n  </div>\n\n  <a href=\"/profile/cards?from=withdraw\" class=\"fab-add\"><i class=\"fas fa-plus\"></i></a>\n\n  ";
+            out += &(inc(root, &l, lang, stamp, "flash", json!({})));
+            out += "\n  ";
+            if ((l.get("resetHoldMessage").is_some()) && truthy(get(&l, "resetHoldMessage"))) {
+            out += "<div class=\"alert alert-error\" role=\"status\" data-reset-hold>";
+            out += &(esc(get(&l, "resetHoldMessage")));
+            out += "</div>";
+            }
+            out += "\n\n  <div class=\"wd-section\" id=\"panelEwallet\">\n    <div class=\"wd-label\">";
+            out += &(te("wd2_linked_ewallet"));
+            out += " (";
+            out += &(esc(&json!(if truthy(get(&l, "cards")) { (get(&l, "cards").as_array().map_or(0, |a| a.len())).to_string() } else { "0".to_string() })));
+            out += "/5)</div>\n    ";
+            if (truthy(get(&l, "cards")) && (get(&l, "cards").as_array().map_or(0, |a| a.len()) as f64 > 0.0)) {
+            out += "\n      ";
+            for c in &get(&l, "cards").as_array().cloned().unwrap_or_default() { let c = c;
+            out += "\n        <div class=\"wallet-card\">\n          <div class=\"info\">\n            <div class=\"ic";
+            if !(wallet_logo(get(c, "bank_name")).to_string()).is_empty() {
+            out += " has-logo";
+            }
+            out += "\">";
+            if !(wallet_logo(get(c, "bank_name")).to_string()).is_empty() {
+            out += "<img src=\"/images/";
+            out += &(esc(&json!(wallet_logo(get(c, "bank_name")).to_string())));
+            out += ".png\" alt=\"";
+            out += &(esc(get(c, "bank_name")));
+            out += "\">";
+            } else {
+            out += "<i class=\"fas fa-wallet\"></i>";
+            }
+            out += "</div>\n            <div><b>";
+            out += &(esc(get(c, "bank_name")));
+            out += "</b><small>";
+            out += &(esc(get(c, "account_number")));
+            out += "</small></div>\n          </div>\n          <form action=\"/profile/cards/delete/";
+            out += &(esc(get(c, "id")));
+            out += "\" method=\"POST\" class=\"card-delete-form\" data-confirm=\"";
+            out += &(te("wd_confirm_delete"));
+            out += "\" data-confirm-danger>\n            <button type=\"submit\" class=\"del\"><i class=\"far fa-times-circle\"></i></button>\n          </form>\n        </div>\n      ";
+            }
+            out += "\n    ";
+            } else {
+            out += "\n      <div class=\"empty-wallet\"><i class=\"fas fa-wallet rt2-3\"></i><span>";
+            out += &(te("wd2_empty_ewallet"));
+            out += "</span></div>\n    ";
+            }
+            out += "\n  </div>\n\n  <div class=\"wd-section\" id=\"panelCrypto\" style=\"display:none;\">\n    <div class=\"wd-label\">";
+            out += &(te("wd2_crypto_wallet"));
+            out += " (";
+            out += &(esc(&json!(if truthy(get(&l, "cryptoCards")) { (get(&l, "cryptoCards").as_array().map_or(0, |a| a.len())).to_string() } else { "0".to_string() })));
+            out += "/5)</div>\n    ";
+            if (truthy(get(&l, "cryptoCards")) && (get(&l, "cryptoCards").as_array().map_or(0, |a| a.len()) as f64 > 0.0)) {
+            out += "\n      ";
+            for c in &get(&l, "cryptoCards").as_array().cloned().unwrap_or_default() { let c = c;
+            out += "\n        <div class=\"wallet-card\">\n          <div class=\"info\">\n            <div class=\"ic";
+            if !(wallet_logo(get(c, "bank_name")).to_string()).is_empty() {
+            out += " has-logo";
+            }
+            out += "\">";
+            if !(wallet_logo(get(c, "bank_name")).to_string()).is_empty() {
+            out += "<img src=\"/images/";
+            out += &(esc(&json!(wallet_logo(get(c, "bank_name")).to_string())));
+            out += ".png\" alt=\"";
+            out += &(esc(get(c, "bank_name")));
+            out += "\">";
+            } else {
+            out += "<i class=\"fab fa-bitcoin\"></i>";
+            }
+            out += "</div>\n            <div><b>";
+            out += &(esc(get(c, "bank_name")));
+            out += "</b><small>";
+            out += &(esc(get(c, "account_number")));
+            out += "</small></div>\n          </div>\n          <form action=\"/profile/cards/delete/";
+            out += &(esc(get(c, "id")));
+            out += "\" method=\"POST\" class=\"card-delete-form\" data-confirm=\"";
+            out += &(te("wd_confirm_delete"));
+            out += "\" data-confirm-danger>\n            <button type=\"submit\" class=\"del\"><i class=\"far fa-times-circle\"></i></button>\n          </form>\n        </div>\n      ";
+            }
+            out += "\n    ";
+            } else {
+            out += "\n      <div class=\"empty-wallet\"><i class=\"fab fa-bitcoin rt2-3\"></i><span>";
+            out += &(te("wd2_empty_wallets"));
+            out += "</span></div>\n    ";
+            }
+            out += "\n  </div>\n\n  <div class=\"instr\">\n    <p class=\"muted\">";
+            out += &(te("wd2_hours"));
+            out += "</p>\n    <p class=\"bold\">";
+            out += &(te("wd2_greeting"));
+            out += "</p>\n    <p class=\"bold\">";
+            out += &(esc(&json!(js_replace(&(t("wd2_verify_wallet_note")), "{site}", &(text(get(&l, "siteName")))))));
+            out += "</p>\n    <p class=\"bold\">";
+            out += &(te("wd2_check_again"));
+            out += "</p>\n    <p class=\"muted\">";
+            out += &(te("wd2_daily_limits"));
+            out += "</p>\n    <p class=\"muted\">";
+            out += &(te("wd2_main_wallet"));
+            out += "৳ <span id=\"mainWalletAmt\">";
+            out += &(esc(&json!(format!("{:.2}", if truthy(get(&l, "coins")) { js_num(Some(get(&l, "coins"))) } else { 0.0 }))));
+            out += "</span></p>\n    <p class=\"muted\">";
+            out += &(te("wd2_available"));
+            out += "৳ <span id=\"availableAmt\">";
+            out += &(esc(&json!(format!("{:.2}", if truthy(get(&l, "coins")) { js_num(Some(get(&l, "coins"))) } else { 0.0 }))));
+            out += "</span></p>\n    <button type=\"button\" id=\"refreshBalanceBtn\" class=\"refresh-btn\"><i class=\"fas fa-sync-alt\" id=\"refreshIcon\"></i> ";
+            out += &(te("wd2_refresh_balance"));
+            out += "</button>\n  </div>\n\n  ";
+            out += "\n  ";
+            if turnover_locked {
+            out += "\n    <div class=\"to-banner\" id=\"turnoverBanner\">\n      <i class=\"fas fa-lock\"></i>\n      <span>";
+            out += &(esc(&json!(if truthy(get(&lock_info, "checkFailed")) { t("to_check_failed") } else { t("withdraw_turnover_notice") })));
+            out += "</span>\n      <button type=\"button\" class=\"to-banner-btn\" data-modal-open=\"turnoverModal\">";
+            out += &(te("to_view_details"));
+            out += "</button>\n    </div>\n  ";
+            }
+            out += "\n  <div class=\"to-modal";
+            out += &(esc(&json!(if turnover_locked { " show".to_string() } else { "".to_string() })));
+            out += "\" id=\"turnoverModal\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"turnoverModalTitle\"\n       data-locked=\"";
+            out += &(esc(&json!(if turnover_locked { "1".to_string() } else { "0".to_string() })));
+            out += "\"\n       data-status-url=\"/payment/withdraw/turnover-status\"\n       data-l-total=\"";
+            out += &(te("to_total_label"));
+            out += "\" data-l-sports=\"";
+            out += &(te("to_sports_label"));
+            out += "\" data-l-casino=\"";
+            out += &(te("to_casino_label"));
+            out += "\"\n       data-l-left=\"";
+            out += &(te("to_left_label"));
+            out += "\" data-l-done=\"";
+            out += &(te("to_done_of"));
+            out += "\"\n       data-l-type-deposit=\"";
+            out += &(te("to_type_deposit"));
+            out += "\" data-l-type-daily=\"";
+            out += &(te("to_type_daily"));
+            out += "\" data-l-type-referral=\"";
+            out += &(te("to_type_referral"));
+            out += "\"\n       data-l-type-free_bet=\"";
+            out += &(te("to_type_free_bet"));
+            out += "\" data-l-type-referral_commission=\"";
+            out += &(te("to_type_referral_commission"));
+            out += "\" data-l-type-first_deposit=\"";
+            out += &(te("to_type_first_deposit"));
+            out += "\" data-l-type-other=\"";
+            out += &(te("to_type_other"));
+            out += "\"\n       data-l-unlocked=\"";
+            out += &(te("to_unlocked"));
+            out += "\" data-l-failed=\"";
+            out += &(te("to_check_failed"));
+            out += "\">\n    <div class=\"to-card\">\n      <div class=\"to-head\">\n        <i class=\"fas fa-lock\"></i>\n        <h3 id=\"turnoverModalTitle\">";
+            out += &(te("to_modal_title"));
+            out += "</h3>\n      </div>\n      <p class=\"to-sub\" id=\"turnoverSub\">";
+            out += &(esc(&json!(if truthy(get(&lock_info, "checkFailed")) { t("to_check_failed") } else { t("to_modal_sub") })));
+            out += "</p>\n      <div id=\"turnoverList\">\n        ";
+            if (locked_rows.len() != 0) {
+            out += "\n          <div class=\"to-row\">\n            <div class=\"to-line\"><span>";
+            out += &(te("to_total_label"));
+            out += "</span><b>৳ ";
+            out += &(esc(&json!(format!("{:.2}", { let v = to_total_remaining; if v == 0.0 || v.is_nan() { 0.0 } else { v } }))));
+            out += " ";
+            out += &(te("to_left_label"));
+            out += "</b></div>\n            <progress class=\"to-bar\" max=\"";
+            out += &(esc(&json!(format!("{:.2}", { let v = to_total_required; if v == 0.0 || v.is_nan() { 0.0 } else { v } }))));
+            out += "\" value=\"";
+            out += &(esc(&json!(format!("{:.2}", { let v = to_total_completed; if v == 0.0 || v.is_nan() { 0.0 } else { v } }))));
+            out += "\"></progress>\n            <div class=\"to-meta\">৳ ";
+            out += &(esc(&json!(format!("{:.2}", { let v = to_total_completed; if v == 0.0 || v.is_nan() { 0.0 } else { v } }))));
+            out += " / ৳ ";
+            out += &(esc(&json!(format!("{:.2}", { let v = to_total_required; if v == 0.0 || v.is_nan() { 0.0 } else { v } }))));
+            out += " ";
+            out += &(te("to_done_of"));
+            out += " (";
+            out += &(esc(&json!(num_str(to_total_percent))));
+            out += "%)</div>\n          </div>\n        ";
+            }
+            out += "\n      </div>\n      <div class=\"to-actions\" id=\"turnoverActions\">\n        <a class=\"to-btn to-btn-primary\" href=\"/sports\">";
+            out += &(te("to_play_sports"));
+            out += "</a>\n        <a class=\"to-btn to-btn-primary\" href=\"/games\">";
+            out += &(te("to_play_casino"));
+            out += "</a>\n      </div>\n      <button type=\"button\" class=\"to-btn to-btn-ghost\" data-modal-close=\"turnoverModal\">";
+            out += &(te("to_close"));
+            out += "</button>\n    </div>\n  </div>\n  ";
+            if !(truthy(get(&l, "hasWithdrawPin"))) {
+            out += "\n    <div class=\"instr rt2-4\" id=\"pinNotConfiguredNotice\">\n      <p class=\"rt2-5\">⚠️ ";
+            out += &(te("wd2_set_pin_first"));
+            out += " <a class=\"rt2-6\" href=\"/profile/security\">";
+            out += &(te("wd2_set_here"));
+            out += "</a></p>\n    </div>\n  ";
+            }
+            out += "\n\n  ";
+            if no_destination {
+            out += "\n    <div class=\"instr rt2-4\" id=\"noWalletNotice\">\n      <p class=\"bold\">";
+            out += &(te("wd2_add_wallet_first"));
+            out += "</p>\n      <a class=\"refresh-btn\" id=\"addWalletLink\" href=\"/profile/cards?from=withdraw\"><i class=\"fas fa-plus\"></i> ";
+            out += &(te("wd2_add_wallet_btn"));
+            out += "</a>\n    </div>\n  ";
+            }
+            out += "\n\n  <form class=\"rt2-4\" action=\"/payment/withdraw\" method=\"POST\" id=\"withdrawForm\"\n        data-loading-target=\"withdrawSubmitBtn\" data-loading-label=\"";
+            out += &(te("awd_sending"));
+            out += "\"\n        data-confirm=\"";
+            out += &(te("withdraw_submit_confirm"));
+            out += "\">\n    ";
+            out += "\n    <div class=\"field-group\">\n      <label>";
+            out += &(te("select_ewallet"));
+            out += "</label>\n      <select id=\"walletSelect\" name=\"wallet_id\" required>\n        <option value=\"\" disabled";
+            out += &(esc(&json!(if (withdraw_wallets.len() != 0) { "".to_string() } else { " selected".to_string() })));
+            out += ">";
+            out += &(te("choose_linked_wallet"));
+            out += "</option>\n        ";
+            for (i, c) in withdraw_wallets.clone().iter().enumerate() { let i = i as i64; let c = c;
+            out += "\n          <option value=\"";
+            out += &(esc(get(c, "id")));
+            out += "\"";
+            out += &(esc(&json!(if (i as f64 == 0.0) { " selected".to_string() } else { "".to_string() })));
+            out += ">\n            ";
+            out += &(esc(get(c, "bank_name")));
+            out += " — ";
+            out += &(esc(get(c, "account_number")));
+            out += "\n          </option>\n        ";
+            }
+            out += "\n      </select>\n    </div>\n\n    <div class=\"field-group\">\n      <label>";
+            out += &(te("wd2_amount_label"));
+            out += "</label>\n      <input type=\"number\" name=\"amount\" placeholder=\"";
+            out += &(te("wd2_amount_placeholder"));
+            out += "\" min=\"";
+            out += &(esc(get(&l, "minWithdraw")));
+            out += "\" max=\"";
+            out += &(esc(&json!(num_str((50000.0_f64).max(js_num(Some(get(&l, "minWithdraw"))))))));
+            out += "\" required>\n      <p class=\"pin-note\">";
+            out += &(esc(&json!(js_replace(&(t("payment_min_withdraw")), "{value}", &(text(get(&l, "minWithdraw")))))));
+            if (js_num(Some(get(&l, "feePct"))) > 0.0) {
+            out += " · ";
+            out += &(esc(&json!(js_replace(&(t("payment_fee_note_withdraw")), "{value}", &(text(get(&l, "feePct")))))));
+            }
+            out += "</p>\n    </div>\n\n    ";
+            if truthy(get(&l, "hasWithdrawPin")) {
+            out += "\n      <div class=\"field-group field-with-icon\">\n        <label>";
+            out += &(te("ui_withdraw_pin"));
+            out += "</label>\n        <input type=\"password\" id=\"withdrawPinField\" name=\"withdraw_pin\" inputmode=\"numeric\" pattern=\"\\d{6}\" maxlength=\"6\" minlength=\"6\" autocomplete=\"off\" placeholder=\"";
+            out += &(te("wd2_pin_placeholder"));
+            out += "\" required>\n        <button type=\"button\" class=\"toggle-eye\" data-reveal-field=\"withdrawPinField\" data-reveal-icon=\"withdrawPinEye\"><i class=\"fas fa-eye-slash\" id=\"withdrawPinEye\"></i></button>\n      </div>\n      <p class=\"pin-note\">";
+            out += &(te("wd2_pin_note"));
+            out += "</p>\n    ";
+            }
+            out += "\n\n    ";
+            out += "\n\n    <button type=\"submit\" id=\"withdrawSubmitBtn\" class=\"submit-btn\"\n            data-other-gates=\"";
+            out += &(esc(&json!(if other_gates { "1".to_string() } else { "0".to_string() })));
+            out += "\"\n            data-label-ready=\"";
+            out += &(te("wd2_submit_btn"));
+            out += "\"\n            ";
+            if form_gated {
+            out += " disabled";
+            }
+            out += ">";
+            out += &(esc(&json!(if turnover_locked { t("wd_complete_turnover") } else { t("wd2_submit_btn") })));
+            out += "</button>\n  </form>\n</div>\n\n<script src=\"/js/payment-withdraw.js\"></script>\n\n";
+            out += &(inc(root, &l, lang, stamp, "bottom-nav", json!({})));
+            out += "\n</body></html>\n";
+            out
+        }
+        _ => String::new(),
+    }
+}
+
+}
