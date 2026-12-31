@@ -1,6 +1,6 @@
 //! যন্ত্রের জন্য পথ: /health, /ready, /metrics, /csp-report, ম্যাচের ফিড, আর প্রোভাইডারের সাধারণ ওয়ালেট /provider/:নাম/*
 //! (app.js, services/{metrics,opsMetrics,wallet/index}.js, routes/{providerWallet,feedIngest}.js, middleware/{providerAuth,metricsAuth}.js)।
-use hmac::{Hmac, Mac};
+use hmac::{Hmac, KeyInit, Mac};
 use hyper::http::request::Parts;
 use hyper::{Method, Response, StatusCode};
 use livo_core::{js, money};

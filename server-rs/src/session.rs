@@ -2,7 +2,7 @@
 //!
 //! শুধু "স্থির" সেশন এখানে গণ্য হয়: Node যেটায় কিছু লিখত, বদলাত বা বাতিল করত না। বাকি সবকিছুতে None → turned.rs।
 use base64::prelude::{Engine, BASE64_STANDARD_NO_PAD};
-use hmac::{Hmac, Mac};
+use hmac::{Hmac, KeyInit, Mac};
 use hyper::header::{self, HeaderMap, HeaderValue};
 use serde_json::Value;
 use sha2::Sha256;

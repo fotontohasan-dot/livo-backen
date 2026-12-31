@@ -1,7 +1,7 @@
 //! রিসেট লিংক বা অ্যাডমিনের কোড দিয়ে নতুন পাসওয়ার্ড (routes/auth.js /reset-password/*, services/passwordResetCodes.js redeem)।
 //!
 //! একটা কোড একবারই চলে, ৫ বার ভুল হলে বন্ধ।
-use hmac::{Hmac, Mac};
+use hmac::{Hmac, KeyInit, Mac};
 use hyper::http::request::Parts;
 use hyper::Response;
 use livo_core::{js, password};
