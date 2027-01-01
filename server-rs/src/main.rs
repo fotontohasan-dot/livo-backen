@@ -204,13 +204,14 @@ impl App {
             }
         }
         // ডাটাবেসের লাইন অনেক লম্বা হলে নতুনরা আর দাঁড়ায় না: সাথে সাথে "একটু পরে", নইলে সবার পাতা ধীর হয়ে সাইট আটকে যেত।
-        // টাকার কলব্যাক ও SMS ওপরেই চলে গেছে, সেগুলো বাদ পড়ে না
-        if reads.db.crowd().2 > LONGEST_LINE {
+        // টাকার কলব্যাক এখানে কখনো ফেরানো হয় না (SMS ও গেমের ওয়ালেট ওপরেই চলে গেছে)
+        let money = guard::never_banned(req.uri().path());
+        if !money && reads.db.crowd().2 > LONGEST_LINE {
             return busy();
         }
         let r = self.site(req, ip, post).await;
         // ডাটাবেসের সংযোগ না পাওয়ায় ব্যর্থ হলে "ভেতরের ভুল" নয়, "একটু পরে"
-        if r.status() == StatusCode::INTERNAL_SERVER_ERROR && db::missed() { busy() } else { r }
+        if !money && r.status() == StatusCode::INTERNAL_SERVER_ERROR && db::missed() { busy() } else { r }
     }
     async fn site(&self, req: Request<Incoming>, ip: IpAddr, post: bool) -> Response<Body> {
         let reads = &self.reads;

@@ -160,6 +160,10 @@ impl Db {
     pub fn from_env() -> Result<Db, String> {
         Db::with(config()?, 10, 3000, "")
     }
+    /// টাকার কলব্যাকের নিজের সংযোগ: সাইটে যত চাপই থাক, পাতার লাইনে দাঁড়াতে হয় না
+    pub fn for_money() -> Result<Db, String> {
+        Db::with(config()?, 4, 3000, "")
+    }
     /// নিয়মিত কাজের আলাদা কয়েকটা সংযোগ, যাতে বড় টেবিল পরিষ্কারে অনুরোধ আটকে না থাকে
     pub fn for_jobs() -> Result<Db, String> {
         Db::with(config()?, 6, 300_000, " -c app.scope=job")

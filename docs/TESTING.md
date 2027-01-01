@@ -26,4 +26,4 @@
 টেস্ট ফেল করলে কারণ বের করুন; টেস্ট শিথিল করবেন না।
 
 ## চাপ ও ভাঙা অবস্থা
-`DATABASE_URL=…/hard_test npm run test:hard` (আগে `npm run build` ও `cargo build --release`)। দেখে: দ্ব্যর্থক HTTP, বিশাল ও ধীর অনুরোধ, এলোমেলো তথ্য (fuzz), ডাটাবেস বন্ধ বা চুপ হওয়া ও ফেরা, Argon2id, রিস্টোরের ক্ষমতা, থামা, restart-এর পরে দৈনিক কাজ। শুধু একটা দল: `npm run test:hard -- fuzz`। আগের fuzz আবার: `FUZZ_SEED=…`।
+`DATABASE_URL=…/hard_test npm run test:hard` (আগে `npm run build` ও `cargo build --release`)। দেখে: দ্ব্যর্থক HTTP, বিশাল ও ধীর অনুরোধ, এলোমেলো তথ্য (fuzz), ডাটাবেস বন্ধ বা চুপ হওয়া ও ফেরা, Argon2id, রিস্টোরের ক্ষমতা, পেমেন্ট কলব্যাক ও এজেন্টের SMS মাঝপথে কাটা, একাধিক সার্ভারে একই সীমা, পাসওয়ার্ড রিসেট বন্ধ, থামা, restart-এর পরে দৈনিক কাজ। শুধু একটা দল: `npm run test:hard -- fuzz`। আগের fuzz আবার: `FUZZ_SEED=…`।

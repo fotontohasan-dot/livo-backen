@@ -194,6 +194,7 @@ struct Live {
 pub struct Reads {
     pub db: std::sync::Arc<Db>,
     pub jobs: std::sync::Arc<Db>,
+    pub money: Db,
     pub sessions: std::sync::Arc<Sessions>,
     pub accounts: Accounts,
     pub production: bool,
@@ -241,6 +242,7 @@ impl Reads {
         let minutes = var("MATCH_SYNC_INTERVAL_MINUTES").trim().parse::<f64>().ok().filter(|m| *m >= 5.0).unwrap_or(15.0).floor();
         Ok(Reads {
             jobs: std::sync::Arc::new(Db::for_jobs()?),
+            money: Db::for_money()?,
             db: std::sync::Arc::new(Db::from_env()?),
             accounts: Accounts::from_env(),
             sessions: std::sync::Arc::new(Sessions::new(&var("SESSION_SECRET"), production).ok_or("SESSION_SECRET নেই")?),

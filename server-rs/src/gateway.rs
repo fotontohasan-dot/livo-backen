@@ -187,7 +187,7 @@ impl Reads {
         let work = async {
             let Some(tran) = text("tran_id") else { return Some(None) };
             let find = "SELECT id, amount::text FROM payment_requests WHERE gateway_tran_id = $1 AND type = 'deposit' AND status = 'pending'";
-            let Some(r) = self.db.get().await?.query_opt(find, &[&tran]).await.noted()? else { return Some(None) };
+            let Some(r) = self.money.get().await?.query_opt(find, &[&tran]).await.noted()? else { return Some(None) };
             let (id, amount): (i32, String) = (r.try_get(0).noted()?, r.try_get(1).noted()?);
             let val = text("val_id")?;
             let v = self.store.as_ref()?.validate(val).await?;
@@ -195,7 +195,7 @@ impl Reads {
             if verdict == Verdict::Unsure {
                 return Some(None);
             }
-            let mut db = self.db.get().await?;
+            let mut db = self.money.get().await?;
             let tx = db.transaction().await.noted()?;
             let desk = Desk { tx: &tx, tz: &self.business_tz };
             let Some(a) = desk.locked(id).await? else { return Some(None) };
