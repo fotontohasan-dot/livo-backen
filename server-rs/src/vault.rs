@@ -609,6 +609,22 @@ async fn restore(pool: &Arc<Db>, r: &Value) -> Res<Back> {
     db.execute("UPDATE backup_history SET restored_at = NOW() WHERE id = $1", &[&id]).await.noted();
     Ok(back)
 }
+const SPARE: &str = "রিস্টোরের আগের কপি";
+/// রিস্টোরের ঠিক আগে একই ধরনের ব্যাকআপ; এমন শেষ ৩টা থাকে
+async fn spare(pool: &Arc<Db>, r: &Value, by: &By<'_>) -> Res<()> {
+    let kind = r["type"].as_str().unwrap_or("database");
+    ready(r)?;
+    let name = format!("{} ({SPARE})", by.name.unwrap_or("admin"));
+    let made = make(pool, kind, &By { source: "manual", id: by.id, name: Some(&name) }).await.ok_or_else(lost)?;
+    if made["status"] != "completed" {
+        return Err(format!("রিস্টোরের আগে এখনকার অবস্থার কপি রাখা যায়নি, তাই কিছুই বদলানো হয়নি: {}", made["error_message"].as_str().unwrap_or("")));
+    }
+    let old = async { rows(&**pool.get().await?, "SELECT * FROM backup_history WHERE type = $1 AND created_by_username LIKE $2 AND id <> $3 ORDER BY created_at DESC OFFSET 3", &[&kind, &format!("%({SPARE})"), &(r["id"].as_i64()? as i32)]).await };
+    for o in old.await.unwrap_or_default() {
+        remove(pool, &o).await;
+    }
+    Ok(())
+}
 fn misshapen() -> String {
     "ব্যাকআপ ফাইলের গঠন প্রত্যাশিত ফরম্যাটের সাথে মেলেনি।".into()
 }
@@ -1248,7 +1264,12 @@ pub async fn act(pool: &Arc<Db>, a: Act, me: i32, name: &str, say: &crate::texts
             if !r.is_object() {
                 return Done::to(format!("{PAGE}?error=not_found"));
             }
-            match restore(pool, &r).await {
+            // ভুল ব্যাকআপ ফেরালেও এখনকার অবস্থায় ফেরার পথ থাকে; কপি না হলে রিস্টোরই হয় না
+            let done = match spare(pool, &r, &by).await {
+                Ok(()) => restore(pool, &r).await,
+                Err(e) => Err(e),
+            };
+            match done {
                 Ok(b) => {
                     let n: i64 = b.skipped.values().filter_map(Value::as_i64).sum();
                     let mut shown = b.put.clone();

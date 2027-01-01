@@ -21,6 +21,17 @@ use crate::reads::{agent_of, broken, Reads, Reply};
 use crate::session::is_english;
 use crate::Body;
 
+/// ইউজারের পাসওয়ার্ড রিসেট বন্ধ (মালিকের সিদ্ধান্ত, জানুয়ারি ২০২৭): নাম বা নম্বর জানলেই অন্যের পাসওয়ার্ড বদলানো যেত।
+/// পাতা দেখা যায়, কাজ করে না। PASSWORD_RESET=on দিলে আগের নিয়ম
+pub fn shut() -> bool {
+    static SHUT: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| !std::env::var("PASSWORD_RESET").is_ok_and(|v| v.trim().eq_ignore_ascii_case("on")));
+    *SHUT
+}
+/// রিসেটের যে ঠিকানাগুলো বন্ধ থাকলে শুধু রিসেট-পাতায় ফেরায়; পাতাটা নিজে দেখা যায়
+pub fn closed(path: &str, read: bool) -> bool {
+    path.starts_with("/reset-password/") || path == NOTE || path == START && !read
+}
+const START: &str = "/forgot-password";
 /// routes/auth.js resetLimiter
 const TRIES: Limit = Limit { max: 5, window: Duration::from_secs(900) };
 const PER_IP: i32 = 50;
@@ -169,7 +180,6 @@ impl Reads {
             None if given.is_empty() => "/reset-password/code".to_string(),
             None => format!("/reset-password/code?u={}", crate::member::encode(&given)),
         };
-        const START: &str = "/forgot-password";
         let checked = self.reset_check(&mut db, link.as_deref(), who.as_ref(), &f, given.is_empty()).await;
         let mut refused = None;
         let mut done = None;
@@ -353,6 +363,10 @@ mod tests {
 
     #[test]
     fn addresses() {
+        assert!(shut(), "PASSWORD_RESET না দিলে বন্ধ");
+        for (path, read, shut) in [("/forgot-password", true, false), ("/forgot-password", false, true), (NOTE, false, true), ("/reset-password/code", true, true), ("/reset-password/abc", false, true), ("/login", false, false), ("/profile/change-password", false, false)] {
+            assert_eq!(closed(path, read), shut, "{path}");
+        }
         assert_eq!(find("/reset-password/code"), Some(None));
         assert_eq!(find("/reset-password/0123456789abcdef"), Some(Some("0123456789abcdef".into())));
         assert_eq!((find("/reset-password/a%20b"), find("/reset-password/0123456789abcdef/x"), find("/x")), (Some(Some("a b".into())), None, None));

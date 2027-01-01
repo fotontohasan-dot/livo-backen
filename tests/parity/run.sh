@@ -33,6 +33,8 @@ export PROVIDER_PARITY_SECRET=parity_provider_secret FEED_API_KEY=parity_feed_ke
 export FIREWALL_BAN_ENABLED=false
 # পুরনো সার্ভার bcrypt লেখে, তাই মেলানোর সময় একই; Argon2id-র পরীক্ষা tests/security/hard.js-এ, আর e2e-তে সেটাই চলে
 export ARGON2_WRITE="${ARGON2_WRITE:-false}"
+# লাইভে রিসেট বন্ধ; চালু করলে নিয়মগুলো আগের মতোই থাকবে কি না সেটা এখানে মেলানো হয়
+export PASSWORD_RESET=on
 
 # নকল গেটওয়ে, Google, গেম-প্রোভাইডার ও Telegram; সব এই মেশিনেই
 export SSLCZ_IS_LIVE=false SSLCZ_STORE_ID=parity_store SSLCZ_STORE_PASSWD='parity&pass word' SSLCZ_FAKE_PORT=4290

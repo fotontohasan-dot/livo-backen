@@ -3238,6 +3238,10 @@ out += "\n        </div>\n      </div>\n    </div>\n  </div>\n</div>\n</body></h
             out += &(te("password_reset_title"));
             out += "</div>\n      <div class=\"card-body\">\n        ";
             out += &render_value(root, "flash", l, lang, stamp);
+            if truthy(get(&l, "closed")) {
+                out += &format!("\n\n        <p class=\"dz87-5\" role=\"status\" data-reset-closed>\n          {}\n        </p>\n        <p class=\"dz87-7\">\n          <a class=\"dz87-8\" href=\"/login\">{}</a>\n        </p>\n      </div>\n    </div>\n  </div>\n</div>\n", te("password_reset_closed"), te("back_to_login"));
+                return out;
+            }
             out += "\n\n        <p class=\"dz87-5\">\n          ";
             out += &(te("password_reset_intro_direct"));
             out += "\n        </p>\n        <form action=\"/forgot-password\" method=\"POST\" autocomplete=\"off\">\n          ";

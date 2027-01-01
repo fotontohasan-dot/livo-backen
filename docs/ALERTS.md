@@ -1,6 +1,6 @@
 # Alerts and monitors (PROPOSAL — owner approves the final numbers)
 
-Nothing is configured yet. Thresholds are starting points; tune them after the first staging load test.
+`.github/workflows/uptime.yml` checks both sites every 15 minutes from outside and GitHub emails the owner on failure. Nothing else is configured yet. Thresholds are starting points; tune them after the first staging load test.
 Metrics come from the metrics endpoint (needs `METRICS_TOKEN` in a header). Scrape each web
 instance separately (Render exposes them behind one URL, so use Render metrics or a scraper that can address instances). The worker has no metrics endpoint; its queue depth is visible through the web instance.
 

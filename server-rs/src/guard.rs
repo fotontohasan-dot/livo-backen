@@ -81,7 +81,7 @@ fn redirect(host: &str, target: &str) -> Option<Response<Body>> {
     r.headers_mut().insert(header::LOCATION, HeaderValue::from_str(&format!("https://{host}{target}")).ok()?);
     Some(r)
 }
-fn redirect302(location: &str) -> Option<Response<Body>> {
+pub fn redirect302(location: &str) -> Option<Response<Body>> {
     let mut r = answer(StatusCode::FOUND, "");
     r.headers_mut().insert(header::LOCATION, HeaderValue::from_str(location).ok()?);
     Some(r)

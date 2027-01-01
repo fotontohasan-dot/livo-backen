@@ -322,7 +322,7 @@ impl Page<'_> {
                 (view, match view {
                     "login" => json!({ "captcha": a.captcha, "formRenderedAt": now }),
                     "registration" => json!({ "ref": a.referrer, "captcha": a.captcha, "formRenderedAt": now }),
-                    "forgot-password" => json!({ "sent": false, "captcha": a.captcha, "formRenderedAt": now, "support": support(db).await? }),
+                    "forgot-password" => json!({ "sent": false, "captcha": a.captcha, "formRenderedAt": now, "support": support(db).await?, "closed": crate::recover::shut() }),
                     _ => json!({ "identifier": a.query.get("u").map_or("", String::as_str), "ttlMinutes": code_minutes(), "support": support(db).await? }),
                 })
             }

@@ -11,14 +11,14 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms)); let bad = 0; let go
 const ok = (name, pass, more = '') => { if (pass) good++; else bad++; console.log(`${pass ? '✅' : '❌'} ${name}${more === '' ? '' : `: ${more}`}`); };
 
 // ---------- ডাটাবেসের সামনে একটা দরজা, যেটা ইচ্ছেমতো বন্ধ করা যায় ----------
-const gate = { mode: 'open', all: new Set() };
+const gate = { mode: 'open', all: new Set(), lag: 0 };
 const door = net.createServer((a) => {
   if (gate.mode === 'shut') return a.destroy();
   gate.all.add(a); a.on('error', () => {}); a.on('close', () => gate.all.delete(a));
   if (gate.mode === 'silent') return; // সংযোগ নেয়, উত্তর দেয় না
   const b = net.connect(Number(DB.port) || 5432, DB.hostname); b.on('error', () => a.destroy());
   // চুপ অবস্থায় চলতি সংযোগেও কিছু যায় না
-  a.on('data', (d) => { if (gate.mode !== 'silent') b.write(d); }); b.on('data', (d) => { if (gate.mode !== 'silent') a.write(d); });
+  a.on('data', (d) => { if (gate.mode !== 'silent') b.write(d); }); b.on('data', (d) => { if (gate.mode === 'silent') return; if (gate.lag) setTimeout(() => a.write(d), gate.lag); else a.write(d); });
   a.on('close', () => b.destroy()); b.on('close', () => a.destroy());
 });
 const setGate = (mode, cut = true) => { gate.mode = mode; if (cut) for (const s of gate.all) s.destroy(); };
@@ -30,7 +30,8 @@ for (const f of ['server-rs', 'assets', 'config', '.env.example', 'package.json'
 let server; let log = ''; const BACKUPS = fs.mkdtempSync('/tmp/hard-backups-');
 async function boot(more = {}) {
   const url = new URL(DB); url.hostname = '127.0.0.1'; url.port = door.address().port; log = '';
-  server = spawn(process.env.SERVER || path.join(ROOT, 'server-rs/target/release/livo_server'), [], { cwd: HOME, env: { APP_ROOT: HOME, PATH: process.env.PATH, HOME: '/tmp', NODE_ENV: 'test', PORT: String(PORT), DATABASE_URL: String(url), DATABASE_SSL: 'false', SESSION_SECRET: process.env.SESSION_SECRET, PUBLIC_APP_URL: kit.BASE.origin, TRUST_PROXY_HOPS: '1', DISABLE_BACKGROUND_WORKER: 'true', FIREWALL_BAN_ENABLED: 'false', BACKUP_DIR: BACKUPS, ...more } });
+  const env = { APP_ROOT: HOME, PATH: process.env.PATH, HOME: '/tmp', NODE_ENV: 'test', PORT: String(PORT), DATABASE_URL: String(url), DATABASE_SSL: 'false', SESSION_SECRET: process.env.SESSION_SECRET, PUBLIC_APP_URL: kit.BASE.origin, TRUST_PROXY_HOPS: '1', DISABLE_BACKGROUND_WORKER: 'true', FIREWALL_BAN_ENABLED: 'false', BACKUP_DIR: BACKUPS, ...more };
+  server = spawn(process.env.SERVER || path.join(ROOT, 'server-rs/target/release/livo_server'), [], { cwd: HOME, env }); server.env = env;
   server.gone = new Promise((r) => server.on('exit', (code, signal) => { server.over = { code, signal }; r(server.over); }));
   for (const s of [server.stdout, server.stderr]) s.on('data', (d) => { log = (log + d).slice(-400000); });
   for (let i = 0; i < 90; i++) { if (server.over) break; if (await status('/health') === 200) return; await sleep(1000); }
@@ -97,7 +98,7 @@ async function database() {
   for (const [mode, name] of [['shut', 'ডাটাবেস বন্ধ'], ['silent', 'ডাটাবেস চুপ (সংযোগ আছে, উত্তর নেই)']]) {
     setGate(mode, mode === 'shut'); await sleep(500); const t = Date.now();
     const all = await Promise.all(pages.map((p) => Promise.race([kit.send('GET', p, { cookie: u.cookie }).catch(() => ({ status: 0, body: '' })), sleep(60000).then(() => ({ status: -1, body: '' }))]))); const ms = Date.now() - t;
-    ok(`${name}: প্রতিটা পাতা উত্তর দেয়, ঝুলে থাকে না`, all.every((r) => r.status > 0) && ms < 40000, `${all.map((r) => r.status).join(', ')} (${ms} ms)`); ok(`${name}: ভেতরের খবর ফাঁস হয় না`, all.every((r) => !LEAK.test(r.body)));
+    ok(`${name}: প্রতিটা পাতা "একটু পরে" বলে, ঝুলে থাকে না`, all.every((r) => r.status === 503 && r.headers['retry-after']) && ms < 40000, `${all.map((r) => r.status).join(', ')} (${ms} ms)`); ok(`${name}: ভেতরের খবর ফাঁস হয় না`, all.every((r) => !LEAK.test(r.body)));
     const [h, r] = [await status('/health'), await status('/ready', 30000)]; ok(`${name}: /health 200, /ready 503`, h === 200 && r === 503, `${h}, ${r}`);
     setGate('open'); let back = 0; const from = Date.now(); while (Date.now() - from < 40000 && !back) { if (await status('/ready') === 200 && (await kit.send('GET', '/profile', { cookie: u.cookie })).status === 200) back = Date.now() - from; else await sleep(500); }
     ok(`${name}, তারপর ফিরলে সাইট নিজে ঠিক হয়`, back > 0 && !server.over, `${back} ms`);
@@ -129,12 +130,45 @@ async function rights() {
   ok('রিস্টোরের বোতাম শুধু সুপার অ্যাডমিন দেখে', cp.status === 200 && bp.status === 200 && !has(cp) && has(bp), `${cp.status}/${has(cp)}, ${bp.status}/${has(bp)}`);
   const no = await kit.act(clerk, `/admin/backups/${b.id}/restore`, { twofa_code: kit.otp(), code: kit.otp(), token: kit.otp() }); await sleep(800); ok('অন্য অ্যাডমিন সঠিক 2FA দিয়েও ফেরাতে পারে না', no.status === 403 || no.status === 302 && !/restored=/.test(no.headers.location || '') && await errors() === 0, `${no.status} ${no.headers.location || ''}`);
 }
+async function reset() {
+  // মালিকের সিদ্ধান্ত: পাতা দেখা যায়, রিসেট কাজ করে না
+  await kit.unlimited(); const u = await kit.newUser({ email: `r${kit.id()}@example.com`, phone: `017${String(Date.now()).slice(-8)}` }); const row = async () => (await kit.one('SELECT password, must_reset_password FROM users WHERE id = $1', [u.id])).password; const was = await row(); const g = await kit.session({});
+  const page = await kit.send('GET', '/forgot-password', { cookie: g.cookie }); ok('ভুলে-যাওয়া-পাসওয়ার্ড পাতা খোলে, ফর্ম নেই', page.status === 200 && page.body.includes('data-reset-closed') && !/name="confirmPassword"/.test(page.body), page.status);
+  ok('লগইন পাতায় লিংক আগের মতো আছে', (await kit.send('GET', '/login', { cookie: g.cookie })).body.includes('/forgot-password'));
+  const token = crypto.randomBytes(32).toString('hex'); await kit.q("UPDATE users SET reset_token = $2, reset_token_expiry = NOW() + INTERVAL '1 hour' WHERE id = $1", [u.id, crypto.createHash('sha256').update(token).digest('hex')]);
+  const body = { _csrf: kit.CSRF, username: u.username, identifier: u.username, email: u.username, message: 'help me please', code: 'ABCDEFGH', password: 'Churi#Pass_99', confirmPassword: 'Churi#Pass_99' }; const got = [];
+  for (const p of ['/forgot-password', '/forgot-password/', '/Forgot-Password', '/forgot-password?x=1', '//forgot-password', '/forgot%2dpassword', '/forgot-password/message', '/reset-password/code', `/reset-password/${token}`, `/reset-password/${token}/`, `/Reset-Password/${token}`]) for (const cookie of [g.cookie, u.cookie]) got.push((await kit.send('POST', p, { cookie, body })).status);
+  ok('রিসেটের ১১ রকম ঠিকানার কোনোটাতেই পাসওয়ার্ড বদলায় না', (await row()) === was && got.every((s) => s < 500 && s !== 200), got.join(',')); const read = await kit.send('GET', `/reset-password/${token}`, { cookie: g.cookie }); ok('পুরনো রিসেট লিংক রিসেট-পাতায় ফেরায়', read.status === 302 && read.headers.location === '/forgot-password', `${read.status} ${read.headers.location}`);
+  ok('রিসেটের অনুরোধও জমা হয় না', (await kit.one('SELECT COUNT(*)::int AS n FROM password_reset_requests WHERE user_id = $1', [u.id])).n === 0);
+  const own = await kit.act(u, '/profile/change-password', { current_password: kit.PASSWORD, currentPassword: kit.PASSWORD, new_password: 'Nijer#Pass_83', newPassword: 'Nijer#Pass_83', confirm_password: 'Nijer#Pass_83', confirmPassword: 'Nijer#Pass_83' }); ok('লগইন করা ইউজার নিজের পাসওয়ার্ড আগের মতো বদলাতে পারে', (await row()) !== was, own.status);
+}
+async function limits() {
+  // সাধারণ সীমা: অনেক সার্ভারেও একটাই, আর restart-এও মোছে না
+  await kit.unlimited(); const u = await kit.newUser(); const spend = async (n) => { const got = {}; let left = n; await Promise.all(Array.from({ length: 10 }, async () => { while (left-- > 0) { const s = (await kit.send('GET', '/profile', { cookie: u.cookie })).status; got[s] = (got[s] || 0) + 1; } })); return got; };
+  const first = await spend(580); ok('সীমার আগে আটকায় না', !first[429], JSON.stringify(first)); server.kill('SIGTERM'); await server.gone; const kept = await kit.one('SELECT hits::int AS n FROM rate_limits WHERE key = $1', [`rl:all:u:${u.id}`]); ok('থামার আগে হিসাব ডাটাবেসে জমা হয়', kept && kept.n >= 570, kept && kept.n);
+  await boot(); const second = await spend(60); ok('আবার চালু হলেও হিসাব শূন্য হয় না', second[429] > 0, JSON.stringify(second)); const other = await kit.newUser(); ok('অন্য ইউজার আটকায় না', (await kit.send('GET', '/profile', { cookie: other.cookie })).status < 400);
+  // একই ডাটাবেসে দ্বিতীয় সার্ভার: প্রত্যেকে সীমার নিচে, একসাথে ওপরে
+  const both = await kit.newUser(); const P2 = PORT + 1; const twin = spawn(server.spawnfile, [], { cwd: HOME, env: { ...server.env, PORT: String(P2) }, stdio: 'ignore' }); const at = (port) => new Promise((r) => { const q = require('node:http').get({ host: '127.0.0.1', port, path: '/profile', agent: false, headers: { cookie: both.cookie, host: kit.BASE.host, 'x-forwarded-for': '10.3.3.3', 'user-agent': 'Mozilla/5.0 Chrome/140.0' } }, (x) => { x.resume(); x.on('end', () => r(x.statusCode)); }); q.on('error', () => r(0)); });
+  for (let i = 0; i < 60 && !(await at(P2)); i++) await sleep(1000); const many = async (port, n) => { const out = []; for (let i = 0; i < n; i += 10) out.push(...await Promise.all(Array.from({ length: 10 }, () => at(port)))); return out; };
+  const [x, y] = await Promise.all([many(PORT, 340), many(P2, 340)]); await sleep(21000); await Promise.all([many(PORT, 10), many(P2, 10)]); await sleep(21000); const late = [...await many(PORT, 10), ...await many(P2, 10)]; ok('দুটো সার্ভার চললেও সীমা একটাই (২০ সেকেন্ডে মেলে)', x.every((s) => s === 200) && y.every((s) => s === 200) && late.every((s) => s === 429), `আগে ${[...new Set([...x, ...y])]}, পরে ${[...new Set(late)]}`);
+  const spoof = []; for (let i = 0; i < 30; i++) spoof.push((await kit.send('GET', '/profile', { cookie: u.cookie, headers: { 'x-forwarded-for': `8.8.${i}.1, 10.0.0.1`, 'cf-connecting-ip': `9.9.${i}.1`, 'x-real-ip': `9.8.${i}.1`, 'true-client-ip': `9.7.${i}.1` } })).status); ok('নকল ঠিকানার হেডারে সীমা এড়ানো যায় না', spoof.every((s) => s === 429), [...new Set(spoof)].join('/')); twin.kill('SIGTERM'); await kit.unlimited();
+}
+async function lag() {
+  const u = await kit.newUser(); gate.lag = 150; const t = Date.now(); const one = await status('/games', 60000); const alone = Date.now() - t; ok('ডাটাবেস প্রতিবার ১৫০ ms দেরি করলেও পাতা আসে', one === 200, `${alone} ms`);
+  const got = {}; const times = []; const from = Date.now(); await Promise.all(Array.from({ length: 400 }, async (_, i) => { const a = Date.now(); const s = await Promise.race([kit.send('GET', i % 2 ? '/profile' : '/games', { cookie: i % 2 ? u.cookie : '' }).then((r) => r.status, () => 0), sleep(60000).then(() => -1)]); got[s] = (got[s] || 0) + 1; times.push(Date.now() - a); })); times.sort((a, b) => a - b);
+  ok('ধীর ডাটাবেসে একসাথে ৪০০ জন: কেউ ঝুলে থাকে না, বাড়তিরা "একটু পরে" পায়', Object.keys(got).every((s) => s === '200' || s === '503') && got[200] > 0 && times.at(-1) < 40000, `${JSON.stringify(got)}, সবচেয়ে দেরি ${times.at(-1)} ms`);
+  const h = await status('/health'); gate.lag = 0; let back = 0; while (Date.now() - from < 90000 && !back) { if (await status('/games') === 200) back = 1; else await sleep(300); } ok('চাপ কমলে সাইট স্বাভাবিক', h === 200 && back === 1 && !server.over);
+}
+async function memory() {
+  const round = async () => { await kit.unlimited(); for (let k = 0; k < 6; k++) { await Promise.all(Array.from({ length: 150 }, (_, i) => status(['/', '/games', '/login', '/matches', '/news'][i % 5]))); await kit.unlimited(); } await sleep(1500); return rss(); };
+  await round(); const a = await round(); await round(); await round(); const b = await round(); ok('বারবার চাপে মেমোরি বাড়তে থাকে না', b - a < 15, `${a} → ${b} MB, ৪৫০০ পাতা`);
+}
 async function halt() {
   const busy = Array.from({ length: 20 }, () => status('/')); await sleep(30); const t = Date.now(); server.kill('SIGTERM'); const all = await Promise.all(busy); const over = await Promise.race([server.gone, sleep(20000).then(() => ({ code: 'থামেনি' }))]);
   ok('থামতে বললে চলতি অনুরোধ শেষ করে থামে', over.code === 0 && all.every((s) => s === 200), `কোড ${over.code}, ${Date.now() - t} ms, ${[...new Set(all)].join('/')}`);
 }
 (async () => {
   await new Promise((r) => door.listen(0, '127.0.0.1', r)); await boot(); const only = process.argv.slice(2);
-  for (const [name, f] of Object.entries({ http, crowd, slow, pages, fuzz, database, hashes, rights, halt, restart })) { if (only.length && !only.includes(name)) continue; if (name === 'restart' && !server.over) { server.kill('SIGTERM'); await server.gone; } console.log(`\n— ${name}`); try { await f(); } catch (e) { ok(name, false, e.stack); } }
+  for (const [name, f] of Object.entries({ http, crowd, slow, pages, fuzz, reset, limits, lag, memory, database, hashes, rights, halt, restart })) { if (only.length && !only.includes(name)) continue; if (name === 'restart' && !server.over) { server.kill('SIGTERM'); await server.gone; } console.log(`\n— ${name}`); try { await f(); } catch (e) { ok(name, false, e.stack); } }
   if (!server.over) server.kill('SIGTERM'); await kit.pool.end(); for (const d of [HOME, BACKUPS]) fs.rmSync(d, { recursive: true, force: true }); console.log(`\nচাপ ও ভাঙা অবস্থা: ${good}টা ঠিক, ${bad}টা ভুল`); process.exit(bad ? 1 : 0);
 })().catch((e) => { console.error(e); if (server) server.kill('SIGKILL'); process.exit(1); });

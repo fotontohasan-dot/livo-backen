@@ -198,6 +198,22 @@ impl App {
         if let Some(call) = ledger::Call::find(req.uri().path()).filter(|_| post) {
             return self.phone(call, req, ip).await;
         }
+        if recover::shut() && recover::closed(req.uri().path(), matches!(*req.method(), hyper::Method::GET | hyper::Method::HEAD)) {
+            if let Some(r) = guard::redirect302("/forgot-password") {
+                return r;
+            }
+        }
+        // ডাটাবেসের লাইন অনেক লম্বা হলে নতুনরা আর দাঁড়ায় না: সাথে সাথে "একটু পরে", নইলে সবার পাতা ধীর হয়ে সাইট আটকে যেত।
+        // টাকার কলব্যাক ও SMS ওপরেই চলে গেছে, সেগুলো বাদ পড়ে না
+        if reads.db.crowd().2 > LONGEST_LINE {
+            return busy();
+        }
+        let r = self.site(req, ip, post).await;
+        // ডাটাবেসের সংযোগ না পাওয়ায় ব্যর্থ হলে "ভেতরের ভুল" নয়, "একটু পরে"
+        if r.status() == StatusCode::INTERNAL_SERVER_ERROR && db::missed() { busy() } else { r }
+    }
+    async fn site(&self, req: Request<Incoming>, ip: IpAddr, post: bool) -> Response<Body> {
+        let reads = &self.reads;
         let asked = last::Asked::of(&req);
         if *req.method() == hyper::Method::GET {
             if let Some(r) = self.look(&req, ip).await {
@@ -590,6 +606,11 @@ async fn run() -> Result<u8, BoxError> {
     println!("✅ সার্ভার পোর্ট {} ({}টা ফাইল)", cfg.port, assets.len());
     let app = Arc::new(App { reads, guard: guard::Guard::from_env(cfg.hops), cfg, assets });
     let (stop, stopping) = signals::channel(false);
+    let _ = tokio::time::timeout(Duration::from_secs(5), app.reads.general.recall(&jobs)).await;
+    let counts = {
+        let (app, jobs, stopping) = (app.clone(), jobs.clone(), stopping.clone());
+        tokio::spawn(async move { app.reads.general.keep(&jobs, stopping).await })
+    };
     let open = TaskTracker::new();
     // একসাথে এর বেশি সংযোগ নিলে ৫১২ MB-তে মেমোরি ফুরিয়ে পুরো সাইট পড়ে যেত; বাড়তিগুলো সাথে সাথে বন্ধ
     let room = Arc::new(tokio::sync::Semaphore::new(MOST_CONNECTIONS));
@@ -616,7 +637,14 @@ async fn run() -> Result<u8, BoxError> {
                     async move {
                         let path = req.uri().path().to_string();
                         let visit = session::Visit::new(matches!(*req.method(), hyper::Method::GET | hyper::Method::HEAD), path.clone(), app.client_ip(req.headers(), peer.ip()).to_string(), reads::given_id(req.headers()).or_else(reads::new_id));
-                        Ok::<_, Infallible>(db::request(&path, limits::request(session::visiting(visit, app.handle(req, peer.ip())))).await)
+                        let work = db::request(&path, limits::request(session::visiting(visit, app.handle(req, peer.ip()))));
+                        // কোডের অজানা ভুলে সংযোগ কেটে না গিয়ে উত্তর যায়; কারণ লগে থাকে
+                        Ok::<_, Infallible>(futures_util::FutureExt::catch_unwind(std::panic::AssertUnwindSafe(work)).await.unwrap_or_else(|_| {
+                            eprintln!("❌ [gateway] অনুরোধে panic: {}", redact::url(&path));
+                            let mut r = Response::new(full("Internal Server Error"));
+                            *r.status_mut() = StatusCode::INTERNAL_SERVER_ERROR;
+                            r
+                        }))
                     }
                 });
                 let conn = http.serve_connection(TokioIo::new(stream), service).with_upgrades();
@@ -642,11 +670,22 @@ async fn run() -> Result<u8, BoxError> {
     open.close();
     let _ = tokio::time::timeout(Duration::from_secs(8), open.wait()).await;
     queue::stop().await;
+    let _ = tokio::time::timeout(Duration::from_secs(6), counts).await;
     println!("✅ সার্ভার থেমেছে");
     Ok(0)
 }
 
 const MOST_CONNECTIONS: usize = 1500;
+const LONGEST_LINE: usize = 120;
+fn busy() -> Response<Body> {
+    use hyper::header::{HeaderValue, CACHE_CONTROL, CONTENT_TYPE, RETRY_AFTER};
+    let mut r = Response::new(full("সাইটে এখন অনেক চাপ, কয়েক সেকেন্ড পরে আবার চেষ্টা করুন। / Busy, please try again in a few seconds."));
+    *r.status_mut() = StatusCode::SERVICE_UNAVAILABLE;
+    for (k, v) in [(CONTENT_TYPE, "text/plain; charset=utf-8"), (RETRY_AFTER, "5"), (CACHE_CONTROL, "no-store")] {
+        r.headers_mut().insert(k, HeaderValue::from_static(v));
+    }
+    r
+}
 
 /// ডাটাবেসের গঠন ও সীমিত ইউজার, সবার আগে। এখানে তখনো আর কোনো থ্রেড নেই, তাই পরিবেশের মান বদলানো নিরাপদ।
 fn schema_first() -> Result<(), String> {

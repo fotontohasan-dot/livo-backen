@@ -86,6 +86,14 @@ pub struct Whose {
     user: String,
     agent: String,
     scope: &'static str,
+    missed: bool,
+}
+/// এই অনুরোধে কখনো সংযোগ পাওয়া যায়নি
+pub fn missed() -> bool {
+    WHOSE.try_with(|w| w.borrow().missed).unwrap_or(false)
+}
+fn miss() {
+    WHOSE.try_with(|w| w.borrow_mut().missed = true).ok();
 }
 tokio::task_local! {
     static WHOSE: std::cell::RefCell<Whose>;
@@ -195,13 +203,17 @@ impl Db {
         (s.size, s.available, s.waiting)
     }
     pub async fn get(&self) -> Option<Object> {
-        let db = self.0.get().await.map_err(|e| eprintln!("[reads] ডাটাবেস: {e}")).ok()?;
+        let db = self.0.get().await.map_err(|e| {
+            miss();
+            eprintln!("[reads] ডাটাবেস: {e}");
+        }).ok()?;
         if *GUARDED && !self.1 {
             // আগের অনুরোধের পরিচয় মুছে এবারেরটা; অনুরোধের বাইরে হলে পেছনের কাজ
             let w = WHOSE.try_with(|w| w.borrow().clone()).unwrap_or(Whose { scope: "job", ..Whose::default() });
             // সাড়া না দেওয়া সংযোগ ফেলে দেওয়া হয়, পরের অনুরোধ নতুন পায়
             if tokio::time::timeout(ANSWER, say(&db, &w)).await.ok().flatten().is_none() {
                 drop(Object::take(db));
+                miss();
                 return None;
             }
         }
