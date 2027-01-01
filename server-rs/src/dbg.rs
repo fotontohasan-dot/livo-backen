@@ -1,6 +1,6 @@
 //! DB Gaming-এর তিন প্রোভাইডার (Panda Sports, DB eSports, DB Slots)-কে করা কল: কনফিগ, সই, অনুরোধ ও উত্তর পড়া
 //! (services/dbGaming/{definitions,config,signer,client,slotsApi}.js)। টাকা নড়ার নিয়ম purse.rs-এ।
-use aes::cipher::{block_padding::Pkcs7, BlockDecryptMut, BlockEncryptMut, KeyInit, KeyIvInit};
+use aes::cipher::{block_padding::Pkcs7, BlockModeDecrypt, BlockModeEncrypt, KeyInit, KeyIvInit};
 use base64::prelude::{Engine, BASE64_STANDARD};
 use hmac::{Hmac, Mac};
 use livo_core::js;
@@ -68,8 +68,8 @@ pub fn seal(plain: &[u8], key: &[u8], iv: Option<&[u8]>) -> Option<Vec<u8>> {
     macro_rules! go {
         ($size:ty) => {
             match iv {
-                Some(iv) => cbc::Encryptor::<$size>::new_from_slices(key, iv).ok()?.encrypt_padded_vec_mut::<Pkcs7>(plain),
-                None => ecb::Encryptor::<$size>::new_from_slice(key).ok()?.encrypt_padded_vec_mut::<Pkcs7>(plain),
+                Some(iv) => cbc::Encryptor::<$size>::new_from_slices(key, iv).ok()?.encrypt_padded_vec::<Pkcs7>(plain),
+                None => ecb::Encryptor::<$size>::new_from_slice(key).ok()?.encrypt_padded_vec::<Pkcs7>(plain),
             }
         };
     }
@@ -84,8 +84,8 @@ pub fn open(data: &[u8], key: &[u8], iv: Option<&[u8]>) -> Option<String> {
     macro_rules! go {
         ($size:ty) => {
             match iv {
-                Some(iv) => cbc::Decryptor::<$size>::new_from_slices(key, iv).ok()?.decrypt_padded_vec_mut::<Pkcs7>(data),
-                None => ecb::Decryptor::<$size>::new_from_slice(key).ok()?.decrypt_padded_vec_mut::<Pkcs7>(data),
+                Some(iv) => cbc::Decryptor::<$size>::new_from_slices(key, iv).ok()?.decrypt_padded_vec::<Pkcs7>(data),
+                None => ecb::Decryptor::<$size>::new_from_slice(key).ok()?.decrypt_padded_vec::<Pkcs7>(data),
             }
         };
     }
@@ -447,7 +447,7 @@ impl Config {
             }
             "md5-json" => digest(&format!("{}{key}", Value::Object(p.clone()))),
             "hmac-sha256-sorted" => {
-                let Ok(mut m) = <Hmac<sha2::Sha256> as Mac>::new_from_slice(key.as_bytes()) else { return String::new() };
+                let Ok(mut m) = <Hmac<sha2::Sha256> as KeyInit>::new_from_slice(key.as_bytes()) else { return String::new() };
                 m.update(sorted(p).as_bytes());
                 m.finalize().into_bytes().iter().map(|b| format!("{b:02x}")).collect()
             }

@@ -1,5 +1,5 @@
 //! DB Live ক্যাসিনোর ওয়ালেট কলব্যাক (services/dbLiveSeamless.js): ব্যালেন্স, বাজি, বাতিল, জয়, টিপ, পুরস্কার, বাজির রেকর্ড ও রিবেট।
-use aes::cipher::{block_padding::Pkcs7, BlockDecryptMut, KeyInit, KeyIvInit};
+use aes::cipher::{block_padding::Pkcs7, BlockModeDecrypt, KeyInit, KeyIvInit};
 use base64::prelude::{Engine, BASE64_STANDARD};
 use livo_core::{js, money};
 use serde_json::{json, Map, Value};
@@ -38,7 +38,7 @@ impl Live {
         let (key, iv, data) = (self.c.aes.as_bytes(), self.c.iv.as_bytes(), BASE64_STANDARD.decode(text).ok()?);
         macro_rules! open {
             ($kind:ty) => {
-                if self.c.cbc { cbc::Decryptor::<$kind>::new_from_slices(key, iv).ok()?.decrypt_padded_vec_mut::<Pkcs7>(&data) } else { ecb::Decryptor::<$kind>::new_from_slice(key).ok()?.decrypt_padded_vec_mut::<Pkcs7>(&data) }
+                if self.c.cbc { cbc::Decryptor::<$kind>::new_from_slices(key, iv).ok()?.decrypt_padded_vec::<Pkcs7>(&data) } else { ecb::Decryptor::<$kind>::new_from_slice(key).ok()?.decrypt_padded_vec::<Pkcs7>(&data) }
             };
         }
         let out = match key.len() {

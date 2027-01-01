@@ -5,7 +5,7 @@
 //! কখনো এগোয় না। ১ মিনিটেও ফাঁক না ভরলে hold আর মালিককে জানানো (phones.rs)। টাকা জমা শুধু phones.rs-এর সব শর্ত মিললে।
 //!
 //! সই: HMAC-SHA256(কী, "METHOD\nপথ\ntimestamp\nnonce\nsha256(body)")। সময় ±৫ মিনিট, nonce একবার। যেকোনো সন্দেহে ৪০১।
-use hmac::{Hmac, Mac};
+use hmac::{Hmac, KeyInit, Mac};
 use hyper::http::request::Parts;
 use hyper::{HeaderMap, Response};
 use livo_core::{js, money, sms as parser};
