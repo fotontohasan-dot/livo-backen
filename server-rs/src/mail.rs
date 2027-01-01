@@ -101,9 +101,13 @@ pub async fn deliver(db: &Arc<Db>, tz: &str, p: &Value) -> Result<(), String> {
 }
 /// তৈরি একটা মেইল পাঠানো
 pub async fn out(db: &Arc<Db>, to: &str, subject: &str, html: &str) -> Result<(), String> {
-    let (way, least) = if brevo().is_some() { ("brevo-api", wait(10_000)) } else { ("smtp", wait(5000) * 3) };
+    let api = service();
+    let (way, least) = if let Some(s) = &api { (format!("{}-api", s.name), wait(10_000)) } else { ("smtp".into(), wait(5000) * 3) };
     let how = How { name: "email", breaker: true, wait_ms: vendor::wait_ms("email").max(least.as_millis() as u64) };
-    let sent = vendor::guarded(db, how, async { if let Some(key) = brevo() { api(&key, to, subject, html).await } else { smtp(to, subject, html.to_string()).await } }).await;
+    if api.is_none() && env("EMAIL_API").is_some() {
+        return Err("EMAIL_API দেওয়া, কিন্তু নামটা অচেনা, বা EMAIL_API_KEY/EMAIL_API_URL নেই বা ভুল (docs/EMAIL.md)".into());
+    }
+    let sent = vendor::guarded(db, how, async { if let Some(s) = &api { s.send(to, subject, html).await } else { smtp(to, subject, html.to_string()).await } }).await;
     match sent {
         Ok(_) => {
             println!("[email] sent via {way}: \"{subject}\"");
@@ -136,34 +140,111 @@ pub async fn text(db: &Arc<Db>, to: &str, message: &str) -> Value {
         Err(f) => no(json!({}), f.text),
     }
 }
-async fn api(key: &str, to: &str, subject: &str, html: &str) -> Result<(u16, Vec<u8>), String> {
-    let given = from().ok_or("Brevo: MAIL_FROM (verified sender) সেট নেই")?;
-    let mut sender = json!({ "name": env("MAIL_FROM_NAME").unwrap_or_else(|| "BET420".into()), "email": given });
-    // MAIL_FROM-এ পুরো "নাম <ঠিকানা>" থাকলে
-    if let Some((_, rest)) = given.split_once('<') {
-        sender["email"] = rest.trim_end_matches('>').trim().into();
+/// কোন সেবার API (EMAIL_API): brevo, resend, sendgrid বা google (নিজের Google Apps Script)। না দিলে আগের মতো Brevo-র চাবি দেখে
+#[derive(Clone, PartialEq, Debug)]
+struct Service {
+    name: &'static str,
+    key: String,
+    /// শুধু google-এ: স্ক্রিপ্টের ঠিকানা
+    url: String,
+}
+fn service() -> Option<Service> {
+    let Some(name) = env("EMAIL_API") else { return brevo().map(|key| Service { name: "brevo", key, url: String::new() }) };
+    let name = ["brevo", "resend", "sendgrid", "google"].into_iter().find(|n| name.eq_ignore_ascii_case(n))?;
+    let key = env("EMAIL_API_KEY").or_else(|| brevo().filter(|_| name == "brevo"))?;
+    let url = env("EMAIL_API_URL").unwrap_or_default();
+    // চাবিটা যেন Google ছাড়া আর কোথাও না যায়
+    (name != "google" || url.starts_with("https://script.google.com/macros/s/")).then_some(Service { name, key, url })
+}
+/// "নাম <ঠিকানা>" বা শুধু ঠিকানা → (নাম, ঠিকানা)
+fn sender() -> Result<(String, String), String> {
+    let given = from().ok_or("MAIL_FROM (যাচাই করা প্রেরক) সেট নেই")?;
+    let name = env("MAIL_FROM_NAME").unwrap_or_else(|| "BET420".into());
+    Ok((name, given.split_once('<').map_or(given.as_str(), |(_, r)| r.trim_end_matches('>')).trim().to_string()))
+}
+impl Service {
+    fn host(&self, real: &str) -> String {
+        crate::web::fake("BREVO_FAKE_PORT").map_or_else(|| real.into(), |p| format!("http://127.0.0.1:{p}"))
     }
-    let to: Vec<Value> = to.split(',').map(str::trim).filter(|e| !e.is_empty()).map(|e| json!({ "email": e })).collect();
-    let url = crate::web::fake("BREVO_FAKE_PORT").map_or_else(|| "https://api.brevo.com/v3/smtp/email".into(), |p| format!("http://127.0.0.1:{p}/v3/smtp/email"));
-    let body = json!({ "sender": sender, "to": to, "subject": subject, "htmlContent": html }).to_string();
-    let c = Call { method: "POST", url, headers: vec![("api-key", key.into()), ("content-type", "application/json".into()), ("accept", "application/json".into())], body: Some(body) };
-    let (status, raw) = c.send(None).await.map_err(|e| format!("Brevo API: {e}"))?;
-    if (200..300).contains(&status) {
-        return Ok((status, raw));
+    fn letter(&self, to: &str, subject: &str, html: &str) -> Result<Call, String> {
+        let to: Vec<&str> = to.split(',').map(str::trim).filter(|e| !e.is_empty()).collect();
+        let each = || to.iter().map(|e| json!({ "email": e })).collect::<Vec<_>>();
+        let bearer = ("authorization", format!("Bearer {}", self.key));
+        let (url, auth, body) = match self.name {
+            "brevo" => {
+                let (name, email) = sender()?;
+                (format!("{}/v3/smtp/email", self.host("https://api.brevo.com")), ("api-key", self.key.clone()), json!({ "sender": { "name": name, "email": email }, "to": each(), "subject": subject, "htmlContent": html }))
+            }
+            "resend" => {
+                let (name, email) = sender()?;
+                (format!("{}/emails", self.host("https://api.resend.com")), bearer, json!({ "from": format!("{name} <{email}>"), "to": to, "subject": subject, "html": html }))
+            }
+            "sendgrid" => {
+                let (name, email) = sender()?;
+                (format!("{}/v3/mail/send", self.host("https://api.sendgrid.com")), bearer, json!({ "personalizations": [{ "to": each() }], "from": { "email": email, "name": name }, "subject": subject, "content": [{ "type": "text/html", "value": html }] }))
+            }
+            // Apps Script হেডার দেখে না, তাই চাবি বডিতে
+            _ => (crate::web::fake("BREVO_FAKE_PORT").map_or_else(|| self.url.clone(), |p| format!("http://127.0.0.1:{p}/macros/s/x/exec")), ("x-livo", "1".into()), json!({ "key": self.key, "to": to.join(","), "subject": subject, "html": html, "name": env("MAIL_FROM_NAME").unwrap_or_else(|| "BET420".into()) })),
+        };
+        Ok(Call { method: "POST", url, headers: vec![auth, ("content-type", "application/json".into()), ("accept", "application/json".into())], body: Some(body.to_string()) })
     }
-    let said = serde_json::from_slice::<Value>(&raw).map_or_else(|_| String::from_utf8_lossy(&raw).into_owned(), |v| format!("{} {}", v["code"].as_str().unwrap_or(""), v["message"].as_str().unwrap_or("")).trim().to_string());
-    Err(format!("Brevo API {status}: {}", said.chars().take(300).collect::<String>()))
+    async fn send(&self, to: &str, subject: &str, html: &str) -> Result<(u16, Vec<u8>), String> {
+        let fail = |e: String| format!("{} API: {e}", self.label());
+        let mut c = self.letter(to, subject, html)?;
+        let body = c.body.take().unwrap_or_default();
+        let (mut status, next, mut raw) = c.full(None, body.into()).await.map_err(fail)?;
+        if self.name == "google" {
+            // স্ক্রিপ্ট চলার পর ফলটা আরেক ঠিকানায় রাখা থাকে
+            if let (302, Some(n)) = (status, next) {
+                if !n.starts_with("https://script.googleusercontent.com/") && crate::web::fake("BREVO_FAKE_PORT").is_none() {
+                    return Err(fail("অচেনা ঠিকানায় পাঠাচ্ছে; স্ক্রিপ্টের Deploy-এ \"Anyone\" আছে কি না দেখুন".into()));
+                }
+                (status, raw) = Call { method: "GET", url: n, headers: vec![("accept", "application/json".into())], body: None }.send(None).await.map_err(fail)?;
+            }
+            // ভুল হলেও স্ক্রিপ্ট ২০০ দেয়, আসল ফল ভেতরে
+            let said = serde_json::from_slice::<Value>(&raw).unwrap_or_default();
+            if said["ok"] != true {
+                return Err(fail(format!("{status} {}", said["error"].as_str().unwrap_or("উত্তর বোঝা যায়নি")).chars().take(300).collect()));
+            }
+        }
+        if (200..300).contains(&status) {
+            return Ok((status, raw));
+        }
+        let said = serde_json::from_slice::<Value>(&raw).map_or_else(
+            |_| String::from_utf8_lossy(&raw).into_owned(),
+            |v| format!("{} {}", v["code"].as_str().or_else(|| v["name"].as_str()).unwrap_or(""), v["message"].as_str().or_else(|| v["errors"][0]["message"].as_str()).unwrap_or("")).trim().to_string(),
+        );
+        Err(format!("{} API {status}: {}", self.label(), said.chars().take(300).collect::<String>()))
+    }
+    fn label(&self) -> &'static str {
+        match self.name {
+            "brevo" => "Brevo",
+            "resend" => "Resend",
+            "sendgrid" => "SendGrid",
+            _ => "Google",
+        }
+    }
+    /// কিছু না পাঠিয়ে চাবিটা চলে কি না
+    async fn reach(&self) -> Result<String, String> {
+        let (url, auth) = match self.name {
+            "brevo" => (format!("{}/v3/account", self.host("https://api.brevo.com")), ("api-key", self.key.clone())),
+            "resend" => (format!("{}/domains", self.host("https://api.resend.com")), ("authorization", format!("Bearer {}", self.key))),
+            "sendgrid" => (format!("{}/v3/scopes", self.host("https://api.sendgrid.com")), ("authorization", format!("Bearer {}", self.key))),
+            _ => return Ok("script.google.com".into()),
+        };
+        match (Call { method: "GET", url, headers: vec![auth, ("accept", "application/json".into())], body: None }).send(None).await {
+            Ok((s, _)) if (200..300).contains(&s) => Ok(format!("api.{}.com", self.name)),
+            // Resend-এর শুধু-পাঠানোর চাবি আর কিছু দেখতে পারে না, কিন্তু চাবি ঠিক
+            Ok((_, b)) if self.name == "resend" && String::from_utf8_lossy(&b).contains("restricted_api_key") => Ok("api.resend.com".into()),
+            Ok((s, _)) => Err(format!("{} API {s}", self.label())),
+            Err(e) => Err(format!("{} API: {e}", self.label())),
+        }
+    }
 }
 /// ইমেইল পাঠানোর পথ খোলা কি না, কিছু না পাঠিয়ে। None = বসানো নেই
 pub async fn reach() -> Option<Result<String, String>> {
-    if let Some(key) = brevo() {
-        let url = crate::web::fake("BREVO_FAKE_PORT").map_or_else(|| "https://api.brevo.com/v3/account".into(), |p| format!("http://127.0.0.1:{p}/v3/account"));
-        let c = Call { method: "GET", url, headers: vec![("api-key", key), ("accept", "application/json".into())], body: None };
-        return Some(match c.send(None).await {
-            Ok((s, _)) if (200..300).contains(&s) => Ok("api.brevo.com".into()),
-            Ok((s, _)) => Err(format!("Brevo API {s}")),
-            Err(e) => Err(format!("Brevo API: {e}")),
-        });
+    if let Some(s) = service() {
+        return Some(s.reach().await);
     }
     user().and(env("SMTP_PASS").or_else(|| env("EMAIL_PASS")))?;
     Some(async {
@@ -223,6 +304,29 @@ pub fn post(db: &Arc<Db>, tz: &str, kind: &'static str, to: String, more: Value)
 mod tests {
     use super::*;
 
+    #[test]
+    fn each_service_gets_its_own_shape() {
+        // একসাথে চলা আর কোনো টেস্ট এই নামগুলো দেখে না
+        let set = |k: &str, v: &str| unsafe { std::env::set_var(k, v) };
+        set("MAIL_FROM", "Kono Nam <no-reply@example.com>");
+        let of = |name| Service { name, key: "K".into(), url: "https://script.google.com/macros/s/a/exec".into() }.letter("a@b.c, d@e.f", "বিষয়", "<b>x</b>").unwrap();
+        for (name, url, auth) in [("brevo", "https://api.brevo.com/v3/smtp/email", ("api-key", "K")), ("resend", "https://api.resend.com/emails", ("authorization", "Bearer K")), ("sendgrid", "https://api.sendgrid.com/v3/mail/send", ("authorization", "Bearer K")), ("google", "https://script.google.com/macros/s/a/exec", ("x-livo", "1"))] {
+            let c = of(name);
+            assert_eq!((c.url.as_str(), (c.headers[0].0, c.headers[0].1.as_str())), (url, auth));
+            let b = c.body.unwrap();
+            assert!(b.contains("a@b.c") && b.contains("d@e.f") && b.contains("<b>x</b>") && !b.contains("Kono"), "{b}");
+        }
+        set("EMAIL_API", "google");
+        set("EMAIL_API_KEY", "K");
+        for (u, good) in [("https://script.google.com/macros/s/a/exec", true), ("https://script.google.com.evil.test/macros/s/a", false), ("http://127.0.0.1/", false), ("", false)] {
+            set("EMAIL_API_URL", u);
+            assert_eq!(service().is_some(), good, "{u}");
+        }
+        for k in ["EMAIL_API", "EMAIL_API_KEY", "EMAIL_API_URL", "MAIL_FROM"] {
+            unsafe { std::env::remove_var(k) };
+        }
+        assert_eq!(service(), None);
+    }
     #[test]
     fn letters() {
         assert_eq!(moment("7 1 2026 7:05 AM"), "৭ জানু, ২০২৬, ৭:০৫ AM");

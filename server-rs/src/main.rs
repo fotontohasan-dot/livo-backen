@@ -1,4 +1,8 @@
 //! Livo-র Rust সার্ভার। PORT-এ শোনে, পুরো সাইট একাই চালায় (ক্রমটা README.md-এ)।
+/// পাতা বানাতে লাখ লাখ ছোট বরাদ্দ হয়; এটা glibc-র চেয়ে অনেক কম CPU নেয়
+#[global_allocator]
+static HEAP: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 mod accounts;
 mod admin;
 mod admin_nav;
@@ -211,10 +215,11 @@ impl App {
         // ডাটাবেসের লাইন অনেক লম্বা হলে নতুনরা আর দাঁড়ায় না: সাথে সাথে "একটু পরে", নইলে সবার পাতা ধীর হয়ে সাইট আটকে যেত।
         // টাকার কলব্যাক এখানে কখনো ফেরানো হয় না (SMS ও গেমের ওয়ালেট ওপরেই চলে গেছে)
         let money = guard::never_banned(req.uri().path());
-        if !money && reads.db.crowd().2 > LONGEST_LINE {
+        if !money && reads.db.crowd().2 > longest_line() {
             return busy();
         }
         let r = self.site(req, ip, post).await;
+        DONE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         // ডাটাবেসের সংযোগ না পাওয়ায় ব্যর্থ হলে "ভেতরের ভুল" নয়, "একটু পরে"
         if !money && r.status() == StatusCode::INTERNAL_SERVER_ERROR && db::missed() { busy() } else { r }
     }
@@ -587,6 +592,7 @@ async fn run() -> Result<u8, BoxError> {
     tokio::spawn(state::beat(jobs.clone()));
     sentry::watch();
     shield::start(jobs.clone());
+    tokio::spawn(pace());
     after::start(after::Side { pool: jobs.clone(), tz: reads.business_tz.clone(), words: Arc::new(texts::Languages::new(&cfg.root)), root: cfg.root.clone() });
     {
         let db = jobs.clone();
@@ -682,7 +688,22 @@ async fn run() -> Result<u8, BoxError> {
 }
 
 const MOST_CONNECTIONS: usize = 1500;
-const LONGEST_LINE: usize = 120;
+/// শেষ কয়েক সেকেন্ডে সেকেন্ডে কতটা পাতা শেষ হয়েছে
+static DONE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+static SPEED: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+/// ডাটাবেসের লাইনে সবচেয়ে বেশি কত জন দাঁড়ায়: এখনকার গতিতে ৮ সেকেন্ডে যত জনের পালা আসে। আগে স্থির ১২০ ছিল,
+/// তাই ২০০ জন এলে অপেক্ষা করলে যারা পাতা পেত তারাও ফিরে যেত; আবার ডাটাবেস ধীর হলে ১২০-ও বেশি
+fn longest_line() -> usize {
+    (SPEED.load(std::sync::atomic::Ordering::Relaxed) * 8).clamp(120, 600)
+}
+async fn pace() {
+    use std::sync::atomic::Ordering::Relaxed;
+    loop {
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        let now = DONE.swap(0, Relaxed) / 2;
+        SPEED.store((SPEED.load(Relaxed) + now).div_ceil(2), Relaxed);
+    }
+}
 fn busy() -> Response<Body> {
     use hyper::header::{HeaderValue, CACHE_CONTROL, CONTENT_TYPE, RETRY_AFTER};
     let mut r = Response::new(full("সাইটে এখন অনেক চাপ, কয়েক সেকেন্ড পরে আবার চেষ্টা করুন। / Busy, please try again in a few seconds."));

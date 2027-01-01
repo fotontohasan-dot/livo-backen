@@ -81,6 +81,7 @@
 | `CASINO_PROVIDERS` | সক্রিয় ক্যাসিনো প্রোভাইডারের তালিকা। |
 | `PROVIDER_<NAME>_*` | প্রতিটা প্রোভাইডারের `API_URL`, `AGENT_ID`, `SECRET`, `IPS`, `CURRENCY`, `BDT_RATE` (যেমন `PROVIDER_DB_GAMES_*`)। নাম ডাইনামিক — `services/casinoProviders/*`। |
 | `WALLET_CALLBACK_<WALLET>_SECRET` / `_PUBLIC_KEY` / `_IPS` | ওয়ালেট callback যাচাই (`server-rs/src/ewallet.rs`)। |
+| `EMAIL_API`, `EMAIL_API_KEY`, `EMAIL_API_URL` | ইমেইলের সেবা: google, brevo, resend বা sendgrid (`docs/EMAIL.md`)। |
 | `EMAIL_USER`, `EMAIL_PASS` | SMTP ইমেইল। |
 | `SMS_API_URL`, `SMS_API_KEY` | SMS গেটওয়ে। |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `TELEGRAM_ADMIN_CHAT_ID`, `TELEGRAM_ADMIN_USER_IDS`, `TELEGRAM_WEBHOOK_SECRET`, `TELEGRAM_SETTINGS_KEY` | টেলিগ্রাম বট/অ্যালার্ট। `TELEGRAM_SETTINGS_KEY` এনক্রিপশন চেইনের অংশ — নতুন মান বসাবেন না। |

@@ -46,6 +46,7 @@ unicode-script = "0.5"
 ctr = "0.9"
 ghash = "0.5"
 serde = "1"
+mimalloc = { version = "3.7.3", default-features = false }
 
 [profile.release]
 opt-level = 3

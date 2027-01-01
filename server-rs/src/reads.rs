@@ -756,7 +756,7 @@ impl Reads {
         let body = match encoding.filter(|_| body.len() >= COMPRESS_MIN) {
             Some(e) => {
                 b = b.header(header::CONTENT_ENCODING, e.name());
-                compress(&body, e, 4).ok()?
+                compress(&body, e, 2).ok()? /* ৪-এর চেয়ে ৩০% কম CPU, পাতা ২ KB বড় */
             }
             None => body,
         };

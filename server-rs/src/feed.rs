@@ -341,16 +341,6 @@ fn kept(url: &str) -> Option<String> {
     let n = name_of(url);
     EXTS.iter().find(|e| folder().join(format!("{n}.{e}")).exists()).map(|e| format!("/images/teams/{n}.{e}"))
 }
-/// নিজের নেটওয়ার্কের কোনো ঠিকানায় যাওয়া নয়
-fn inner(ip: std::net::IpAddr) -> bool {
-    match ip.to_canonical() {
-        std::net::IpAddr::V4(v) => {
-            let [a, b, ..] = v.octets();
-            v.is_unspecified() || v.is_private() || v.is_loopback() || v.is_link_local() || a == 0 || (a == 100 && (64..=127).contains(&b)) || a >= 224
-        }
-        std::net::IpAddr::V6(v) => v.is_unspecified() || v.is_loopback() || (v.segments()[0] & 0xffc0) == 0xfe80 || (v.segments()[0] & 0xfe00) == 0xfc00,
-    }
-}
 fn kind(b: &[u8]) -> Option<&'static str> {
     (b.len() >= 12).then_some(())?;
     Some(if b.starts_with(&[0x89, b'P', b'N', b'G']) {
@@ -395,13 +385,16 @@ async fn fetch(pool: &Arc<Db>, src: &str) -> Option<()> {
     }
     Some(())
 }
+/// শুধু https, আর ভেতরের কোনো ঠিকানায় নয়। যে ঠিকানা দেখা হলো সংযোগও ঠিক সেটাতেই; প্রতিটা redirect আবার এখান দিয়ে যায়
+async fn safe(url: &str) -> Result<(crate::web::Url<'_>, std::net::SocketAddr), String> {
+    let to = crate::web::Url::read(url).filter(|u| u.tls && u.login.is_none() && u.port == 443).ok_or("url not allowed")?;
+    let at = crate::web::outside(to.host, 443).await?;
+    Ok((to, at[0]))
+}
 async fn download(src: &str) -> Result<String, String> {
     let mut url = src.to_string();
     for _ in 0..3 {
-        let to = crate::web::Url::read(&url).filter(|u| u.tls && u.login.is_none() && u.port == 443).ok_or("url not allowed")?;
-        let all: Vec<std::net::SocketAddr> = tokio::net::lookup_host((to.host, 443)).await.map_err(|e| e.to_string())?.collect();
-        // যে ঠিকানা দেখা হলো সংযোগও ঠিক সেটাতেই
-        let at = *all.first().filter(|_| !all.iter().any(|a| inner(a.ip()))).ok_or("blocked address")?;
+        let (to, at) = safe(&url).await?;
         let (status, next, body) = tokio::time::timeout(Duration::from_secs(5), crate::web::picture(&to, at)).await.map_err(|_| "timeout".to_string())??;
         if let (301 | 302 | 307 | 308, Some(n)) = (status, next) {
             url = if n.starts_with('/') { format!("https://{}{n}", to.host) } else { n };
@@ -428,6 +421,20 @@ async fn download(src: &str) -> Result<String, String> {
 mod tests {
     use super::*;
 
+    /// ভেতরের ঠিকানা যেভাবেই লেখা হোক, প্রথমেই হোক বা redirect-এর পরে: সংযোগের আগেই থামে
+    #[tokio::test]
+    async fn inside_is_out_of_reach() {
+        for u in [
+            "https://127.0.0.1/a.png", "https://127.1/a.png", "https://2130706433/a.png", "https://0x7f000001/a.png", "https://017700000001/a.png", "https://0.0.0.0/a.png", "https://localhost/a.png", "https://[::1]/a.png", "https://[::]/a.png",
+            "https://[::ffff:127.0.0.1]/a.png", "https://[::ffff:169.254.169.254]/a.png", "https://[64:ff9b::7f00:1]/a.png", "https://[2002:7f00:1::]/a.png", "https://[fe80::1]/a.png", "https://[fd00::1]/a.png",
+            "https://169.254.169.254/latest/meta-data/", "https://10.0.0.5/a.png", "https://172.16.0.1/a.png", "https://192.168.1.1/a.png", "https://100.64.0.1/a.png", "https://198.18.0.1/a.png", "https://192.0.0.192/a.png", "https://224.0.0.1/a.png", "https://255.255.255.255/a.png",
+            "http://example.com/a.png", "https://a:b@example.com/a.png", "https://example.com:5432/a.png", "file:///etc/passwd", "gopher://127.0.0.1/x", "//127.0.0.1/a.png",
+        ] {
+            assert!(safe(u).await.is_err(), "{u}");
+        }
+        assert!(safe("https://93.184.216.34/a.png").await.is_ok());
+    }
+
     #[test]
     fn cleaning() {
         assert_eq!(live("cricket", &json!({ "runs": "12", "wickets": 99, "balls": ["4", "wd", "zz"], "batsmen": [{ "name": "ক", "runs": 5 }, {}] })).unwrap().to_string(), r#"{"kind":"cricket","runs":12,"wickets":10,"overs":"","runRate":null,"target":null,"batsmen":[{"name":"ক","runs":5,"balls":0,"fours":0,"sixes":0,"strike":false}],"bowler":null,"balls":["4","WD"]}"#);
@@ -435,8 +442,8 @@ mod tests {
         assert_eq!((picture(&json!("/images/a.png")), picture(&json!("//x/a.png")), picture(&json!("https://a/b.png"))), (Some("/images/a.png".into()), None, None));
         assert_eq!((odd(&json!("1.85")), odd(&json!(1)), odd(&json!("x"))), (Some(1.85), None, None));
         for ip in ["127.0.0.1", "10.1.1.1", "169.254.1.1", "::1", "fe80::1", "fd00::1", "::ffff:192.168.0.1", "100.64.0.1"] {
-            assert!(inner(ip.parse().unwrap()), "{ip}");
+            assert!(crate::web::inner(ip.parse().unwrap()), "{ip}");
         }
-        assert!(!inner("8.8.8.8".parse().unwrap()) && remote("https://a.test/x.png") && !remote("http://a.test/x.png"));
+        assert!(!crate::web::inner("8.8.8.8".parse().unwrap()) && remote("https://a.test/x.png") && !remote("http://a.test/x.png"));
     }
 }

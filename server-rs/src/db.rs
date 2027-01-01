@@ -190,7 +190,7 @@ impl Db {
                 Manager::from_config(pg, NoTls, recycle)
             }
         };
-        let wait = Some(Duration::from_secs(5));
+        let wait = Some(Duration::from_secs(8));
         let pool = Pool::builder(manager)
             .max_size(size)
             .timeouts(Timeouts { wait, create: Some(ANSWER), recycle: Some(ANSWER) })

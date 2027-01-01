@@ -244,23 +244,35 @@ impl Menu {
 
 /// নিজেদের JS ও CSS-এর ঠিকানায় ডিপ্লয়ের চিহ্ন: `<script src="/js/a.js"` → `/js/a.js?v=…`
 fn stamped(html: &str, version: &str) -> String {
-    static ASSET: std::sync::OnceLock<regex_lite::Regex> = std::sync::OnceLock::new();
-    let find = ASSET.get_or_init(|| regex_lite::Regex::new(r#"(<(?:script|link)\b[^>]*?\b(?:src|href)=")(/(?:js|css)/[^"?]+\.(?:js|css))(")"#).unwrap());
     let version = partials::encode_uri(version);
     let mut out = String::with_capacity(html.len() + 2048);
-    // পুরো পাতায় নয়, শুধু ট্যাগগুলোতে খোঁজা: পাতা বানানোর সময়ের তিন ভাগের এক ভাগ এখানে যেত
     let mut from = 0;
     for (at, _) in html.match_indices('<') {
-        if at < from || !(html[at..].starts_with("<script") || html[at..].starts_with("<link")) {
+        if at < from || !["<script", "<link"].iter().any(|t| html[at..].starts_with(t) && !html[at + t.len()..].starts_with(|c: char| c.is_alphanumeric() || c == '_')) {
             continue;
         }
-        let end = html[at..].find('>').map_or(html.len(), |e| at + e + 1);
-        out.push_str(&html[from..at]);
-        out.push_str(&find.replace(&html[at..end], |c: &regex_lite::Captures| format!("{}{}?v={version}{}", &c[1], &c[2], &c[3])));
-        from = end;
+        let end = html[at..].find('>').map_or(html.len(), |e| at + e);
+        if let Some(close) = own_file(&html[at..end]).map(|n| at + n) {
+            out.push_str(&html[from..close]);
+            out.push_str("?v=");
+            out.push_str(&version);
+            from = close;
+        }
     }
     out.push_str(&html[from..]);
     out
+}
+/// ট্যাগের ভেতরে src বা href-এ নিজেদের .js বা .css থাকলে তার শেষের উদ্ধৃতির জায়গা
+fn own_file(tag: &str) -> Option<usize> {
+    tag.match_indices("=\"").find_map(|(i, _)| {
+        let name = ["src", "href"].iter().find(|n| tag[..i].ends_with(**n))?;
+        let free = !tag[..i - name.len()].ends_with(|c: char| c.is_alphanumeric() || c == '_');
+        let value = &tag[i + 2..];
+        let value = &value[..value.find('"')?];
+        let inner = value.strip_prefix("/js/").or_else(|| value.strip_prefix("/css/"))?;
+        let stem = inner.strip_suffix(".js").or_else(|| inner.strip_suffix(".css"))?;
+        (free && !stem.is_empty() && !value.contains('?')).then_some(i + 2 + value.len())
+    })
 }
 
 fn build(root: &Path, job: &mut Job) -> Option<String> {
@@ -396,6 +408,8 @@ mod tests {
     #[test]
     fn stamps_own_files_only() {
         let html = r#"<script nonce="n" src="/js/a.js"></script><link rel="x" href="/css/b.css"><script src="https://x/js/a.js"></script><a href="/js/a.js">"#;
+        let odd = r#"<script data-src="/js/a.js"></script><linked href="/css/b.css"><link href="/css/.css"><link href="/css/c.css?x"><script defer src="/js/v/d.js" id="q">"#;
+        assert_eq!(stamped(odd, "1"), odd.replace("data-src=\"/js/a.js", "data-src=\"/js/a.js?v=1").replace("d.js", "d.js?v=1"));
         assert_eq!(stamped(html, "v 1"), r#"<script nonce="n" src="/js/a.js?v=v%201"></script><link rel="x" href="/css/b.css?v=v%201"><script src="https://x/js/a.js"></script><a href="/js/a.js">"#);
     }
     #[test]

@@ -1530,6 +1530,8 @@ pub(crate) fn render(root: &Path, name: &str, l: &Value, lang: &str, stamp: &str
         "index" => {
             let en = get(&l, "lang").as_str() == Some("en");
             let casino = get(&l, "casino");
+            // ছোট টুকরোগুলো গেমের তালিকা পড়ে না; সাথে দিলে প্রতিটা কার্ডে পুরো তালিকা কপি হতো
+            let light: Value = l.as_object().into_iter().flatten().filter(|(k, _)| *k != "casino").map(|(k, v)| (k.clone(), v.clone())).collect::<serde_json::Map<_, _>>().into();
             let casino = &casino;
             let filter = get(casino, "filters").clone();
             let filter = &filter;
@@ -1692,7 +1694,7 @@ pub(crate) fn render(root: &Path, name: &str, l: &Value, lang: &str, stamp: &str
             out += &(te("hc_see_all"));
             out += "</a></div>\n      <div class=\"cs-h-scroll\">";
             for g in get(row, "games").as_array().cloned().unwrap_or_default() {
-            out += &inc(root, &l, lang, stamp, "home-game-card", json!({"g": g}));
+            out += &inc(root, &light, lang, stamp, "home-game-card", json!({"g": g}));
             }
             out += "</div>\n      ";
             }
@@ -1755,7 +1757,7 @@ pub(crate) fn render(root: &Path, name: &str, l: &Value, lang: &str, stamp: &str
             out += "\n    ";
             if lobby_only {
             out += "\n    ";
-            out += &inc(root, &l, lang, stamp, "lobby-banner", json!({"g": grid_games.first().cloned().unwrap_or(Value::Null), "kind": get(filter, "tab")}));
+            out += &inc(root, &light, lang, stamp, "lobby-banner", json!({"g": grid_games.first().cloned().unwrap_or(Value::Null), "kind": get(filter, "tab")}));
             out += "\n    ";
             } else {
             out += "\n    <div class=\"cs-grid\">\n      ";
@@ -1766,7 +1768,7 @@ pub(crate) fn render(root: &Path, name: &str, l: &Value, lang: &str, stamp: &str
             }
             out += "\n      ";
             for g in &grid_games {
-            out += &inc(root, &l, lang, stamp, "home-game-card", json!({"g": g.clone()}));
+            out += &inc(root, &light, lang, stamp, "home-game-card", json!({"g": g.clone()}));
             }
             out += "\n    </div>\n    ";
             }
@@ -1812,7 +1814,7 @@ pub(crate) fn render(root: &Path, name: &str, l: &Value, lang: &str, stamp: &str
             }
             out += "\n<script src=\"/js/game-img-fallback.js\"></script>\n<script src=\"/js/views/index.js\"></script>\n\n<!-- ===== Footer: শুধু মূল হোমে; ক্যাটাগরি/সার্চের ভেতরে শুধু গেম ===== -->\n";
             if !filtered {
-            out += &inc(root, &l, lang, stamp, "partials-footer", json!({"showHomeFeatures": true}));
+            out += &inc(root, &light, lang, stamp, "partials-footer", json!({"showHomeFeatures": true}));
             }
             out += "\n\n";
             out += &inc(root, &l, lang, stamp, "bottom-nav", json!({}));

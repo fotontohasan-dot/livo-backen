@@ -27,6 +27,34 @@ pub struct Ask<'a> {
     /// শুধু ডেভেলপমেন্টের পরীক্ষায়: নিজের কম্পিউটারের নকল সেবার পোর্ট
     pub fake: Option<u16>,
 }
+/// নিজের সার্ভার বা নেটওয়ার্কের ঠিকানা (localhost, ভেতরের IP, ক্লাউডের metadata), IPv6-এর মোড়কে থাকলেও
+pub fn inner(ip: std::net::IpAddr) -> bool {
+    use std::net::{IpAddr, Ipv4Addr};
+    match ip.to_canonical() {
+        IpAddr::V4(v) => {
+            let [a, b, c, _] = v.octets();
+            v.is_private() || v.is_loopback() || v.is_link_local() || a == 0 || (a == 100 && (64..=127).contains(&b)) || (a == 192 && b == 0 && c == 0) || (a == 198 && (b == 18 || b == 19)) || a >= 224
+        }
+        IpAddr::V6(v) => {
+            let s = v.segments();
+            let v4 = |hi: u16, lo: u16| inner(Ipv4Addr::from((u32::from(hi) << 16) | u32::from(lo)).into());
+            v.is_unspecified() || v.is_loopback() || v.is_multicast() || (s[0] & 0xffc0) == 0xfe80 || (s[0] & 0xfe00) == 0xfc00 || (s[..2] == [0x64, 0xff9b] && v4(s[6], s[7])) || (s[0] == 0x2002 && v4(s[1], s[2])) || (s[..6] == [0; 6] && v4(s[6], s[7]))
+        }
+    }
+}
+/// নামটা যেসব ঠিকানায় যায়; একটাও ভেতরের হলে কোনোটাই নয়। যা ফেরত আসে সংযোগ সেটাতেই করতে হবে, নইলে মাঝে নাম বদলে দেওয়া যায়
+pub async fn outside(host: &str, port: u16) -> Result<Vec<std::net::SocketAddr>, String> {
+    let host = host.trim_start_matches('[').trim_end_matches(']');
+    let all: Vec<_> = tokio::net::lookup_host((host, port)).await.map_err(|e| e.to_string())?.collect();
+    if all.is_empty() || all.iter().any(|a| inner(a.ip())) {
+        return Err("blocked address".into());
+    }
+    Ok(all)
+}
+/// পরীক্ষার নকল প্রোভাইডার এই মেশিনেই থাকে; প্রোডাকশনে কখনো নয়
+fn at_home() -> bool {
+    std::env::var("NODE_ENV").as_deref() == Ok("development")
+}
 /// পরীক্ষার নকল পোর্ট; ডেভেলপমেন্ট ছাড়া সবসময় None
 pub fn fake(name: &str) -> Option<u16> {
     (std::env::var("NODE_ENV").as_deref() == Ok("development")).then(|| std::env::var(name).ok()?.parse().ok())?
@@ -137,20 +165,28 @@ impl Call {
         self.send_bytes(proxy, body).await
     }
     pub async fn send_bytes(self, proxy: Option<String>, body: hyper::body::Bytes) -> Result<(u16, Vec<u8>), String> {
+        self.full(proxy, body).await.map(|(status, _, body)| (status, body))
+    }
+    /// সাথে Location হেডার; সেখানে যাওয়া হবে কি না যে ডাকে তার সিদ্ধান্ত
+    pub async fn full(self, proxy: Option<String>, body: hyper::body::Bytes) -> Result<(u16, Option<String>, Vec<u8>), String> {
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
         let text = |e: std::io::Error| e.to_string();
         let to = Url::read(&self.url).ok_or("ঠিকানা")?;
-        let dial = async |host: &str, port: u16| {
-            let tcp = tokio::net::TcpStream::connect((host, port)).await.map_err(text)?;
+        // অ্যাডমিনের বসানো API ঠিকানাও ভেতরের কিছুতে যেতে পারে না; প্রক্সির ঠিকানা শুধু env-এ, মালিকের
+        let dial = async |host: &str, port: u16, own: bool| {
+            let tcp = if own || at_home() { tokio::net::TcpStream::connect((host, port)).await } else { tokio::net::TcpStream::connect(outside(host, port).await?.as_slice()).await }.map_err(text)?;
             tcp.set_nodelay(true).ok();
             let io: Box<dyn Pipe> = Box::new(tcp);
             Ok::<_, String>(io)
         };
         let mut io = match &proxy {
-            None => dial(to.host, to.port).await?,
+            None => dial(to.host, to.port, false).await?,
             Some(p) => {
                 let p = Url::read(p).ok_or("PROVIDER_PROXY_URL")?;
-                let mut io = dial(p.host, p.port).await?;
+                if to.host.parse::<std::net::IpAddr>().is_ok_and(inner) || to.host.eq_ignore_ascii_case("localhost") {
+                    return Err("blocked address".into());
+                }
+                let mut io = dial(p.host, p.port, true).await?;
                 if p.tls {
                     io = secure(io, p.host).await?;
                 }
@@ -191,9 +227,10 @@ impl Call {
         let req = req.body(full(body)).map_err(|_| "ঠিকানা".to_string())?;
         let res = send.send_request(req).await.map_err(|e| e.to_string())?;
         let status = res.status().as_u16();
+        let next = res.headers().get("location").and_then(|v| v.to_str().ok()).map(String::from);
         // গেমের তালিকা কয়েক মেগাবাইট হতে পারে
         let body = Limited::new(res.into_body(), 32 * 1024 * 1024).collect().await.map_err(|e| e.to_string())?.to_bytes();
-        Ok((status, body.to_vec()))
+        Ok((status, next, body.to_vec()))
     }
 }
 

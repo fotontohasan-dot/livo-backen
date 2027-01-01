@@ -36,6 +36,22 @@
 
 ফেরাতে: 526 এলে SSL → **Full**; কেউ আটকালে নিয়মটা Disable।
 
-**Access (ইচ্ছামতো, বসানো নয়):** অ্যাডমিন পাতার আগে Cloudflare-এর নিজের লগইন, অর্থাৎ অ্যাডমিনদের জন্য আরেকটা ধাপ। মালিক চাইলে:
-- Zero Trust → Access → Applications → Self-hosted, ডোমেইন `adminbet.tech`; Policy **Allow**, শুধু অ্যাডমিনদের ইমেইল।
-- `/health` ও `/ready`-এর আলাদা application, policy **Bypass**; নইলে `uptime.yml` সাইট বন্ধ ভাববে। আটকে গেলে application মুছলেই আগের অবস্থা।
+## Access-এর তৈরি কনফিগারেশন (বসানো নয়; মালিক চাইলে)
+
+অ্যাডমিন পাতার আগে Cloudflare-এর নিজের লগইন, অর্থাৎ অ্যাডমিনদের জন্য আরেকটা ধাপ। ইউজারের সাইটে কিছু বদলায় না। ৫০ জন পর্যন্ত ফ্রি প্ল্যানে হওয়ার কথা; বসানোর সময় দাম দেখে নিন।
+
+ক্রম জরুরি: আগে Bypass, তারপর মূলটা।
+
+| | ১. Bypass | ২. মূল |
+|---|---|---|
+| ধরন | Self-hosted | Self-hosted |
+| নাম | `admin-health` | `admin` |
+| Domain | `adminbet.tech/health` ও `adminbet.tech/ready` | `adminbet.tech` ও `www.adminbet.tech` |
+| Policy | Action **Bypass**, Include **Everyone** | Action **Allow**, Include **Emails**: শুধু অ্যাডমিনদের |
+| Session | | ২৪ ঘণ্টা (সার্ভারের অ্যাডমিন সেশনের সমান) |
+| Login method | | One-time PIN বা Google |
+| Settings → Cookie | | HttpOnly চালু, SameSite **Lax** |
+
+- Bypass না দিলে `uptime.yml` সাইট বন্ধ ভাববে। Telegram ও গেমের callback bet420.net-এ আসে, তাই আটকায় না।
+- পরীক্ষিত (`npm run test:hard -- rights`): Access-এর হেডার ও কুকিসহ অ্যাডমিন লগইন, পাতা, API ও লাইভ খবর চলে। আসল Access-এর সাথে পরীক্ষা হয়নি।
+- আটকে গেলে: Zero Trust → Access → Applications → `admin` → Delete; সাথে সাথে আগের অবস্থা।

@@ -337,7 +337,11 @@ fn links() -> Vec<Link> {
         link("wallet:bkash", "payment", "bKash (ওয়ালেট callback)", &["WALLET_CALLBACK_BKASH_SECRET"], &["WALLET_CALLBACK_BKASH_PUBLIC_KEY"], true),
         link("wallet:nagad", "payment", "Nagad (ওয়ালেট callback)", &["WALLET_CALLBACK_NAGAD_SECRET"], &["WALLET_CALLBACK_NAGAD_PUBLIC_KEY"], true),
         link("sms", "messaging", "SMS গেটওয়ে", &["SMS_API_URL", "SMS_API_KEY"], &[], false),
-        link("email", "messaging", "Email (SMTP / Brevo API)", &["EMAIL_USER", "EMAIL_PASS"], &["BREVO_API_KEY", "SMTP_PASS"], true),
+        if env("EMAIL_API").is_empty() {
+            link("email", "messaging", "Email (SMTP / Brevo API)", &["EMAIL_USER", "EMAIL_PASS"], &["BREVO_API_KEY", "SMTP_PASS"], true)
+        } else {
+            link("email", "messaging", &format!("Email ({} API)", env("EMAIL_API")), &["EMAIL_API_KEY"], &[], false)
+        },
         link("telegram", "messaging", "Telegram", &["TELEGRAM_BOT_TOKEN"], &["TELEGRAM_CHAT_ID", "TELEGRAM_ADMIN_CHAT_ID"], false),
     ];
     for id in std::iter::once("db-games").chain(ALL) {
