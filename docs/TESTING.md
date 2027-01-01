@@ -3,7 +3,7 @@
 | কী | কমান্ড |
 |---|---|
 | Rust-এর নিজের টেস্ট | `(cd native && cargo test)`, `(cd server-rs && cargo test)` |
-| আগের সার্ভারের সাথে মেলানো | `DATABASE_URL=… tests/parity/run.sh plain` (আর `rows`, `transfer`, `jobs`, `strange`, `guard`) |
+| আগের সার্ভারের সাথে মেলানো | `DATABASE_URL=… tests/parity/run.sh plain` (আর `rows`, `transfer`, `jobs`, `strange`, `guard`, `cloud`) |
 | তার একটা টেস্ট | `DATABASE_URL=… tests/parity/run.sh rows bets` |
 | ব্রাউজার (E2E) | `npm run test:e2e` |
 
@@ -21,6 +21,7 @@
 | `jobs` | নিয়মিত কাজ, সকেট, Telegram, কিউ, ব্যাকআপ, টেবিলের গঠন |
 | `strange` | প্রতিটা টেবিলে ফাঁকা ঘর, ইমোজি ও ভুল মান রেখে সব পাতা খোলা; আলাদা খালি ডাটাবেস দিন |
 | `guard` | আক্রমণকারী ঠিকানা ব্লক |
+| `cloud` | Cloudflare Turnstile চালু থাকলে পাতা ও নিরাপত্তা হেডার |
 
 ইচ্ছা করে কোনো নিয়ম বদলালে সেই জায়গায় মিলবে না; তখন সেই অংশের জন্য নতুন টেস্ট লিখে পুরনোটা বাদ দিন।
 টেস্ট ফেল করলে কারণ বের করুন; টেস্ট শিথিল করবেন না।

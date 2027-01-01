@@ -44,6 +44,9 @@ jobs:
     - name: Scan for committed credentials
       run: npm run scan:secrets
 
+    - name: Server code is Rust only
+      run: bash scripts/onlyRust.sh
+
     - name: Install build tools
       run: npm ci
 
