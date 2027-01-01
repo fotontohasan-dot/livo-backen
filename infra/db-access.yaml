@@ -1,0 +1,9 @@
+# শুধু লাইভ ডাটাবেসের IP তালিকা। অন্য কোনো ঘর লেখা নেই, তাই plan, disk, নাম বা তথ্য বদলায় না।
+# নিজে থেকে চলে না (autoSync বন্ধ); বদলালে আগে plan দেখে তারপর approve।
+databases:
+  - name: ttm
+    ipAllowList:
+      - source: 74.220.48.0/24
+        description: livo-backen outbound 1
+      - source: 74.220.56.0/24
+        description: livo-backen outbound 2
