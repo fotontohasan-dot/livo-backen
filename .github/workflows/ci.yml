@@ -279,3 +279,17 @@ jobs:
         docker stats --no-stream livo
         docker stop -t 30 livo
         [ "$(docker inspect -f '{{.State.ExitCode}}' livo)" = 0 ] || { docker logs --tail 40 livo; exit 1; }
+
+  # merge-এর শর্তে শুধু এই একটা নাম থাকে; ওপরের একটাও ফেল, বাতিল বা বাদ পড়লে এটা ফেল
+  everything:
+    name: all checks passed
+    if: always()
+    needs: [build, crates, parity, browser, hard, docker]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+    - env:
+        RESULTS: ${{ join(needs.*.result, ' ') }}
+      run: |
+        echo "$RESULTS"
+        for r in $RESULTS; do [ "$r" = success ] || exit 1; done
