@@ -17,7 +17,7 @@ async function visit(over = {}, ms = 7200000) {
   await q("INSERT INTO user_sessions (sid, sess, expire) VALUES ($1, $2, NOW() + INTERVAL '1 hour')", [sid, J({ cookie: { originalMaxAge: ms, expires: new Date(Date.now() + ms).toISOString(), httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax', path: '/' }, csrfSecret: CSRF, ...over })]); return { sid, cookie: sign(sid) };
 }
 const at = (a, key, over = {}, more = {}) => { const s = {}; startPending(s, key, a); Object.assign(s[key], over); return visit({ ...s, ...(key === 'pending2FA' ? { twoFAAttempts: 0 } : {}), lang: 'en', ...more }); };
-const inside = (a, more = {}) => visit({ user: { id: a.id, username: a.username, role: 'admin' }, langRestored: true, lang: 'en', adminLoginAt: Date.now() - 5000, adminSeenAt: Date.now() - 5000, ...more }, 30 * 86400000);
+const inside = (a, more = {}) => visit({ user: { id: a.id, username: a.username, role: 'admin' }, langRestored: true, lang: 'en', adminLoginAt: Date.now() - 5000, adminSeenAt: Date.now() - 5000, ...more }, 86400000);
 const get = (b, s, path) => send(b, 'GET', path, { cookie: s && s.cookie, headers: { 'user-agent': UA, accept: 'text/html', 'x-forwarded-for': newIp() } });
 const post = (b, s, path, body = {}, { headers = {}, addr = newIp() } = {}) => send(b, 'POST', path, { cookie: s && s.cookie, type: FORM, body: new URLSearchParams({ _csrf: CSRF, ...body }).toString(), headers: { 'user-agent': UA, accept: 'text/html', origin: SITE.origin, 'x-forwarded-for': addr, ...headers } });
 const VOL = new Set(['date', 'connection', 'keep-alive', 'content-length', 'transfer-encoding', 'etag', 'x-request-id', 'ratelimit-reset', 'retry-after', 'content-security-policy', 'content-security-policy-report-only']);
