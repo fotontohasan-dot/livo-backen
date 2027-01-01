@@ -1202,7 +1202,9 @@ pub async fn every_day(pool: Arc<Db>) {
             let mut db = pool.get().await?;
             let tx = db.transaction().await.noted()?;
             let mine = first(&*tx, "SELECT pg_try_advisory_xact_lock($1) AS ok", &[&lock]).await?["ok"] == true;
-            let recent = first(&*tx, "SELECT 1 AS x FROM backup_history WHERE source = 'scheduled' AND type = 'database' AND status = 'completed' AND created_at > NOW() - make_interval(secs => $1) LIMIT 1", &[&gap]).await?.is_object();
+            // ফাইলটা সত্যিই আছে কি না সেটাও: ডিপ্লয়ে ডিস্ক মুছে যায়, তখন সারি থাকলেও ব্যাকআপ নেই
+            let last = rows(&*tx, "SELECT filename FROM backup_history WHERE source = 'scheduled' AND type = 'database' AND status = 'completed' AND created_at > NOW() - make_interval(secs => $1)", &[&gap]).await?;
+            let recent = last.iter().any(|r| path(r["filename"].as_str().unwrap_or("")).is_ok_and(|p| p.exists()));
             if mine && !recent {
                 daily(&pool).await;
             }
