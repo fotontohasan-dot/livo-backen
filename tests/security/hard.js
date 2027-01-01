@@ -179,6 +179,21 @@ const CHANNELS = {
     const body = { ...p, signature: md5(`${md5([p.userName, p.bizType, p.merchantCode, p.transferId, p.amount, p.transferType, p.timestamp].join('&'))}&${PAY.panda}`) }; return { u, want: 90, go: () => kit.send('POST', '/wallet-callback/panda-sports/transfer', { ip: PAY.ip, body }), took: (r) => { try { return r.status === 200 && JSON.parse(r.body).code === '0000'; } catch { return false; } } };
   }
 };
+async function exact() {
+  // দুই সার্ভারে একসাথে চাপ: টাকা ও লগইনের সীমায় একটাও বেশি যায় না
+  await kit.unlimited(); const P2 = PORT + 1; const twin = spawn(server.spawnfile, [], { cwd: HOME, env: { ...server.env, PORT: String(P2) }, stdio: 'ignore' }); twin.gone = new Promise((r) => twin.on('exit', r));
+  const at = (port, method, p, { cookie, body, ip } = {}) => new Promise((r) => { const data = body ? new URLSearchParams(body).toString() : ''; const q = require('node:http').request({ host: '127.0.0.1', port, method, path: p, agent: false, headers: { host: kit.BASE.host, origin: kit.BASE.origin, accept: 'application/json', 'x-forwarded-for': ip || '10.4.4.4', 'user-agent': 'Mozilla/5.0 (Windows NT 10.0) Chrome/140.0', 'x-csrf-token': kit.CSRF, ...(cookie ? { cookie } : {}), ...(data ? { 'content-type': 'application/x-www-form-urlencoded', 'content-length': Buffer.byteLength(data) } : {}) } }, (x) => { x.resume(); x.on('end', () => r(x.statusCode)); }); q.on('error', () => r(0)); q.end(data); });
+  for (let i = 0; i < 60 && await at(P2, 'GET', '/health') !== 200; i++) await sleep(1000);
+  const u = await kit.newUser(); const g = await kit.session({}); const c = { _csrf: kit.CSRF }; const JOBS = [
+    ['ম্যাচে বাজি', 60, 'rl:match-bet:', '/matches/1/bet', { cookie: u.cookie, body: { ...c, market_id: '1', stake: '10' } }], ['একসাথে কয়েক বাজি', 60, 'rl:acca-bet:', '/accumulator/place', { cookie: u.cookie, body: { ...c, stake: '10' } }], ['বোনাস দাবি', 10, 'rl:claim:', '/profile/rewards/claim', { cookie: u.cookie, body: c }],
+    ['ডিপোজিট ও উইথড্র', 15, 'rl:payment:', '/payment/withdraw', { cookie: u.cookie, body: { ...c, amount: '100', method: 'bkash' } }], ['উইথড্র PIN', 6, 'rl:account_security:', '/profile/withdraw-pin/change', { cookie: u.cookie, body: { ...c, oldPin: '1', newPin: '2' } }], ['লগইন', 10, 'login', '/login', { cookie: g.cookie, body: { ...c, username: u.username, identifier: u.username, password: 'Bhul#Pass_1' } }], ['অ্যাডমিন লগইন', 8, 'adminlogin', '/admin/login', { cookie: g.cookie, body: { ...c, username: 'nei_admin', password: 'Bhul#Pass_1' } }]
+  ];
+  for (const [name, max, key, p, o] of JOBS) {
+    await kit.unlimited(); const from = Date.now(); const n = max * 2 + 10; const all = await Promise.all(Array.from({ length: n }, (_, i) => at(i % 2 ? P2 : PORT, 'POST', p, o))); const rows = (await kit.q('SELECT key, hits::int AS n FROM rate_limits WHERE key LIKE $1 ORDER BY hits DESC', [`%${key}%`])); const passed = all.filter((s) => s !== 429).length; const top = rows[0] && rows[0].n;
+    ok(`দুই সার্ভারে একসাথে ${n}টা ${name}: সর্বোচ্চ ${max}টাই ঢোকে`, all.every((s) => s > 0 && s < 500) && passed === max, `ঢুকেছে ${passed}, গোনা ${top}, ${Date.now() - from} ms, উত্তর ${[...new Set(all)].join('/')}`);
+  }
+  twin.kill('SIGTERM'); await twin.gone; await kit.unlimited();
+}
 async function callbacks() {
   await kit.unlimited(); server.kill('SIGTERM'); await server.gone; await boot({ ...PAY_ENV, DISABLE_BACKGROUND_WORKER: 'false' }); await kit.q('UPDATE sms_settings SET max_per_deposit = 5000, max_user_day = 1000000, max_total_day = 100000000 WHERE id = 1'); await kit.q("INSERT INTO sms_formats (format_key, template_hash) VALUES ('bkash.receive', '82de8fbe302b1457') ON CONFLICT (format_key) DO UPDATE SET template_hash = EXCLUDED.template_hash");
   const safe = (c) => c.go().catch(() => ({ status: 0, body: '' })); const settle = async (c) => { let r; for (let i = 0; i < 40; i++) { r = await safe(c); if (c.took(r)) return r; await sleep(500); } return r; }; const ready = async () => { for (let i = 0; i < 80 && await status('/ready') !== 200; i++) await sleep(250); };
@@ -217,6 +232,6 @@ async function halt() {
 }
 (async () => {
   await new Promise((r) => door.listen(0, '127.0.0.1', r)); await boot(); const only = process.argv.slice(2);
-  for (const [name, f] of Object.entries({ http, crowd, slow, pages, fuzz, reset, limits, callbacks, lag, memory, database, hashes, rights, halt, restart })) { if (only.length && !only.includes(name)) continue; if (name === 'restart' && !server.over) { server.kill('SIGTERM'); await server.gone; } console.log(`\n— ${name}`); try { await f(); } catch (e) { ok(name, false, e.stack); } }
+  for (const [name, f] of Object.entries({ http, crowd, slow, pages, fuzz, reset, limits, exact, callbacks, lag, memory, database, hashes, rights, halt, restart })) { if (only.length && !only.includes(name)) continue; if (name === 'restart' && !server.over) { server.kill('SIGTERM'); await server.gone; } console.log(`\n— ${name}`); try { await f(); } catch (e) { ok(name, false, e.stack); } }
   if (!server.over) server.kill('SIGTERM'); await kit.pool.end(); for (const d of [HOME, BACKUPS]) fs.rmSync(d, { recursive: true, force: true }); console.log(`\nচাপ ও ভাঙা অবস্থা: ${good}টা ঠিক, ${bad}টা ভুল`); process.exit(bad ? 1 : 0);
 })().catch((e) => { console.error(e); if (server) server.kill('SIGKILL'); process.exit(1); });

@@ -14,7 +14,9 @@ use crate::db::Noted;
 
 pub const USER_MS: u64 = 30 * 24 * 3600 * 1000;
 /// অ্যাডমিন এতক্ষণ কাজ না করলে লগআউট
-pub const ADMIN_MS: u64 = 30 * 24 * 3600 * 1000;
+pub const ADMIN_MS: u64 = 24 * 3600 * 1000;
+/// কাজ করতে থাকলেও লগইনের এতক্ষণ পরে আবার পাসওয়ার্ড ও 2FA
+pub const ADMIN_MOST_MS: u64 = 7 * 24 * 3600 * 1000;
 pub const GUEST_MS: u64 = 2 * 3600 * 1000;
 /// কুকি প্রতি উত্তরে নতুন হয়; ডাটাবেসে মেয়াদ লেখা হয় এতটা পিছিয়ে গেলে
 const TOUCH_EVERY: f64 = 60.0;
@@ -657,7 +659,7 @@ impl Whole {
     /// অ্যাডমিনের সেশনের আর কত বাকি
     fn left(s: &Value) -> f64 {
         let at = |k: &str| s[k].as_f64().unwrap_or(0.0);
-        (at("adminSeenAt") + ADMIN_MS as f64).min(at("adminLoginAt") + 3.0 * ADMIN_MS as f64) - now_ms()
+        (at("adminSeenAt") + ADMIN_MS as f64).min(at("adminLoginAt") + ADMIN_MOST_MS as f64) - now_ms()
     }
     fn is_admin(s: &Value) -> bool {
         s["user"]["role"].as_str().is_some_and(|r| r.eq_ignore_ascii_case("admin"))

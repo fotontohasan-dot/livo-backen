@@ -315,8 +315,8 @@ async fn talk<S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin>(ws: WebSo
     let (tx, mut rx) = mpsc::channel(WAITING);
     hub().lines.insert(id, (tx, HashSet::new()));
     let user = session.as_ref().and_then(|(_, s)| i32::try_from(s["user"]["id"].as_i64()?).ok());
-    // অ্যাডমিন সেশনের সর্বোচ্চ মেয়াদ (৯০ দিন) সকেটেও চলে
-    let left = session.as_ref().and_then(|(_, s)| s["adminLoginAt"].as_f64()).map(|at| (at + 90.0 * 86_400_000.0 - now_ms()).max(0.0));
+    // অ্যাডমিন সেশনের সর্বোচ্চ মেয়াদ (৭ দিন) সকেটেও চলে
+    let left = session.as_ref().and_then(|(_, s)| s["adminLoginAt"].as_f64()).map(|at| (at + crate::session::ADMIN_MOST_MS as f64 - now_ms()).max(0.0));
     let end = tokio::time::sleep(Duration::from_millis(left.unwrap_or(365.0 * 86_400_000.0) as u64));
     tokio::pin!(end);
     let mut good = out.send(Message::text(format!("40{}", json!({ "sid": name() })))).await.is_ok();

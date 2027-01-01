@@ -217,9 +217,6 @@ pub struct Reads {
     /// ewallet.rs-এর WALLETS-এর ক্রমে, শেষেরটা অচেনা নামের
     pub wallets: [Counter; 5],
     claims: Counter,
-    daily_login: Counter,
-    bets: Counter,
-    accas: Counter,
     pub texts: Languages,
     /// নিজের সাইট ও অনুমোদিত অন্য ঠিকানা (utils/allowedOrigins.js)
     pub origins: Vec<String>,
@@ -269,9 +266,6 @@ impl Reads {
             modals: Counter::default(),
             wallets: Default::default(),
             claims: Counter::default(),
-            daily_login: Counter::default(),
-            bets: Counter::default(),
-            accas: Counter::default(),
             texts: Languages::new(root),
             origins: std::iter::once(var("PUBLIC_APP_URL")).chain(var("ALLOWED_ORIGINS").split(',').map(String::from)).chain(crate::guard::admin_origin(&var("ADMIN_HOST"))).filter_map(|u| origin_of(&u)).collect(),
             switches: Mutex::default(),
@@ -326,7 +320,10 @@ impl Reads {
         if route == Route::RewardBadges || route.is_modal() {
             quota = (&REWARDS, self.rewards.hit(who, &REWARDS)?);
         } else if route.counts_as_claim() {
-            quota = (&CLAIMS, self.claims.hit(who, &CLAIMS)?);
+            quota = match user {
+                Some(u) => (&CLAIMS, crate::limits::exact(db, "rl:claim:u:", u.id, &CLAIMS).await?.ok()?),
+                None => (&CLAIMS, self.claims.hit(who, &CLAIMS)?),
+            };
         }
 
         let english = is_english(session.as_ref(), h);
@@ -637,14 +634,14 @@ impl Reads {
         let mut quota = (&USER, self.general.hit(who.clone(), &USER)?);
         let limited = match action {
             Action::Claim(Claim::Weekly | Claim::Monthly) => None,
-            Action::Claim(Claim::DailyLogin) => Some((&self.daily_login, &CLAIMS)),
-            Action::Claim(_) => Some((&self.claims, &CLAIMS)),
-            Action::Bet(Some(_)) => Some((&self.bets, &BETS)),
-            Action::Bet(None) => Some((&self.accas, &BETS)),
+            Action::Claim(Claim::DailyLogin) => Some(("rl:daily-login:u:", &CLAIMS)),
+            Action::Claim(_) => Some(("rl:claim:u:", &CLAIMS)),
+            Action::Bet(Some(_)) => Some(("rl:match-bet:u:", &BETS)),
+            Action::Bet(None) => Some(("rl:acca-bet:u:", &BETS)),
             _ => None,
         };
-        if let Some((counter, limit)) = limited {
-            match counter.count(who, limit)? {
+        if let Some((name, limit)) = limited {
+            match crate::limits::exact(&conn, name, user.id, limit).await? {
                 Ok(q) => quota = (limit, q),
                 Err(reset) => {
                     // Node-এর গোনা আলাদা, তাই সীমা শেষের উত্তরও এখান থেকেই

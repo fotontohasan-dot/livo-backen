@@ -424,10 +424,15 @@ impl Case<'_> {
             }
         };
         let (max, win) = (l["max"].as_u64()? as u32, l["win"].as_u64()?);
-        let busy = ["rl:api:ip:", "rl:api:key:", "rl:wallet-callback:", "rl:provider-wallet:", "rl:live_casino_money:", "rl:db_gaming_money:", "rl:match-bet:"].contains(&store);
+        let busy = ["rl:api:ip:", "rl:api:key:", "rl:wallet-callback:", "rl:provider-wallet:"].contains(&store);
+        // টাকার কাজের সীমা; এই অনুরোধে আগেই গোনা হয়ে থাকলে আর নয়
+        let money = ["rl:live_casino_money:", "rl:db_gaming_money:", "rl:match-bet:", "rl:acca-bet:"].contains(&store);
         let limit = Limit { max, window: Duration::from_secs(win) };
-        let (hits, reset) = if store.is_empty() || busy {
-            let who = user.map_or_else(|| Who::ip(self.ip), Who::User);
+        let who = user.map_or_else(|| Who::ip(self.ip), Who::User);
+        let before = if money { crate::limits::counted(&who, &limit) } else { None };
+        let (hits, reset) = if let Some(was) = before {
+            was.map_or_else(|reset| (max + 1, reset), |(left, reset)| (max - left, reset))
+        } else if store.is_empty() || busy {
             let c = *SMALL.lock().ok()?.entry(format!("{store}{max}/{win}")).or_insert_with(|| Box::leak(Box::default()));
             let known = crate::limits::counted(&who, &limit);
             match known.or_else(|| c.count(who, &limit))? {

@@ -55,6 +55,21 @@ pub fn counted(who: &Who, limit: &Limit) -> Option<Result<(u32, u64), u64>> {
     ONCE.try_with(|o| o.borrow().iter().find(|x| x.0 .1 == *who && x.2 == (limit.max, limit.window)).map(|x| x.1)).ok()?
 }
 
+/// ডাটাবেসে গোনা, এক ধাপে বাড়ে আর মোট ফেরে: কয়েকটা সার্ভার একসাথে চললেও সীমার একটাও বেশি যায় না।
+/// টাকা নড়ে এমন কাজের জন্য। name = turned.rs-এ একই সীমার পুরো চাবি, শেষের নম্বর ছাড়া (assets/routes.json)
+pub async fn exact(db: &tokio_postgres::Client, name: &'static str, user: i32, limit: &Limit) -> Option<Result<(u32, u64), u64>> {
+    let me = (name.as_ptr() as usize, Who::User(user));
+    if let Ok(Some(was)) = ONCE.try_with(|o| o.borrow().iter().find(|x| x.0 == me).map(|x| x.1)) {
+        return Some(was);
+    }
+    let t = crate::accounts::Tally::within(db, vec![format!("{name}{user}")], limit.window.as_secs() as i32).await?;
+    let (hits, reset) = *t.hits.first()?;
+    let hits = hits.max(0) as u32;
+    let out = if hits <= limit.max { Ok((limit.max - hits, reset)) } else { Err(reset) };
+    ONCE.try_with(|o| o.borrow_mut().push((me, out, (limit.max, limit.window)))).ok();
+    Some(out)
+}
+
 #[derive(Default)]
 pub struct Counter(Mutex<HashMap<Who, (u32, Instant, u32)>>);
 

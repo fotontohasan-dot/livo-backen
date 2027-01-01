@@ -237,3 +237,40 @@ impl<T> Noted<T> for Result<T, tokio_postgres::Error> {
         self.map_err(|e| eprintln!("[reads] {}:{} {}", at.file(), at.line(), e.as_db_error().map_or_else(|| e.to_string(), |d| d.message().to_string()))).ok()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use futures_util::FutureExt;
+
+    /// টাকার কাজের মাঝখানে panic হলে কিছুই জমা হয় না, আর একই সংযোগে পরের কাজ পরিষ্কার শুরু হয়।
+    ///   TEST_DATABASE_URL=… cargo test -- --ignored panic_mid_payment
+    #[tokio::test]
+    #[ignore = "ডাটাবেস লাগে; CI চালায়"]
+    async fn panic_mid_payment() {
+        let url = std::env::var("TEST_DATABASE_URL").expect("TEST_DATABASE_URL");
+        // একটাই সংযোগ, যাতে ভাঙা কাজের সংযোগটাই আবার আসে
+        let db = Db::with(url.parse().unwrap(), 1, 3000, "").unwrap();
+        let name = format!("panic_probe_{}", std::process::id());
+        db.get().await.unwrap().batch_execute(&format!("CREATE TABLE {name} (id INT PRIMARY KEY, coins NUMERIC NOT NULL); CREATE TABLE {name}_log (amount NUMERIC); INSERT INTO {name} VALUES (1, 100)")).await.unwrap();
+        for stop in 0..4 {
+            let work = async {
+                let mut c = db.get().await.unwrap();
+                let tx = c.transaction().await.unwrap();
+                tx.query_one(&format!("SELECT coins::text FROM {name} WHERE id = 1 FOR UPDATE"), &[]).await.unwrap();
+                assert!(stop != 0, "ইচ্ছাকৃত");
+                tx.execute(&format!("UPDATE {name} SET coins = coins - 40 WHERE id = 1"), &[]).await.unwrap();
+                assert!(stop != 1, "ইচ্ছাকৃত");
+                tx.execute(&format!("INSERT INTO {name}_log VALUES (-40)"), &[]).await.unwrap();
+                assert!(stop != 2, "ইচ্ছাকৃত");
+                tx.commit().await.unwrap();
+            };
+            assert_eq!(std::panic::AssertUnwindSafe(work).catch_unwind().await.is_err(), stop < 3);
+            let c = db.get().await.unwrap();
+            let r = c.query_one(&format!("SELECT coins::text, (SELECT COUNT(*) FROM {name}_log)::int, txid_current_if_assigned() IS NULL FROM {name}"), &[]).await.unwrap();
+            let want = if stop < 3 { ("100", 0) } else { ("60", 1) };
+            assert_eq!((r.get::<_, &str>(0), r.get::<_, i32>(1), r.get::<_, bool>(2)), (want.0, want.1, true), "{stop}");
+        }
+        db.get().await.unwrap().batch_execute(&format!("DROP TABLE {name}, {name}_log")).await.unwrap();
+    }
+}

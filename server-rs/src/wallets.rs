@@ -29,7 +29,6 @@ fn per_minute(k: &str) -> u32 {
     std::env::var(k).ok().and_then(|v| v.trim().parse().ok()).filter(|n| *n > 0).unwrap_or(12)
 }
 static MONEY: LazyLock<[Limit; 2]> = LazyLock::new(|| ["LIVE_MONEY_RATE_PER_MIN", "DB_GAMING_MONEY_RATE_PER_MIN"].map(|k| Limit { max: per_minute(k), window: Duration::from_secs(60) }));
-static SPENT: LazyLock<[Counter; 2]> = LazyLock::new(Default::default);
 static CAME: LazyLock<Counter> = LazyLock::new(Counter::default);
 
 #[derive(Clone, PartialEq, Debug)]
@@ -465,8 +464,9 @@ impl Reads {
         }
         if ask.what != "try-play" {
             let n = usize::from(!ask.live);
-            let (counter, limit) = if ask.what == "arrived" { (&*CAME, &ARRIVALS) } else { (&SPENT[n], &MONEY[n]) };
-            match counter.count(who, limit)? {
+            let limit = if ask.what == "arrived" { &ARRIVALS } else { &MONEY[n] };
+            let count = if ask.what == "arrived" { CAME.count(who, limit) } else { crate::limits::exact(&*self.db.get().await?, ["rl:live_casino_money:u_", "rl:db_gaming_money:u_"][n], user.id, limit).await };
+            match count? {
                 Ok(q) => quota = (limit, q),
                 Err(reset) => {
                     if ask.what != "arrived" {
