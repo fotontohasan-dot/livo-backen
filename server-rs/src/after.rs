@@ -459,7 +459,11 @@ impl Side {
                 "audit" | "quiet" => {
                     let e = Entry { side: "admin", id: who, name, action: text(v, "action"), category: text(v, "category"), failed: v["status"] == "failure", risk: Some(text(v, "riskLevel")).filter(|r| !r.is_empty()).unwrap_or("low"), details: if v["details"].is_null() { json!({}) } else { v["details"].clone() } };
                     if j[0] == "audit" {
+                        let wrong = matches!(e.action, "ADMIN_LOGIN_FAILED" | "ADMIN_2FA_FAILED" | "ADMIN_2FA_STEPUP_FAILED");
                         self.audit(f, e).await;
+                        if wrong {
+                            crate::sentinel::soon(&self.pool);
+                        }
                     } else {
                         self.run("INSERT INTO audit_logs (actor_type, actor_id, actor_username, action, category, status, risk_level, details) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)", &[&e.side, &e.id, &e.name, &e.action, &e.category, &if e.failed { "failure" } else { "success" }, &e.risk, &crate::redact::details(&e.details)]).await;
                     }

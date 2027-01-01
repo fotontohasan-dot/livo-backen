@@ -186,9 +186,8 @@ pub async fn same_machine(db: &tokio_postgres::Client, sid: &str, id: i32, agent
     Some(false)
 }
 
-/// একটা ভুল লগইন লেখা হলো (fraud.rs): ১০ মিনিটের অপেক্ষা না করে ৫ সেকেন্ডের মধ্যে দেখা; একসাথে অনেক ভুল এলেও একবারই
+/// একটা ভুল লগইন লেখা হলো (fraud.rs): ১০ মিনিটের অপেক্ষা না করে দেখা
 pub async fn wrong_login(pool: &Arc<Db>, ip: Option<&str>) {
-    static SOON: AtomicBool = AtomicBool::new(false);
     if let Some(addr) = ip.and_then(|i| i.parse::<IpAddr>().ok()) {
         let sql = "SELECT COUNT(DISTINCT COALESCE(user_id::text, lower(identifier)))::int AS n, EXISTS (SELECT 1 FROM login_logs WHERE ip = $1 AND user_id IS NOT NULL AND created_at > NOW() - INTERVAL '24 hours') AS real
              FROM failed_login_attempts WHERE ip = $1 AND created_at > NOW() - INTERVAL '10 minutes'";
@@ -200,6 +199,11 @@ pub async fn wrong_login(pool: &Arc<Db>, ip: Option<&str>) {
             crate::shield::report_sure(addr, &who, "অনেক অ্যাকাউন্টে আন্দাজে লগইন", &format!("{}টা আলাদা অ্যাকাউন্ট", r["n"]));
         }
     }
+    soon(pool);
+}
+/// ভুল লগইনের হিসাব ৫ সেকেন্ডের মধ্যে; একসাথে অনেক ভুল এলেও একবারই
+pub fn soon(pool: &Arc<Db>) {
+    static SOON: AtomicBool = AtomicBool::new(false);
     if !SOON.swap(true, Ordering::Relaxed) {
         let pool = pool.clone();
         tokio::spawn(async move {
