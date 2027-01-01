@@ -421,6 +421,78 @@ async fn download(src: &str) -> Result<String, String> {
 mod tests {
     use super::*;
 
+    /// আসল TLS সার্ভার বাইরে থেকে redirect দিয়ে ভেতরে পাঠাতে চায়: প্রতিটা ধাপ আবার যাচাই হয়, ভেতরে একটাও সংযোগ যায় না
+    #[tokio::test]
+    async fn redirects_cannot_lead_inside() {
+        use rustls::pki_types::{pem::PemObject, CertificateDer, PrivateKeyDer};
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let dir = std::env::temp_dir().join(format!("livo-redirect-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("ext"), "subjectAltName=DNS:bahir.test").unwrap();
+        for line in ["req -x509 -newkey rsa:2048 -nodes -keyout ca.key -out ca.crt -days 2 -subj /CN=livo-test", "req -newkey rsa:2048 -nodes -keyout s.key -out s.csr -subj /CN=bahir.test", "x509 -req -in s.csr -CA ca.crt -CAkey ca.key -CAcreateserial -out s.crt -days 2 -extfile ext"] {
+            assert!(std::process::Command::new("openssl").args(line.split(' ')).current_dir(&dir).output().unwrap().status.success(), "{line}");
+        }
+        let cert = |n: &str| CertificateDer::from_pem_file(dir.join(n)).unwrap();
+        #[allow(deprecated)]
+        let provider = Arc::new(rustls::crypto::ring::default_provider());
+        let tls = rustls::ServerConfig::builder_with_provider(provider).with_safe_default_protocol_versions().unwrap().with_no_client_auth().with_single_cert(vec![cert("s.crt")], PrivateKeyDer::from_pem_file(dir.join("s.key")).unwrap()).unwrap();
+        let tls = tokio_rustls::TlsAcceptor::from(Arc::new(tls));
+        // ভেতরের সার্ভার: কেউ এলেই গোনা হয়
+        static INSIDE: AtomicUsize = AtomicUsize::new(0);
+        static ASKED: AtomicUsize = AtomicUsize::new(0);
+        let trap = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let inside = trap.local_addr().unwrap().port();
+        tokio::spawn(async move { while trap.accept().await.is_ok() { INSIDE.fetch_add(1, Ordering::SeqCst); } });
+        let outer = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        crate::web::OUTSIDER.set((outer.local_addr().unwrap(), cert("ca.crt"))).unwrap();
+        tokio::spawn(async move {
+            while let Ok((c, _)) = outer.accept().await {
+                let tls = tls.clone();
+                tokio::spawn(async move {
+                    let mut c = tls.accept(c).await.unwrap();
+                    let (mut b, mut n) = ([0u8; 4096], 0);
+                    while !b[..n].ends_with(b"\r\n\r\n") { n += c.read(&mut b[n..]).await.unwrap(); }
+                    ASKED.fetch_add(1, Ordering::SeqCst);
+                    // পথটা "/কোড/hex(গন্তব্য)"
+                    let path = String::from_utf8_lossy(&b[..n]).split(' ').nth(1).unwrap().to_string();
+                    let part: Vec<&str> = path.split('/').collect();
+                    if part[1] == "ok.png" {
+                        c.write_all(b"HTTP/1.1 200 OK\r\ncontent-length: 16\r\n\r\n\x89PNG000000000000").await.unwrap();
+                    } else {
+                        let to: Vec<u8> = (0..part[2].len() / 2).map(|i| u8::from_str_radix(&part[2][i * 2..i * 2 + 2], 16).unwrap()).collect();
+                        c.write_all(format!("HTTP/1.1 {} X\r\nlocation: {}\r\ncontent-length: 0\r\n\r\n", part[1], String::from_utf8(to).unwrap()).as_bytes()).await.unwrap();
+                    }
+                    c.shutdown().await.ok();
+                });
+            }
+        });
+        let via = |code: u16, to: &str| format!("https://bahir.test/{code}/{}", to.bytes().map(|b| format!("{b:02x}")).collect::<String>());
+        unsafe { std::env::set_var("TEAM_LOGO_DIR", &dir) };
+        // তুলনার জন্য: বাইরে থেকে বাইরে redirect চলে, মানে টেস্টের সার্ভার ও redirect অনুসরণ দুটোই কাজ করে
+        for good in ["https://bahir.test/ok.png".to_string(), via(302, "https://bahir.test/ok.png"), via(301, "/ok.png"), via(307, &via(308, "https://bahir.test/ok.png"))] {
+            assert!(download(&good).await.is_ok_and(|p| p.ends_with(".png")), "{good}");
+        }
+        for code in [301, 302, 307, 308] {
+            for bad in [
+                format!("http://127.0.0.1:{inside}/"), format!("https://127.0.0.1:{inside}/"), format!("https://localhost:{inside}/"), "https://127.0.0.1/a.png".into(), "https://localhost/a.png".into(), "https://2130706433/a.png".into(), "https://0x7f000001/".into(), "https://[::1]/".into(),
+                "https://169.254.169.254/latest/meta-data/".into(), "https://10.0.0.1/".into(), "https://192.168.0.1/".into(), "file:///etc/passwd".into(), format!("https://bahir.test@127.0.0.1:{inside}/"),
+            ] {
+                let (before, e) = (ASKED.load(Ordering::SeqCst), download(&via(code, &bad)).await.unwrap_err());
+                assert!(e == "blocked address" || e == "url not allowed", "{code} {bad}: {e}");
+                assert_eq!(ASKED.load(Ordering::SeqCst), before + 1, "redirect পর্যন্ত পৌঁছায়নি: {bad}");
+                // দুই ধাপ পরে হলেও
+                assert!(download(&via(302, &via(code, &bad))).await.is_err(), "{code} {bad}");
+            }
+        }
+        let round = via(302, &via(302, &via(302, "https://bahir.test/ok.png")));
+        assert_eq!(download(&round).await.unwrap_err(), "too many redirects");
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        assert_eq!(INSIDE.load(Ordering::SeqCst), 0);
+        unsafe { std::env::remove_var("TEAM_LOGO_DIR") };
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
     /// ভেতরের ঠিকানা যেভাবেই লেখা হোক, প্রথমেই হোক বা redirect-এর পরে: সংযোগের আগেই থামে
     #[tokio::test]
     async fn inside_is_out_of_reach() {

@@ -12,11 +12,19 @@ use crate::full;
 static TLS: LazyLock<Option<Arc<ClientConfig>>> = LazyLock::new(|| {
     let mut roots = RootCertStore::empty();
     roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+    #[cfg(test)]
+    if let Some((_, ca)) = OUTSIDER.get() {
+        roots.add(ca.clone()).ok()?;
+    }
     #[allow(deprecated)]
     let provider = Arc::new(rustls::crypto::ring::default_provider());
     let c = ClientConfig::builder_with_provider(provider).with_safe_default_protocol_versions().ok()?;
     Some(Arc::new(c.with_root_certificates(roots).with_no_client_auth()))
 });
+
+/// শুধু টেস্টে: "bahir.test" নামের একটা বাইরের সার্ভার, তার আসল ঠিকানা ও certificate-এর CA
+#[cfg(test)]
+pub static OUTSIDER: std::sync::OnceLock<(std::net::SocketAddr, rustls::pki_types::CertificateDer<'static>)> = std::sync::OnceLock::new();
 
 pub struct Ask<'a> {
     pub host: &'a str,
@@ -45,6 +53,10 @@ pub fn inner(ip: std::net::IpAddr) -> bool {
 /// নামটা যেসব ঠিকানায় যায়; একটাও ভেতরের হলে কোনোটাই নয়। যা ফেরত আসে সংযোগ সেটাতেই করতে হবে, নইলে মাঝে নাম বদলে দেওয়া যায়
 pub async fn outside(host: &str, port: u16) -> Result<Vec<std::net::SocketAddr>, String> {
     let host = host.trim_start_matches('[').trim_end_matches(']');
+    #[cfg(test)]
+    if let Some((at, _)) = OUTSIDER.get().filter(|_| host == "bahir.test") {
+        return Ok(vec![*at]);
+    }
     let all: Vec<_> = tokio::net::lookup_host((host, port)).await.map_err(|e| e.to_string())?.collect();
     if all.is_empty() || all.iter().any(|a| inner(a.ip())) {
         return Err("blocked address".into());
