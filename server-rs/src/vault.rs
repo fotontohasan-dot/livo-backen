@@ -82,7 +82,7 @@ struct Lock {
 }
 impl Lock {
     fn new(key: &[u8; 32], iv: &[u8; 12]) -> Lock {
-        use ctr::cipher::{BlockEncrypt, KeyIvInit, StreamCipher};
+        use ctr::cipher::{BlockCipherEncrypt, KeyIvInit, StreamCipher};
         use ghash::universal_hash::KeyInit;
         // স্বাক্ষরের চাবি: ফাঁকা খণ্ডের তালা (GCM-এর নিয়ম)
         let mut hash_key = aes::Block::default();

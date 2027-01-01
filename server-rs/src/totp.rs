@@ -1,5 +1,5 @@
 //! অথেন্টিকেটর অ্যাপের কোড (services/twofactor.js, services/adminSecondFactor.js): ৩০ সেকেন্ডের ৬ অঙ্ক, আগে-পরে এক ধাপ; একই কোড দুবার চলে না।
-use hmac::{Hmac, Mac};
+use hmac::{Hmac, KeyInit, Mac};
 use sha1::Sha1;
 use tokio_postgres::Transaction;
 

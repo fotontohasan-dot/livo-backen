@@ -3,7 +3,7 @@
 //!
 //! প্রতিটা কাজ একটা ট্রানজেকশন, ইউজারের সারি লক করে। মাঝপথে কিছু না মিললে সব বাতিল; প্রোভাইডার আবার পাঠায়, আর
 //! provider_transactions-এর অনন্য চিহ্নে একই লেনদেন দুবার চলে না।
-use aes::cipher::{block_padding::Pkcs7, BlockDecryptMut, BlockEncryptMut, KeyIvInit};
+use aes::cipher::{block_padding::Pkcs7, BlockModeDecrypt, BlockModeEncrypt, KeyIvInit};
 use base64::prelude::{Engine, BASE64_STANDARD};
 use hyper::http::request::Parts;
 use hyper::Response;
@@ -132,7 +132,7 @@ impl House {
         let packed = if self.id != "db-slots" || self.plain {
             None
         } else {
-            cbc::Encryptor::<aes::Aes128>::new_from_slices(self.secret.as_bytes(), self.iv.as_bytes()).ok().map(|c| BASE64_STANDARD.encode(c.encrypt_padded_vec_mut::<Pkcs7>(text.as_bytes())))
+            cbc::Encryptor::<aes::Aes128>::new_from_slices(self.secret.as_bytes(), self.iv.as_bytes()).ok().map(|c| BASE64_STANDARD.encode(c.encrypt_padded_vec::<Pkcs7>(text.as_bytes())))
         };
         match packed {
             Some(p) => reply("text/plain; charset=utf-8", p),
@@ -304,7 +304,7 @@ async fn slots(db: &mut Client, h: &House, named: &str, query: &str, body: &str)
         fresh(&at).then_some(()).or_say(sign_code, "stale timestamp")?;
         let plain = (|| {
             let c = cbc::Decryptor::<aes::Aes128>::new_from_slices(h.secret.as_bytes(), h.iv.as_bytes()).ok()?;
-            c.decrypt_padded_vec_mut::<Pkcs7>(&BASE64_STANDARD.decode(js::trim(body)).ok()?).ok()
+            c.decrypt_padded_vec::<Pkcs7>(&BASE64_STANDARD.decode(js::trim(body)).ok()?).ok()
         })()
         .or_say(sign_code, "body could not be decrypted")?;
         p = match big_json(&String::from_utf8_lossy(&plain)).or_say(sign_code, "body is not JSON")? {

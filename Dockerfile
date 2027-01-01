@@ -2,7 +2,7 @@
 # সাইটের পুরো সার্ভার Rust-এ। Node লাগে শুধু বিল্ডের সময়, ব্রাউজারের CSS ও JS ছোট করতে; চলার ইমেজে Node নেই।
 
 # ইমেজ হুবহু এই কপিতে বাঁধা; নতুন নিরাপত্তা-প্যাচের PR Dependabot মাসে একবার খোলে
-FROM node:22-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400 AS browser
+FROM node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS browser
 WORKDIR /app
 COPY package*.json ./
 RUN npm ci --omit=dev
@@ -24,7 +24,7 @@ COPY scripts/sql/app_role.sql /src/scripts/sql/app_role.sql
 COPY server-rs/ ./
 RUN cargo build --release --locked && cp target/release/livo_server /livo_server
 
-FROM alpine:3.22@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f
+FROM alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
 RUN addgroup -S livo && adduser -S livo -G livo
 WORKDIR /app
 ENV NODE_ENV=production

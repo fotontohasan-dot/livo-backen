@@ -3243,7 +3243,7 @@ out += "\n        </div>\n      </div>\n    </div>\n  </div>\n</div>\n</body></h
                 return out;
             }
             out += "\n\n        <p class=\"dz87-5\">\n          ";
-            out += &(te("password_reset_intro_direct"));
+            out += &(te("password_reset_intro_link"));
             out += "\n        </p>\n        <form action=\"/forgot-password\" method=\"POST\" autocomplete=\"off\">\n          ";
             out += "\n          <input type=\"hidden\" name=\"form_rendered_at\" value=\"";
             out += &(esc(&json!(if truthy(get(&l,"formRenderedAt")) { text(get(&l,"formRenderedAt")) } else { format!("{}", now_ms() as i64) })));
@@ -3251,13 +3251,7 @@ out += "\n        </div>\n      </div>\n    </div>\n  </div>\n</div>\n</body></h
             out += &(te("reset_identifier_label"));
             out += "</label>\n            <input type=\"text\" id=\"identifier\" name=\"identifier\" class=\"form-input\" placeholder=\"";
             out += &(te("reset_identifier_placeholder"));
-            out += "\"\n                   autocomplete=\"username\" autocapitalize=\"none\" spellcheck=\"false\" maxlength=\"254\" required>\n          </div>\n          <div class=\"form-group\">\n            <label class=\"form-label\" for=\"password\">";
-            out += &(te("new_password"));
-            out += "</label>\n            <input type=\"password\" id=\"password\" name=\"password\" class=\"form-input\" placeholder=\"";
-            out += &(te("min_8_chars"));
-            out += "\"\n                   autocomplete=\"new-password\" required minlength=\"8\">\n          </div>\n          <div class=\"form-group\">\n            <label class=\"form-label\" for=\"confirmPassword\">";
-            out += &(te("confirm_password_label"));
-            out += "</label>\n            <input type=\"password\" id=\"confirmPassword\" name=\"confirmPassword\" class=\"form-input\" placeholder=\"••••••••\"\n                   autocomplete=\"new-password\" required minlength=\"8\">\n          </div>\n          ";
+            out += "\"\n                   autocomplete=\"username\" autocapitalize=\"none\" spellcheck=\"false\" maxlength=\"254\" required>\n          </div>\n          ";
             if truthy(get(&l,"captcha")) {
             out += "\n          <div class=\"form-group\">\n            <label class=\"form-label\" for=\"captcha_answer\">";
             out += &(te("captcha_verify"));
@@ -3268,7 +3262,7 @@ out += "\n        </div>\n      </div>\n    </div>\n  </div>\n</div>\n</body></h
             out += "\" inputmode=\"numeric\" autocomplete=\"off\" required>\n          </div>\n          ";
             }
             out += "\n\n          <button type=\"submit\" class=\"btn btn-primary dz87-6\">";
-            out += &(te("save_password"));
+            out += &(te("password_reset_link_btn"));
             out += "</button>\n        </form>\n\n        <p class=\"dz87-7\">\n          <a class=\"dz87-8\" href=\"/reset-password/code\">";
             out += &(te("reset_have_code_link"));
             out += "</a> · <a class=\"dz87-8\" href=\"/login\">";

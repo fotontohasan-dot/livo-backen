@@ -255,7 +255,7 @@ impl Editor<'_> {
                 Some(self.made(if security { "/profile/security/bank" } else { "" }, "profile_msg_10"))
             }
             Edit::Password => {
-                let n = self.run("UPDATE users SET password = $1, password_changed_at = NOW(), must_reset_password = false, password_unusable = false WHERE id = $2 AND password = $3", &[r.hash.as_ref()?, &self.user, r.matched.as_ref()?]).await?;
+                let n = self.run("UPDATE users SET password = $1, password_changed_at = NOW(), reset_token = NULL, reset_token_expiry = NULL, must_reset_password = false, password_unusable = false WHERE id = $2 AND password = $3", &[r.hash.as_ref()?, &self.user, r.matched.as_ref()?]).await?;
                 (n == 1).then_some(())?;
                 Some(Made { tell: Some(json!({ "what": "password" })), ..self.made("/profile/security/login-password", "profile_msg_14") })
             }

@@ -566,7 +566,7 @@ impl Desk<'_> {
                     return Some(Err((key, back)));
                 }
                 let hash = self.accounts.hash(plain).await?;
-                self.run("UPDATE users SET password = $3, password_changed_at = NOW(), password_reset_at = clock_timestamp(), must_reset_password = false, password_unusable = false WHERE id = $1 AND agent_id = $2", &[&id, &me, &hash]).await?;
+                self.run("UPDATE users SET password = $3, password_changed_at = NOW(), password_reset_at = clock_timestamp(), reset_token = NULL, reset_token_expiry = NULL, must_reset_password = false, password_unusable = false WHERE id = $1 AND agent_id = $2", &[&id, &me, &hash]).await?;
                 self.oust(id, Done::to(back).say(self.say.get("agent_password_done"))).await?
             }
             _ => return None,

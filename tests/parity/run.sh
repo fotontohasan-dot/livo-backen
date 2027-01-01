@@ -29,6 +29,18 @@ sed -i "s#'/backups/:id/restore', rbac.requirePermission('backups_manage')#'/bac
 # অ্যাডমিনের সেশন এখন ২৪ ঘণ্টা অলস, সর্বোচ্চ ৭ দিন; মেলানোর জন্য পুরনো কোডেও তাই
 sed -i "s#ADMIN_IDLE_MS = 30 \* 24 \* HOUR_MS#ADMIN_IDLE_MS = 24 * HOUR_MS#; s#ADMIN_MAX_MS = 90 \* 24 \* HOUR_MS#ADMIN_MAX_MS = 7 * 24 * HOUR_MS#" "$OLD/middleware/sessionLifetime.js"
 
+# ভুলে-যাওয়া পাতায় এখন শুধু ইমেইল লিংক, পাসওয়ার্ডের ঘর নেই; লিংকে বদলালে চালু কোড বাতিল। মেলানোর জন্য পুরনো কোডেও তাই
+python3 - "$OLD" <<'PY'
+import re, sys
+p = sys.argv[1] + '/views/forgot-password.ejs'; s = open(p).read()
+s = re.sub(r'\n          <div class="form-group">\n            <label class="form-label" for="(?:password|confirmPassword)">.*?</div>', '', s, flags=re.S)
+s = s.replace('t.password_reset_intro_direct', 't.password_reset_intro_link').replace('t.save_password', 't.password_reset_link_btn'); open(p, 'w').write(s)
+p = sys.argv[1] + '/routes/auth.js'; s = open(p).read(); mark = "    await afterPasswordReset(req, updated.rows[0], 'reset_link');"
+more = "    await require('../services/dbContext').scoped('job', { stop: (id) => pool.query(`UPDATE password_reset_requests SET status = 'cancelled' WHERE user_id = $1 AND status = 'pending'`, [id]) }).stop(updated.rows[0].id);\n"
+if more not in s:
+    assert s.count(mark) == 1; open(p, 'w').write(s.replace(mark, more + mark))
+PY
+
 export NODE_ENV=development TZ=UTC DATABASE_SSL=false REDIS_ENABLED=false SESSION_STORE_TYPE=postgres DISABLE_BACKGROUND_WORKER=true
 export SESSION_SECRET="${SESSION_SECRET:-parity_only_session_secret_parity_only_session_secret_parity_only_0123456789}" EMAIL_DELIVERY=queue VAPID_SUBJECT=mailto:test@example.com
 export PUBLIC_APP_URL=http://localhost:4200 TRUST_PROXY_HOPS=2 APP_ROOT="$ROOT"
@@ -36,9 +48,6 @@ export PROVIDER_PARITY_SECRET=parity_provider_secret FEED_API_KEY=parity_feed_ke
 export FIREWALL_BAN_ENABLED=false
 # পুরনো সার্ভার bcrypt লেখে, তাই মেলানোর সময় একই; Argon2id-র পরীক্ষা tests/security/hard.js-এ, আর e2e-তে সেটাই চলে
 export ARGON2_WRITE="${ARGON2_WRITE:-false}"
-# লাইভে রিসেট বন্ধ; চালু করলে নিয়মগুলো আগের মতোই থাকবে কি না সেটা এখানে মেলানো হয়
-export PASSWORD_RESET=on
-
 # নকল গেটওয়ে, Google, গেম-প্রোভাইডার ও Telegram; সব এই মেশিনেই
 export SSLCZ_IS_LIVE=false SSLCZ_STORE_ID=parity_store SSLCZ_STORE_PASSWD='parity&pass word' SSLCZ_FAKE_PORT=4290
 export GOOGLE_FAKE_PORT=4291 GOOGLE_CLIENT_ID=parity-app.apps.test GOOGLE_CLIENT_SECRET=parity_google

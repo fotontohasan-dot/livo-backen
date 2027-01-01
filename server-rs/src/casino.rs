@@ -3,7 +3,7 @@
 //! প্রতিটা অনুরোধ একটা ট্রানজেকশন, ইউজারের সারি লক করে; provider_transactions-এর অনন্য চিহ্নে একই লেনদেন দুবার চলে না।
 //! None = ডাটাবেসের সমস্যা, উত্তর ERR_UNKNOWN; আবার পাঠালে চিহ্ন থাকলে শুধু আগের উত্তরটাই যায়।
 use base64::prelude::{Engine, BASE64_STANDARD};
-use hmac::{Hmac, Mac};
+use hmac::{Hmac, KeyInit, Mac};
 use hyper::http::request::Parts;
 use hyper::Response;
 use livo_core::{js, money};

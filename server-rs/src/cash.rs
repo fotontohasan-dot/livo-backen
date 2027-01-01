@@ -192,7 +192,7 @@ impl Desk<'_> {
                     }
                 }
                 self.run(
-                    "UPDATE users SET username=$1, email=$2, phone=$3, email_verified = CASE WHEN $5 THEN false ELSE email_verified END, verification_token = CASE WHEN $5 THEN NULL ELSE verification_token END, verification_token_expiry = CASE WHEN $5 THEN NULL ELSE verification_token_expiry END WHERE id=$4",
+                    "UPDATE users SET username=$1, email=$2, phone=$3, email_verified = CASE WHEN $5 THEN false ELSE email_verified END, verification_token = CASE WHEN $5 THEN NULL ELSE verification_token END, verification_token_expiry = CASE WHEN $5 THEN NULL ELSE verification_token_expiry END, reset_token = CASE WHEN $5 THEN NULL ELSE reset_token END, reset_token_expiry = CASE WHEN $5 THEN NULL ELSE reset_token_expiry END WHERE id=$4",
                     &[&name, &email, &number, &id, &new_mail],
                 )
                 .await?;

@@ -2,6 +2,7 @@
 // অ্যাডমিনের অনুমোদন ও টার্নওভার পূরণ ডাটাবেসে বসানো হয়; আসল অনুমোদন ও টার্নওভার tests/integration/fullPlayerPath.test.js-এ।
 const { test, expect, devices } = require('@playwright/test');
 const { Pool } = require('pg');
+const crypto = require('crypto');
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: false });
 const username = `pp${Date.now().toString().slice(-9)}`;
@@ -74,10 +75,17 @@ test('রেজিস্ট্রেশন থেকে রিসেটের �
     await context.clearCookies({ name: /^(?!bet420_age_verified)/ });
     await open('/forgot-password');
     await page.fill('#identifier', username);
-    await page.fill('#password', P2);
-    await page.fill('#confirmPassword', P2);
+    await expect(page.locator('#password')).toHaveCount(0);
     await human();
-    await Promise.all([page.waitForURL('**/login'), page.locator('form[action="/forgot-password"] button[type="submit"]').click()]);
+    await page.locator('form[action="/forgot-password"] button[type="submit"]').click();
+    await expect(page.locator('body')).toContainText('অনুরোধ নেওয়া হয়েছে');
+    // মেইলে লিংক পৌঁছানোর পরীক্ষা tests/security/hard.js reset-এ; এখানে মেইলের টোকেনের জায়গায় নিজের একটা
+    const token = crypto.randomBytes(32).toString('hex');
+    await one("UPDATE users SET reset_token = $2, reset_token_expiry = NOW() + INTERVAL '15 minutes' WHERE username = $1 RETURNING id", [username, crypto.createHash('sha256').update(token).digest('hex')]);
+    await open(`/reset-password/${token}`);
+    await page.fill('input[name="password"]', P2);
+    await page.fill('input[name="confirmPassword"]', P2);
+    await Promise.all([page.waitForURL('**/login'), page.locator('form button[type="submit"]').last().click()]);
     await page.fill('#identifier', username);
     await page.fill('#password', P2);
     await human();

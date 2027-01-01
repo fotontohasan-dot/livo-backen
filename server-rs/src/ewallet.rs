@@ -2,7 +2,7 @@
 //!
 //! সই, ঘর ও সময়ের নিয়ম env-এ বদলানো যায় (docs/WALLET_CALLBACKS.md); কোনো মান ভুল হলে সেই ওয়ালেটের দরজা বন্ধ।
 use base64::prelude::{Engine, BASE64_STANDARD};
-use hmac::{Hmac, Mac};
+use hmac::{Hmac, KeyInit, Mac};
 use hyper::http::request::Parts;
 use hyper::Response;
 use livo_core::js;

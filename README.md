@@ -1,5 +1,9 @@
 # Bet420
 
+> **এই সাইট Rust-এ লেখা। সার্ভারের সব কাজ Rust-এ করতে হবে, Node.js বা অন্য ভাষায় নয়।** AI বা ডেভেলপার, যে-ই হোন, আগে [`AGENTS.md`](AGENTS.md) পড়ুন।
+>
+> **This site is written in Rust. All server work must be done in Rust.** Read [`AGENTS.md`](AGENTS.md) first.
+
 স্পোর্টস বাজি, ক্যাসিনো (বাইরের প্রোভাইডারের গেম), টিকেট ও ওয়ালেটের সাইট। সার্ভার Rust-এ, ডাটাবেস PostgreSQL।
 
 | ফোল্ডার | কী |
