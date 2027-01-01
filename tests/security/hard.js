@@ -161,7 +161,8 @@ async function lag() {
 }
 async function memory() {
   const round = async () => { await kit.unlimited(); for (let k = 0; k < 6; k++) { await Promise.all(Array.from({ length: 150 }, (_, i) => status(['/', '/games', '/login', '/matches', '/news'][i % 5]))); await kit.unlimited(); } await sleep(1500); return rss(); };
-  await round(); const a = await round(); await round(); await round(); const b = await round(); ok('বারবার চাপে মেমোরি বাড়তে থাকে না', b - a < 15, `${a} → ${b} MB, ৪৫০০ পাতা`);
+  // প্রথম কয়েক দফায় সার্ভার তার কাজের জায়গা নেয় (১২ → ৫০ MB), তারপর স্থির; leak হলে পরের দফাগুলোতেও বাড়ত
+  const seen = []; for (let i = 0; i < 12; i++) seen.push(await round()); ok('বারবার চাপে মেমোরি বাড়তে থাকে না', seen[11] - seen[4] < 15, `${seen.join(' ')} MB, ১০,৮০০ পাতা`);
 }
 async function halt() {
   const busy = Array.from({ length: 20 }, () => status('/')); await sleep(30); const t = Date.now(); server.kill('SIGTERM'); const all = await Promise.all(busy); const over = await Promise.race([server.gone, sleep(20000).then(() => ({ code: 'থামেনি' }))]);
