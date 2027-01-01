@@ -10,7 +10,13 @@ Render-এর env দিয়ে সেবা বাছা হয়। চা�
 | `sendgrid` | `EMAIL_API_KEY`, `MAIL_FROM` | প্রেরক যাচাই করা লাগে |
 | (খালি) | | আগের মতো: `BREVO_API_KEY`, নইলে SMTP |
 
-Render-এর ফ্রি সার্ভার থেকে SMTP (২৫, ৪৬৫, ৫৮৭) বন্ধ, তাই API-ই দরকার।
+Render-এর ফ্রি সার্ভার থেকে SMTP (২৫, ৪৬৫, ৫৮৭) বন্ধ, সেখানে API-ই দরকার। Paid সার্ভারে ৪৬৫ ও ৫৮৭ খোলে; তখন Gmail SMTP আলাদা কোড বা deploy ছাড়াই চলে।
+
+## Gmail SMTP (paid সার্ভার)
+`SMTP_HOST=smtp.gmail.com`, `SMTP_PORT=587`, `SMTP_USER` ও `MAIL_FROM` = নিজের Gmail, `SMTP_PASS` = Google-এর ১৬ অক্ষরের App Password (সাধারণ পাসওয়ার্ড চলে না)। `EMAIL_API` ও `BREVO_API_KEY` খালি থাকবে, নইলে সেগুলোই আগে ধরে।
+
+## পাসওয়ার্ড রিসেট লিংক
+শুধু যাচাই করা ইমেইলে যায়। লিংক ১৫ মিনিট ও একবার চলে, ডাটাবেসে শুধু hash থাকে। এক অ্যাকাউন্টে ঘণ্টায় ৩টার বেশি মেইল নয়। খাতায় `PASSWORD_RESET_REQUESTED`, না গেলে `PASSWORD_RESET_REFUSED` ও কারণ। পরীক্ষা: `npm run test:hard -- reset`।
 
 ## Google (নিজের Gmail)
 1. https://script.google.com → **New project** → ভেতরের সব মুছে নিচের কোড বসান।

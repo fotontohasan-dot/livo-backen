@@ -592,11 +592,16 @@ pub async fn take(b: &Value) -> Result<Value, Value> {
         "reset" => {
             s.password_reset(b, &f).await;
         }
-        "resetrefused" => {
-            let missing = b["reason"] == "not_found";
-            let details = json!({ "via": "direct", "reason": b["reason"], "targetUserId": b["user"] });
-            let action = if missing { "PASSWORD_RESET_FAILED" } else { "PASSWORD_RESET_REFUSED" };
-            s.audit(&f, Entry { side: "system", id: None, name: "forgot-password", action, category: "security", failed: true, risk: if missing { "medium" } else { "high" }, details }).await;
+        "resetlink" => {
+            let (user, sent) = crate::recover::link(&s.pool, &s.tz, text(b, "identifier")).await;
+            let (action, failed, risk, why) = match sent {
+                Ok(()) => ("PASSWORD_RESET_REQUESTED", false, "medium", None),
+                Err("not_found") => ("PASSWORD_RESET_FAILED", true, "medium", Some("not_found")),
+                Err("database") => return Err(b.clone()),
+                Err(why) => ("PASSWORD_RESET_REFUSED", true, if matches!(why, "no_verified_email" | "too_many") { "medium" } else { "high" }, Some(why)),
+            };
+            let details = json!({ "via": "email_link", "reason": why, "targetUserId": user });
+            s.audit(&f, Entry { side: "system", id: None, name: "forgot-password", action, category: "security", failed, risk, details }).await;
         }
         "resetnote" => {
             crate::recover::noted(&s.pool, text(b, "identifier"), text(b, "note"), &f.ip, &f.agent).await;

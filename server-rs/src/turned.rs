@@ -395,19 +395,10 @@ impl Case<'_> {
             }
             "rl:reset:acct:" => Some(of_reset()),
             "rl:reset:acctip:" => Some(with_ip(of_reset())),
+            // accounts.rs forgot-এর মতোই: অ্যাকাউন্ট খোঁজা হয় না, নইলে সীমা দেখে বোঝা যেত সেটা আছে কি না
             "rl:directreset:acct:" => {
                 let raw = cut(self.form["identifier"].as_str().unwrap_or_else(|| field("email")));
-                let id = Id::of(&raw);
-                let found = match &id {
-                    Some(i) => self.db.query_opt(&format!("SELECT id FROM users WHERE {} LIMIT 1", i.parts().2), &[&i.parts().1]).await.noted()?,
-                    None => None,
-                };
-                Some(match (found, id) {
-                    (Some(r), _) => format!("uid:{}", r.try_get::<_, i32>(0).noted()?),
-                    (None, Some(i)) => i.key(),
-                    (None, None) if !raw.is_empty() => format!("acct:{}", short(&raw)),
-                    _ => ip,
-                })
+                Some(Id::of(&raw).map(|i| i.key()).or_else(|| Some(&raw).filter(|r| !r.is_empty()).map(|r| format!("acct:{}", short(r)))).unwrap_or(ip))
             }
             _ => None,
         })

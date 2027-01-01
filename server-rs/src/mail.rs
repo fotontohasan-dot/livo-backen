@@ -58,7 +58,7 @@ fn letter(p: &Value, at: &str) -> Result<(&'static str, String), String> {
         ),
         "password_reset" => {
             let given = crate::purse::num(&p["ttlMinutes"]);
-            let minutes = if given > 0.0 { given.floor() } else { env("RESET_TOKEN_TTL_MINUTES").map(|v| js::number(&v).floor()).filter(|n| n.is_finite() && *n > 0.0).map_or(15.0, |n| n.clamp(5.0, 30.0)) };
+            let minutes = if given > 0.0 { given.floor() } else { f64::from(crate::recover::link_minutes()) };
             let body = format!(
                 "        <p>আপনার অ্যাকাউন্টের পাসওয়ার্ড রিসেট করার অনুরোধ পাওয়া গেছে।</p>\n        <p>নিচের বাটনে ক্লিক করে নতুন পাসওয়ার্ড সেট করুন:</p>\n{}        <p style=\"font-size:13px;color:#666\">এই লিঙ্কটি মাত্র {} মিনিট কার্যকর থাকবে এবং একবারই ব্যবহার করা যাবে। আপনি যদি এই অনুরোধ না করে থাকেন, তাহলে এই ইমেইলটি উপেক্ষা করুন — আপনার পাসওয়ার্ড অপরিবর্তিত থাকবে।</p>\n",
                 button(&text("resetUrl"), "পাসওয়ার্ড রিসেট করুন"),
@@ -96,7 +96,12 @@ pub async fn deliver(db: &Arc<Db>, tz: &str, p: &Value) -> Result<(), String> {
     } else {
         String::new()
     };
-    let (subject, html) = letter(p, &at)?;
+    let mut p = std::borrow::Cow::Borrowed(p);
+    if let (Some("password_reset"), Some(user)) = (p["kind"].as_str(), p["user"].as_i64()) {
+        let Some(url) = crate::recover::mint(db, user as i32, &to, p["asked"].as_i64().unwrap_or(0)).await? else { return Ok(()) };
+        p.to_mut()["resetUrl"] = url.into();
+    }
+    let (subject, html) = letter(&p, &at)?;
     out(db, &to, subject, &html).await
 }
 /// তৈরি একটা মেইল পাঠানো

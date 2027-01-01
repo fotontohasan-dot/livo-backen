@@ -21,10 +21,9 @@ use crate::reads::{agent_of, broken, Reads, Reply};
 use crate::session::is_english;
 use crate::Body;
 
-/// ইউজারের পাসওয়ার্ড রিসেট বন্ধ (মালিকের সিদ্ধান্ত, জানুয়ারি ২০২৭): নাম বা নম্বর জানলেই অন্যের পাসওয়ার্ড বদলানো যেত।
-/// পাতা দেখা যায়, কাজ করে না। PASSWORD_RESET=on দিলে আগের নিয়ম
+/// PASSWORD_RESET=off দিলে রিসেট পুরো বন্ধ: পাতা দেখা যায়, কাজ করে না
 pub fn shut() -> bool {
-    static SHUT: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| !std::env::var("PASSWORD_RESET").is_ok_and(|v| v.trim().eq_ignore_ascii_case("on")));
+    static SHUT: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| std::env::var("PASSWORD_RESET").is_ok_and(|v| v.trim().eq_ignore_ascii_case("off")));
     *SHUT
 }
 /// রিসেটের যে ঠিকানাগুলো বন্ধ থাকলে শুধু রিসেট-পাতায় ফেরায়; পাতাটা নিজে দেখা যায়
@@ -78,6 +77,58 @@ pub async fn sign_out(db: &Client, user: i32, what: Value) {
         db.execute("UPDATE refresh_tokens SET revoked_at = NOW() WHERE user_id = $1 AND revoked_at IS NULL", &[&user]).await.noted();
         crate::back::told(what);
     }
+}
+
+/// লিংক কত মিনিট চলে
+pub fn link_minutes() -> i32 {
+    std::env::var("RESET_TOKEN_TTL_MINUTES").ok().and_then(|v| v.trim().parse::<f64>().ok()).filter(|n| n.is_finite() && *n > 0.0).map_or(15, |n| n.clamp(5.0, 30.0) as i32)
+}
+/// এক অ্যাকাউন্টে ঘণ্টায় এতগুলোর বেশি মেইল নয়; বাইরে থেকে বোঝা যায় না
+const MAILS: i32 = 3;
+/// কেন লিংক যাবে না; NULL = যাবে। শুধু সাধারণ ইউজার, আর শুধু যাচাই করা ইমেইলে
+const REFUSED: &str = "CASE WHEN LOWER(COALESCE(NULLIF(role, ''), 'user')) <> 'user' THEN 'privileged_role' WHEN COALESCE(role_key, '') <> '' THEN 'privileged_role_key'
+    WHEN agent_id IS NOT NULL THEN 'agent_user' WHEN deleted_at IS NOT NULL THEN 'deleted' WHEN is_banned THEN 'banned' WHEN COALESCE(email, '') = '' OR NOT COALESCE(email_verified, false) THEN 'no_verified_email' END";
+
+/// লিংকের অনুরোধ: যোগ্য হলে মেইল কিউতে। টোকেন এখানে বানানো হয় না, নইলে কিউর সারিতে খোলা থাকত
+pub async fn link(pool: &Arc<crate::db::Db>, tz: &str, who: &str) -> (Option<i32>, Result<(), &'static str>) {
+    let found = async {
+        let Some(id) = Id::of(who) else { return Some((None, Err("not_found"))) };
+        let db = pool.get().await?;
+        let Some(r) = db.query_opt(&format!("SELECT id, email::text, {REFUSED} FROM users WHERE {} LIMIT 1", id.parts().2), &[&id.parts().1]).await.noted()? else { return Some((None, Err("not_found"))) };
+        let (user, mail, no): (i32, Option<String>, Option<String>) = (r.try_get(0).noted()?, r.try_get(1).noted()?, r.try_get(2).noted()?);
+        if let Some(no) = no {
+            let no = ["privileged_role", "privileged_role_key", "agent_user", "deleted", "banned"].into_iter().find(|k| *k == no).unwrap_or("no_verified_email");
+            return Some((Some(user), Err(no)));
+        }
+        let tally = Tally::within(&db, vec![format!("rl:resetmail:uid:{user}")], 3600).await?;
+        Some((Some(user), if tally.hits[0].0 > MAILS { Err("too_many") } else { Ok(mail?) }))
+    };
+    match found.await {
+        None => (None, Err("database")),
+        Some((user, Err(no))) => (user, Err(no)),
+        Some((user, Ok(mail))) => {
+            crate::mail::send(pool, tz, "password_reset", &mail, json!({ "user": user, "asked": crate::session::now_ms() as i64 })).await;
+            (user, Ok(()))
+        }
+    }
+}
+/// মেইল পাঠানোর ঠিক আগে নতুন টোকেন; ডাটাবেসে শুধু hash। আগের লিংক আর চলে না। Ok(None) = আর পাঠানোর দরকার নেই (পুরনো অনুরোধ, বা এর মধ্যে ইমেইল বা অবস্থা বদলেছে)
+pub async fn mint(pool: &Arc<crate::db::Db>, user: i32, mail: &str, asked: i64) -> Result<Option<String>, String> {
+    if crate::session::now_ms() as i64 - asked > 30 * 60_000 {
+        return Ok(None);
+    }
+    let lost = || String::from("রিসেট লিংক: ডাটাবেস");
+    let token = crate::accounts::random_hex(32).ok_or_else(lost)?;
+    let db = pool.get().await.ok_or_else(lost)?;
+    let n = db
+        .execute(
+            &format!("UPDATE users SET reset_token = $2, reset_token_expiry = NOW() + make_interval(mins => $3::int) WHERE id = $1 AND LOWER(email) = LOWER($4) AND ({REFUSED}) IS NULL"),
+            &[&user, &hex(&token), &link_minutes(), &mail],
+        )
+        .await
+        .noted()
+        .ok_or_else(lost)?;
+    Ok((n == 1).then(|| format!("{}/reset-password/{token}", crate::sync::site())))
 }
 
 /// রিসেট পাতা থেকে সাপোর্টে লেখা বার্তা: চালু কোডের অনুরোধে জমা (না থাকলে নতুন অনুরোধ), মিনিটে একটাই, আর মালিককে Telegram-এ
@@ -210,6 +261,8 @@ impl Reads {
                     if n != 1 {
                         return Some(false);
                     }
+                    // লিংকে বদলে গেলে সাপোর্টের না-ব্যবহার করা কোডও আর চলে না
+                    tx.execute("UPDATE password_reset_requests SET status = 'cancelled' WHERE user_id = $1 AND status = 'pending'", &[&id]).await.noted()?;
                     tx.commit().await.noted().map(|()| true)
                 };
                 match save.await {
@@ -363,7 +416,7 @@ mod tests {
 
     #[test]
     fn addresses() {
-        assert!(shut(), "PASSWORD_RESET না দিলে বন্ধ");
+        assert!(!shut(), "PASSWORD_RESET=off না দিলে খোলা");
         for (path, read, shut) in [("/forgot-password", true, false), ("/forgot-password", false, true), (NOTE, false, true), ("/reset-password/code", true, true), ("/reset-password/abc", false, true), ("/login", false, false), ("/profile/change-password", false, false)] {
             assert_eq!(closed(path, read), shut, "{path}");
         }
