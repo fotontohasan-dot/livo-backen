@@ -218,6 +218,8 @@ async function exact() {
   await kit.unlimited(); const P2 = PORT + 1; const twin = spawn(server.spawnfile, [], { cwd: HOME, env: { ...server.env, PORT: String(P2) }, stdio: 'ignore' }); twin.gone = new Promise((r) => twin.on('exit', r));
   const at = (port, method, p, { cookie, body, ip } = {}) => new Promise((r) => { const data = body ? new URLSearchParams(body).toString() : ''; const q = require('node:http').request({ host: '127.0.0.1', port, method, path: p, agent: false, headers: { host: kit.BASE.host, origin: kit.BASE.origin, accept: 'application/json', 'x-forwarded-for': ip || '10.4.4.4', 'user-agent': 'Mozilla/5.0 (Windows NT 10.0) Chrome/140.0', 'x-csrf-token': kit.CSRF, ...(cookie ? { cookie } : {}), ...(data ? { 'content-type': 'application/x-www-form-urlencoded', 'content-length': Buffer.byteLength(data) } : {}) } }, (x) => { x.resume(); x.on('end', () => r(x.statusCode)); }); q.on('error', () => r(0)); q.end(data); });
   for (let i = 0; i < 60 && await at(P2, 'GET', '/health') !== 200; i++) await sleep(1000);
+  // উইথড্রর সময়ের বাইরে (ঢাকার গভীর রাত) সীমায় পৌঁছানোর আগেই 403 হয়; সীমা দেখতে সময়টা খোলা রাখা
+  const hours = await kit.q("SELECT value FROM site_settings WHERE key = 'withdrawal_window_mode'"); const open = async (v) => { await kit.q("DELETE FROM site_settings WHERE key = 'withdrawal_window_mode'"); if (v) await kit.q("INSERT INTO site_settings (key, value) VALUES ('withdrawal_window_mode', $1)", [v]); }; await open('open');
   const u = await kit.newUser(); const g = await kit.session({}); const c = { _csrf: kit.CSRF }; const JOBS = [
     ['ম্যাচে বাজি', 60, 'rl:match-bet:', '/matches/1/bet', { cookie: u.cookie, body: { ...c, market_id: '1', stake: '10' } }], ['একসাথে কয়েক বাজি', 60, 'rl:acca-bet:', '/accumulator/place', { cookie: u.cookie, body: { ...c, stake: '10' } }], ['বোনাস দাবি', 10, 'rl:claim:', '/profile/rewards/claim', { cookie: u.cookie, body: c }],
     ['ডিপোজিট ও উইথড্র', 15, 'rl:payment:', '/payment/withdraw', { cookie: u.cookie, body: { ...c, amount: '100', method: 'bkash' } }], ['উইথড্র PIN', 6, 'rl:account_security:', '/profile/withdraw-pin/change', { cookie: u.cookie, body: { ...c, oldPin: '1', newPin: '2' } }], ['লগইন', 10, 'login', '/login', { cookie: g.cookie, body: { ...c, username: u.username, identifier: u.username, password: 'Bhul#Pass_1' } }], ['অ্যাডমিন লগইন', 8, 'adminlogin', '/admin/login', { cookie: g.cookie, body: { ...c, username: 'nei_admin', password: 'Bhul#Pass_1' } }]
@@ -226,7 +228,7 @@ async function exact() {
     await kit.unlimited(); const from = Date.now(); const n = max * 2 + 10; const all = await Promise.all(Array.from({ length: n }, (_, i) => at(i % 2 ? P2 : PORT, 'POST', p, o))); const rows = (await kit.q('SELECT key, hits::int AS n FROM rate_limits WHERE key LIKE $1 ORDER BY hits DESC', [`%${key}%`])); const passed = all.filter((s) => s !== 429).length; const top = rows[0] && rows[0].n;
     ok(`দুই সার্ভারে একসাথে ${n}টা ${name}: সর্বোচ্চ ${max}টাই ঢোকে`, all.every((s) => s > 0 && s < 500) && passed === max, `ঢুকেছে ${passed}, গোনা ${top}, ${Date.now() - from} ms, উত্তর ${[...new Set(all)].join('/')}`);
   }
-  twin.kill('SIGTERM'); await twin.gone; await kit.unlimited();
+  await open(hours[0] && hours[0].value); twin.kill('SIGTERM'); await twin.gone; await kit.unlimited();
 }
 // ---------- আক্রমণ চেনা, সাড়া ও সতর্কবার্তা; সব নকল Telegram-এ ----------
 async function watch() {
