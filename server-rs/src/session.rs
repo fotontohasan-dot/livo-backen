@@ -14,7 +14,9 @@ use crate::db::Noted;
 
 pub const USER_MS: u64 = 30 * 24 * 3600 * 1000;
 /// অ্যাডমিন এতক্ষণ কাজ না করলে লগআউট
-pub const ADMIN_MS: u64 = 30 * 24 * 3600 * 1000;
+pub const ADMIN_MS: u64 = 24 * 3600 * 1000;
+/// কাজ করতে থাকলেও লগইনের এতক্ষণ পরে আবার পাসওয়ার্ড ও 2FA
+pub const ADMIN_MOST_MS: u64 = 7 * 24 * 3600 * 1000;
 pub const GUEST_MS: u64 = 2 * 3600 * 1000;
 /// কুকি প্রতি উত্তরে নতুন হয়; ডাটাবেসে মেয়াদ লেখা হয় এতটা পিছিয়ে গেলে
 const TOUCH_EVERY: f64 = 60.0;
@@ -219,6 +221,10 @@ impl Sessions {
     }
 
     /// সকেটের জন্য: (sid, সেশন); না থাকলে অতিথি
+    /// কুকির সই মিললে সেশনের নাম; ডাটাবেস লাগে না
+    pub fn sid(&self, h: &HeaderMap) -> Option<String> {
+        self.verify(cookie(h, "connect.sid")?)
+    }
     pub async fn plain(&self, h: &HeaderMap, db: &Client) -> Option<(String, Value)> {
         let sid = self.verify(cookie(h, "connect.sid")?)?;
         let row = db.query_opt("SELECT sess::text FROM user_sessions WHERE sid = $1 AND expire > NOW()", &[&sid]).await.noted()??;
@@ -242,7 +248,7 @@ impl Sessions {
         w.session().map(Some)
     }
 
-    /// অ্যাডমিনের সেশন (middleware/sessionLifetime.js): ৩০ দিন কাজ না করলে বা লগইনের ৯০ দিন পরে শেষ। অস্বাভাবিক কিছু থাকলে None
+    /// অ্যাডমিনের সেশন (middleware/sessionLifetime.js): ২৪ ঘণ্টা কাজ না করলে বা লগইনের ৭ দিন পরে শেষ। অস্বাভাবিক কিছু থাকলে None
     pub async fn load_admin(&self, h: &HeaderMap, db: &Client) -> Option<Admin> {
         let session = self.load(h, db).await??;
         let u = session.user.as_ref().filter(|u| u.role.eq_ignore_ascii_case("admin"))?;
@@ -435,8 +441,10 @@ impl Sessions {
                 s["adminLoginAt"] = (now_ms() as i64).into();
                 s["adminSeenAt"] = (now_ms() as i64).into();
             }
-            if Whole::left(s) <= 0.0 {
-                // ৩০ দিন কাজ না করলে বা লগইনের ৯০ দিন পরে শেষ
+            let agent = h.get(header::USER_AGENT).and_then(|v| v.to_str().ok()).unwrap_or("");
+            let id = s["user"]["id"].as_i64().unwrap_or(0) as i32;
+            if Whole::left(s) <= 0.0 || !crate::sentinel::same_machine(db, w.sid.as_deref().unwrap_or(""), id, agent, &visit.ip).await? {
+                // ২৪ ঘণ্টা কাজ না করলে, লগইনের ৭ দিন পরে, বা কুকিটা অন্য যন্ত্রে গেলে শেষ
                 if let Some(sid) = w.sid.take() {
                     db.execute("DELETE FROM user_sessions WHERE sid = $1", &[&sid]).await.noted()?;
                     crate::hub::kick(&format!("sid:{sid}"));
@@ -477,6 +485,9 @@ impl Sessions {
                         s["lang"] = l.into();
                     }
                 }
+            }
+            if let (Ok(mut who), Some(sid)) = (visit.who.lock(), &w.sid) {
+                *who = Some(crate::sentinel::Actor { id, admin, sid: sid.clone() });
             }
             crate::db::of_user(db, id).await?;
             w.ttl_ms = if admin { Whole::left(s).max(1.0) as u64 } else { USER_MS };
@@ -657,7 +668,7 @@ impl Whole {
     /// অ্যাডমিনের সেশনের আর কত বাকি
     fn left(s: &Value) -> f64 {
         let at = |k: &str| s[k].as_f64().unwrap_or(0.0);
-        (at("adminSeenAt") + ADMIN_MS as f64).min(at("adminLoginAt") + 3.0 * ADMIN_MS as f64) - now_ms()
+        (at("adminSeenAt") + ADMIN_MS as f64).min(at("adminLoginAt") + ADMIN_MOST_MS as f64) - now_ms()
     }
     fn is_admin(s: &Value) -> bool {
         s["user"]["role"].as_str().is_some_and(|r| r.eq_ignore_ascii_case("admin"))
@@ -707,12 +718,17 @@ pub struct Visit {
     pub origin: std::sync::Arc<std::sync::Mutex<Option<HeaderValue>>>,
     /// রিফ্রেশ কুকিতে এইমাত্র ফেরানো সেশন: (কুকির মান, sid)
     restored: Made,
+    /// সেশন পড়ার পরে: এই অনুরোধ কার
+    who: std::sync::Arc<std::sync::Mutex<Option<crate::sentinel::Actor>>>,
     cookies: std::sync::Arc<std::sync::Mutex<Vec<(&'static str, String)>>>,
 }
 tokio::task_local! {
     static VISIT: Visit;
 }
 impl Visit {
+    pub fn actor(&self) -> Option<crate::sentinel::Actor> {
+        self.who.lock().ok()?.clone()
+    }
     pub fn new(read: bool, path: String, ip: String, id: Option<HeaderValue>) -> Visit {
         Visit { read, path, ip, id, ..Visit::default() }
     }

@@ -74,7 +74,7 @@ const put = async (jobs) => { const ids = []; for (const j of jobs) ids.push((aw
       for (const [i, c] of cases.entries()) {
         const made = await c.make(); made.made = await put(made.jobs); const from = posts.log.length; await q("UPDATE job_queue SET status = 'pending', available_at = NOW() WHERE id = ANY($1)", [made.made]);
         for (let t = 0; t < 150; t++) { if (side) await queue.processOneBatch(); const busy = await one("SELECT COUNT(*)::int AS n FROM job_queue WHERE id = ANY($1) AND (status = 'processing' OR (status = 'pending' AND attempts = 0))", [made.made]); if (!busy.n) break; await wait(100); }
-        await wait(60); got[i].push(await look(made, posts.log.slice(from).filter((m) => !/cron ব্যর্থ|লবিতে গেম আনা যায়নি/.test(m.body.text || "")))); /* পাশে চলা নিয়মিত কাজের সতর্কতা বাদে */ await q("DELETE FROM job_queue WHERE status = 'pending' AND id = ANY($1)", [made.made]);
+        await wait(60); got[i].push(await look(made, posts.log.slice(from).filter((m) => !/cron ব্যর্থ|লবিতে গেম আনা যায়নি|বারবার ভুল লগইন/.test(m.body.text || "")).map((m) => (m.body.text ? { ...m, body: { ...m.body, text: m.body.text.replace(/\n+(সময়: .*\n+)?গুরুত্ব: .*$/, '') } } : m)))); /* পাশে চলা নিয়মিত কাজের সতর্কতা, আর শুধু Rust-এর গুরুত্ব ও ঘটনার নম্বর বাদে (সেগুলো hard.js watch-এ) */ await q("DELETE FROM job_queue WHERE status = 'pending' AND id = ANY($1)", [made.made]);
       }
     }
   } finally { server.kill('SIGKILL'); mail.close(); for (const c of cron) await q('UPDATE cron_jobs SET enabled = $2 WHERE key = $1', [c.key, c.enabled]); }

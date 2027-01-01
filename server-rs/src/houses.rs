@@ -366,7 +366,7 @@ pub async fn act(pool: &Arc<Db>, a: Act, me: i32, name: &str, ip: &str, say: &Te
         },
         Act::Setup(changed, houses) => {
             let list = changed.join(", ");
-            Event { icon: "🎰", title: "গেম প্রোভাইডারের সেটিংস/ক্রেডেনশিয়াল বদলানো হয়েছে", fields: vec![("বদলানো কী".into(), list.clone())], who: Some((name, me)), ip }.send(pool).await.ok();
+            Event { icon: "🎰", title: "গেম প্রোভাইডারের সেটিংস/ক্রেডেনশিয়াল বদলানো হয়েছে", fields: vec![("বদলানো কী".into(), list.clone())], who: Some((name, me)), ip, ..crate::wire::Event::default() }.send(pool).await.ok();
             let mut notes = Vec::new();
             for id in houses {
                 let v = match crate::sync::vendor(pool, id).await {

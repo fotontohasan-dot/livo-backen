@@ -113,6 +113,7 @@ async fn transaction(pool: &Arc<Db>, user: i32, kind: &str, a: &Value) -> Option
 async fn failed(pool: &Arc<Db>, p: &Value) -> Option<()> {
     let (ip, user) = (text(p, "ip"), p["userId"].as_i64().map(|n| n as i32));
     pool.get().await?.execute("INSERT INTO failed_login_attempts (identifier, user_id, ip, user_agent) VALUES ($1, $2, $3, $4)", &[&text(p, "identifier"), &user, &ip, &text(p, "userAgent")]).await.noted()?;
+    crate::sentinel::wrong_login(pool, ip).await;
     // যে অ্যাকাউন্ট নেই তার চিহ্ন হয় না, শুধু খাতায় থাকে
     let Some(user) = user else { return Some(()) };
     let n = count(pool, "SELECT COUNT(*)::int AS c FROM failed_login_attempts WHERE (user_id = $1 OR ip = $2) AND created_at > NOW() - INTERVAL '15 minutes'", &[&user, &ip]).await?;

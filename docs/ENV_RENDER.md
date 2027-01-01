@@ -67,7 +67,8 @@
 | `SESSION_SECRET` | সেশন সাইনিং, ৬৪+ অক্ষর। বদলানোর ধাপ ওপরে। |
 | `SETTINGS_ENCRYPTION_KEY` | সংরক্ষিত গোপন মানের আলাদা কী (৬৪ অক্ষর)। বসানোর পর বদলাবেন না। |
 | `LARGE_WITHDRAW_ALERT` | ঐচ্ছিক; এই অঙ্ক বা বেশি উইথড্রতে Telegram অ্যালার্ট (ডিফল্ট ২০০০০)। |
-| `ARGON2_WRITE` | ঐচ্ছিক; `true` দিলে নতুন পাসওয়ার্ড ও PIN Argon2id-তে জমা হয়, পুরনোগুলো সফল লগইনে বদলায় (`server-rs/src/accounts.rs`)। **দ্বিতীয় ধাপ:** আগে এই কোড ডিপ্লয় করে লগইন ও উইথড্র ঠিক দেখে তারপর বসান। তখন আগের ডিপ্লয়ে ফিরতে হলেও শুধু যে সংস্করণ দুটোই পড়তে পারে সেখানে ফিরবেন। |
+| `PASSWORD_RESET` | না দিলে ইউজারের পাসওয়ার্ড রিসেট বন্ধ: পাতা দেখা যায়, কাজ করে না (মালিকের সিদ্ধান্ত)। `on` দিলে আগের নিয়ম, যাতে নাম বা নম্বর জানলেই অন্যের পাসওয়ার্ড বদলানো যায়, তাই আগে নিয়মটা বদলান |
+| `ARGON2_WRITE` | না দিলে নতুন পাসওয়ার্ড ও PIN Argon2id-তে জমা হয়; পুরনো bcrypt আগের মতোই চলে, ঠিক পাসওয়ার্ড দিলে নিজে বদলায়। `false` দিলে bcrypt |
 | `ORIGIN_VERIFY_SECRET` | ঐচ্ছিক; শুধু CDN বসানোর পর (`docs/CLOUDFLARE.md`)। |
 | `BACKUP_ENCRYPTION_KEY` | আবশ্যক; ব্যাকআপ ফাইলের আলাদা কী (৩২+ অক্ষর)। |
 | `APP_DB_PASSWORD` | ঐচ্ছিক; সীমিত ডাটাবেস ইউজারের পাসওয়ার্ড, ৩২+ অক্ষর (ওপরে)। |
@@ -80,6 +81,7 @@
 | `CASINO_PROVIDERS` | সক্রিয় ক্যাসিনো প্রোভাইডারের তালিকা। |
 | `PROVIDER_<NAME>_*` | প্রতিটা প্রোভাইডারের `API_URL`, `AGENT_ID`, `SECRET`, `IPS`, `CURRENCY`, `BDT_RATE` (যেমন `PROVIDER_DB_GAMES_*`)। নাম ডাইনামিক — `services/casinoProviders/*`। |
 | `WALLET_CALLBACK_<WALLET>_SECRET` / `_PUBLIC_KEY` / `_IPS` | ওয়ালেট callback যাচাই (`server-rs/src/ewallet.rs`)। |
+| `EMAIL_API`, `EMAIL_API_KEY`, `EMAIL_API_URL` | ইমেইলের সেবা: google, brevo, resend বা sendgrid (`docs/EMAIL.md`)। |
 | `EMAIL_USER`, `EMAIL_PASS` | SMTP ইমেইল। |
 | `SMS_API_URL`, `SMS_API_KEY` | SMS গেটওয়ে। |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `TELEGRAM_ADMIN_CHAT_ID`, `TELEGRAM_ADMIN_USER_IDS`, `TELEGRAM_WEBHOOK_SECRET`, `TELEGRAM_SETTINGS_KEY` | টেলিগ্রাম বট/অ্যালার্ট। `TELEGRAM_SETTINGS_KEY` এনক্রিপশন চেইনের অংশ — নতুন মান বসাবেন না। |

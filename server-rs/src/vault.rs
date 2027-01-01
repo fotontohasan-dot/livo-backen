@@ -473,6 +473,31 @@ async fn record(pool: &Arc<Db>, kind: &str, by: &By<'_>, made: &Res<(String, i64
     )
     .await
 }
+fn proved(path: &Path, kind: &str) -> Res<()> {
+    let f = Sealed::check(path)?;
+    if kind == "uploads" {
+        return Ok(());
+    }
+    let s = survey(&f)?;
+    let has = |t: &str| s.tables.iter().any(|n| n == t);
+    if s.kind != kind || (kind == "database" && !(has("users") && has("coin_transactions") && has("payment_requests"))) {
+        return Err("দরকারি টেবিল নেই".into());
+    }
+    Ok(())
+}
+/// সার্ভারের ডিস্ক প্রতি ডিপ্লয়ে মোছে, তাই ইচ্ছা করলে (BACKUP_TO_TELEGRAM=true) এনক্রিপ্ট করা ফাইলটা মালিকের Telegram-এ
+async fn away(pool: &Arc<Db>, r: &Value) -> Res<()> {
+    if !sealed() {
+        return Err("এনক্রিপ্ট করা নয়, তাই পাঠানো হয়নি".into());
+    }
+    let (path, size) = ready(r)?;
+    // Telegram বটের সীমা ৫০ MB
+    if size > 49 * 1024 * 1024 {
+        return Err("ফাইল ৪৯ MB-র বড়".into());
+    }
+    let bytes = tokio::fs::read(path).await.map_err(io)?;
+    wire::file(pool, r["filename"].as_str().unwrap_or("backup.bak"), &bytes, &format!("🗄️ এনক্রিপ্ট করা ডাটাবেস ব্যাকআপ {}", wire::now_iso())).await
+}
 /// kind: database, uploads, config; ব্যর্থ হলেও তালিকায় ওঠে
 pub async fn make(pool: &Arc<Db>, kind: &str, by: &By<'_>) -> Option<Value> {
     let work = async {
@@ -489,6 +514,9 @@ pub async fn make(pool: &Arc<Db>, kind: &str, by: &By<'_>) -> Option<Value> {
             }
             out.close()?;
             let (size, sum) = measure(&half).map_err(io)?;
+            // যা লেখা হলো তা চাবি দিয়ে খোলে ও পুরোটা পড়া যায় কি না; নইলে দরকারের দিনে জানা যেত
+            let (look, is) = (half.clone(), kind.to_string());
+            aside(move || proved(&look, &is)).await.map_err(|e| format!("ব্যাকআপ যাচাইয়ে পাস করেনি: {e}"))?;
             std::fs::rename(&half, &path).map_err(io)?;
             Ok((size, sum))
         };
@@ -608,6 +636,22 @@ async fn restore(pool: &Arc<Db>, r: &Value) -> Res<Back> {
     }
     db.execute("UPDATE backup_history SET restored_at = NOW() WHERE id = $1", &[&id]).await.noted();
     Ok(back)
+}
+const SPARE: &str = "রিস্টোরের আগের কপি";
+/// রিস্টোরের ঠিক আগে একই ধরনের ব্যাকআপ; এমন শেষ ৩টা থাকে
+async fn spare(pool: &Arc<Db>, r: &Value, by: &By<'_>) -> Res<()> {
+    let kind = r["type"].as_str().unwrap_or("database");
+    ready(r)?;
+    let name = format!("{} ({SPARE})", by.name.unwrap_or("admin"));
+    let made = make(pool, kind, &By { source: "manual", id: by.id, name: Some(&name) }).await.ok_or_else(lost)?;
+    if made["status"] != "completed" {
+        return Err(format!("রিস্টোরের আগে এখনকার অবস্থার কপি রাখা যায়নি, তাই কিছুই বদলানো হয়নি: {}", made["error_message"].as_str().unwrap_or("")));
+    }
+    let old = async { rows(&**pool.get().await?, "SELECT * FROM backup_history WHERE type = $1 AND created_by_username LIKE $2 AND id <> $3 ORDER BY created_at DESC OFFSET 3", &[&kind, &format!("%({SPARE})"), &(r["id"].as_i64()? as i32)]).await };
+    for o in old.await.unwrap_or_default() {
+        remove(pool, &o).await;
+    }
+    Ok(())
 }
 fn misshapen() -> String {
     "ব্যাকআপ ফাইলের গঠন প্রত্যাশিত ফরম্যাটের সাথে মেলেনি।".into()
@@ -1119,6 +1163,11 @@ async fn daily(pool: &Arc<Db>) {
     let mut bad = Vec::new();
     for kind in ["database", "uploads", "config"] {
         let r = make(pool, kind, &by).await.unwrap_or_default();
+        if kind == "database" && r["status"] == "completed" && std::env::var("BACKUP_TO_TELEGRAM").as_deref() == Ok("true") {
+            if let Err(e) = away(pool, &r).await {
+                bad.push(format!("• <b>সার্ভারের বাইরে কপি</b>: {}", html(&e)));
+            }
+        }
         if r["status"] != "completed" {
             bad.push(format!("• <b>{kind}</b>: {}", html(&quiet(r["error_message"].as_str().unwrap_or("অজানা ত্রুটি")))));
         }
@@ -1135,7 +1184,7 @@ async fn daily(pool: &Arc<Db>) {
     }
     let text = format!("🚨 <b>Scheduled Backup ব্যর্থ</b>\n{}টি ধাপ ব্যর্থ হয়েছে:\n{}\n\n<i>/admin/backups থেকে বিস্তারিত দেখুন।</i>", bad.len(), bad.join("\n"));
     eprintln!("❌ {text}");
-    wire::send(pool, Letter { text, kind: "system", preview: true, ..Letter::default() }).await.ok();
+    wire::send(pool, Letter { text, kind: "system", preview: true, level: "critical", ..Letter::default() }).await.ok();
 }
 /// চালুর ৫ মিনিট পরে, তারপর প্রতি BACKUP_SCHEDULE_HOURS ঘণ্টায় (০ দিলে বন্ধ)
 pub async fn every_day(pool: Arc<Db>) {
@@ -1145,7 +1194,8 @@ pub async fn every_day(pool: Arc<Db>) {
     }
     let lock = i64::from(i32::from_be_bytes(Sha256::digest(b"bet420:scheduled-backup")[..4].try_into().unwrap_or_default()));
     let gap = (hours as f64 * 1800.0).max(60.0);
-    tokio::time::sleep(Duration::from_secs(300)).await;
+    let soon = std::env::var("BACKUP_FIRST_AFTER_SECONDS").ok().and_then(|v| v.parse().ok()).unwrap_or(300);
+    tokio::time::sleep(Duration::from_secs(soon)).await;
     loop {
         // কয়েকটা সার্ভার থাকলে একটাই নেয়
         let work = async {
@@ -1248,7 +1298,12 @@ pub async fn act(pool: &Arc<Db>, a: Act, me: i32, name: &str, say: &crate::texts
             if !r.is_object() {
                 return Done::to(format!("{PAGE}?error=not_found"));
             }
-            match restore(pool, &r).await {
+            // ভুল ব্যাকআপ ফেরালেও এখনকার অবস্থায় ফেরার পথ থাকে; কপি না হলে রিস্টোরই হয় না
+            let done = match spare(pool, &r, &by).await {
+                Ok(()) => restore(pool, &r).await,
+                Err(e) => Err(e),
+            };
+            match done {
                 Ok(b) => {
                     let n: i64 = b.skipped.values().filter_map(Value::as_i64).sum();
                     let mut shown = b.put.clone();

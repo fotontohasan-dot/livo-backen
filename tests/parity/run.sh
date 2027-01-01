@@ -23,11 +23,21 @@ sed -i -E 's/\$\{h\.(title|message|type)\}/${escapeHtml(h.\1)}/; s/\$\{h\.admin_
 sed -i "s/'+g\.badge+'/'+esc(g.badge)+'/" "$OLD/views/admin/games.ejs"
 sed -i -E 's/<\/i>\$\{c\.(error|note)\}/<\/i>${escapeHtml(c.\1)}/; s/u-text-1">\$\{value\}/u-text-1">${escapeHtml(value)}/' "$OLD/views/admin/diagnostics.ejs"
 
+# রিস্টোর এখন শুধু সুপার অ্যাডমিনের; মেলানোর জন্য পুরনো কোডেও একই নিয়ম
+sed -i "s#'/backups/:id/restore', rbac.requirePermission('backups_manage')#'/backups/:id/restore', rbac.requireSuperAdmin()#" "$OLD/routes/admin.js"
+
+# অ্যাডমিনের সেশন এখন ২৪ ঘণ্টা অলস, সর্বোচ্চ ৭ দিন; মেলানোর জন্য পুরনো কোডেও তাই
+sed -i "s#ADMIN_IDLE_MS = 30 \* 24 \* HOUR_MS#ADMIN_IDLE_MS = 24 * HOUR_MS#; s#ADMIN_MAX_MS = 90 \* 24 \* HOUR_MS#ADMIN_MAX_MS = 7 * 24 * HOUR_MS#" "$OLD/middleware/sessionLifetime.js"
+
 export NODE_ENV=development TZ=UTC DATABASE_SSL=false REDIS_ENABLED=false SESSION_STORE_TYPE=postgres DISABLE_BACKGROUND_WORKER=true
 export SESSION_SECRET="${SESSION_SECRET:-parity_only_session_secret_parity_only_session_secret_parity_only_0123456789}" EMAIL_DELIVERY=queue VAPID_SUBJECT=mailto:test@example.com
 export PUBLIC_APP_URL=http://localhost:4200 TRUST_PROXY_HOPS=2 APP_ROOT="$ROOT"
 export PROVIDER_PARITY_SECRET=parity_provider_secret FEED_API_KEY=parity_feed_key_parity_feed_key_1234 METRICS_TOKEN=parity_metrics_token
 export FIREWALL_BAN_ENABLED=false
+# পুরনো সার্ভার bcrypt লেখে, তাই মেলানোর সময় একই; Argon2id-র পরীক্ষা tests/security/hard.js-এ, আর e2e-তে সেটাই চলে
+export ARGON2_WRITE="${ARGON2_WRITE:-false}"
+# লাইভে রিসেট বন্ধ; চালু করলে নিয়মগুলো আগের মতোই থাকবে কি না সেটা এখানে মেলানো হয়
+export PASSWORD_RESET=on
 
 # নকল গেটওয়ে, Google, গেম-প্রোভাইডার ও Telegram; সব এই মেশিনেই
 export SSLCZ_IS_LIVE=false SSLCZ_STORE_ID=parity_store SSLCZ_STORE_PASSWD='parity&pass word' SSLCZ_FAKE_PORT=4290

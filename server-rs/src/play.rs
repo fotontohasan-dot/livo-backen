@@ -263,7 +263,7 @@ impl Reads {
             let in_app = agent.split(" Bet420App/").skip(1).any(|r| r.starts_with(|c: char| c.is_ascii_digit()));
             let mut data = self.shell(db, &Shell { path, proto, host, nonce: &nonce, token: session.csrf()?, user: Some(&user), in_app, tied, switches: &switches, flash: &session.flash }).await?;
             data.extend(own.as_object()?.clone());
-            let html = self.renderer.page(view, &Value::Object(data), english, say.stamp()).await?;
+            let html = self.renderer.page(view, Value::Object(data), english, say.stamp()).await?;
             // গেমের জানালা প্রোভাইডারের ঠিকানায় (app.js frameSrc)
             let csp = policies(&nonce, &self.images.get(db).await?, host, self.production).map(|p| p.replace("frame-src 'self' 'self'", "frame-src 'self' https:"));
             if patch.as_object().is_some_and(|p| !p.is_empty()) {

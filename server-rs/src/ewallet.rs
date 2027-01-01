@@ -271,7 +271,7 @@ impl Reads {
                 return no(400, "INVALID_PAYLOAD");
             }
         };
-        let work = async { self.match_wallet(&mut *self.db.get().await?, w, &rules, &n).await };
+        let work = async { self.match_wallet(&mut *self.money.get().await?, w, &rules, &n).await };
         // ব্যর্থ হলে কিছু জমা হয়নি; ওয়ালেট আবার পাঠায়, আর মেটানো সারি দুবার জমা হয় না
         let Some((outcome, id)) = work.await else { return no(500, "INTERNAL_ERROR") };
         println!("{}", json!({ "svc": "wallet-callback", "wallet": w.name, "outcome": outcome, "request": id, "ip": ip.to_string() }));

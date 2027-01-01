@@ -35,18 +35,17 @@ impl Renderer {
         Renderer { workers, next: AtomicUsize::new(0) }
     }
 
-    pub async fn page(&self, view: &'static str, data: &Value, english: bool, stamp: String) -> Option<String> {
+    pub async fn page(&self, view: &'static str, data: Value, english: bool, stamp: String) -> Option<String> {
         let (done, wait) = oneshot::channel();
         let i = self.next.fetch_add(1, Ordering::Relaxed) % self.workers.len();
-        self.workers[i].send(Job { view, data: data.clone(), english, stamp, done }).ok()?;
+        self.workers[i].send(Job { view, data, english, stamp, done }).ok()?;
         wait.await.ok()?
     }
 }
 
 /// `$clean`: { তালিকা: ঘর } — ওই ঘরের গোপন মান Rust-এই ঢাকা হয় (আগে views/_lib/redactSecrets.js)।
-fn clean(data: &Value) -> Value {
-    let Some(map) = data.as_object() else { return data.clone() };
-    let mut out = map.clone();
+fn clean(data: Value) -> Value {
+    let Value::Object(mut out) = data else { return data };
     if let Some(flags) = out.remove("$features") { out.insert("features".into(), crate::features::enabled_map(&flags)); }
     if out.remove("$rules").is_some() { out.insert("numberRules".into(), number_rules()); }
     if out.remove("$runners").is_some() {
@@ -245,16 +244,41 @@ impl Menu {
 
 /// নিজেদের JS ও CSS-এর ঠিকানায় ডিপ্লয়ের চিহ্ন: `<script src="/js/a.js"` → `/js/a.js?v=…`
 fn stamped(html: &str, version: &str) -> String {
-    static ASSET: std::sync::OnceLock<regex_lite::Regex> = std::sync::OnceLock::new();
-    let find = ASSET.get_or_init(|| regex_lite::Regex::new(r#"(<(?:script|link)\b[^>]*?\b(?:src|href)=")(/(?:js|css)/[^"?]+\.(?:js|css))(")"#).unwrap());
     let version = partials::encode_uri(version);
-    find.replace_all(html, |c: &regex_lite::Captures| format!("{}{}?v={version}{}", &c[1], &c[2], &c[3])).into_owned()
+    let mut out = String::with_capacity(html.len() + 2048);
+    let mut from = 0;
+    for (at, _) in html.match_indices('<') {
+        if at < from || !["<script", "<link"].iter().any(|t| html[at..].starts_with(t) && !html[at + t.len()..].starts_with(|c: char| c.is_alphanumeric() || c == '_')) {
+            continue;
+        }
+        let end = html[at..].find('>').map_or(html.len(), |e| at + e);
+        if let Some(close) = own_file(&html[at..end]).map(|n| at + n) {
+            out.push_str(&html[from..close]);
+            out.push_str("?v=");
+            out.push_str(&version);
+            from = close;
+        }
+    }
+    out.push_str(&html[from..]);
+    out
+}
+/// ট্যাগের ভেতরে src বা href-এ নিজেদের .js বা .css থাকলে তার শেষের উদ্ধৃতির জায়গা
+fn own_file(tag: &str) -> Option<usize> {
+    tag.match_indices("=\"").find_map(|(i, _)| {
+        let name = ["src", "href"].iter().find(|n| tag[..i].ends_with(**n))?;
+        let free = !tag[..i - name.len()].ends_with(|c: char| c.is_alphanumeric() || c == '_');
+        let value = &tag[i + 2..];
+        let value = &value[..value.find('"')?];
+        let inner = value.strip_prefix("/js/").or_else(|| value.strip_prefix("/css/"))?;
+        let stem = inner.strip_suffix(".js").or_else(|| inner.strip_suffix(".css"))?;
+        (free && !stem.is_empty() && !value.contains('?')).then_some(i + 2 + value.len())
+    })
 }
 
-fn build(root: &Path, job: &Job) -> Option<String> {
+fn build(root: &Path, job: &mut Job) -> Option<String> {
     let name = partials::name_of(job.view)?;
     let lang = if job.english { "en" } else { "bn" };
-    let l = locals(root, name, clean(&job.data), lang, &job.stamp);
+    let l = locals(root, name, clean(std::mem::take(&mut job.data)), lang, &job.stamp);
     let own = l["lang"].as_str().filter(|l| !l.is_empty()).unwrap_or("bn");
     let version = l["assetVersion"].as_str().unwrap_or("undefined");
     Some(stamped(&partials::render_value(root, name, &l, own, &job.stamp), version))
@@ -263,9 +287,9 @@ fn build(root: &Path, job: &Job) -> Option<String> {
 fn work(root: &Path, production: bool, jobs: &mpsc::Receiver<Job>) {
     // STRIP_HTML_COMMENTS: production-এ HTML comment পাঠানো হয় না
     let strip = std::env::var("STRIP_HTML_COMMENTS").ok().filter(|v| !v.is_empty()).map_or(production, |v| v == "true");
-    while let Ok(job) = jobs.recv() {
+    while let Ok(mut job) = jobs.recv() {
         // একটা পাতা ভাঙলে শুধু সেটাই ব্যর্থ হয়, পরেরগুলো চলে
-        let html = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| build(root, &job))).ok().flatten();
+        let html = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| build(root, &mut job))).ok().flatten();
         if html.is_none() {
             eprintln!("[page] {}: পাতা বানানো যায়নি", job.view);
         }
@@ -281,10 +305,18 @@ fn strip_html_comments(html: &str) -> String {
     let lower = html.to_ascii_lowercase();
     let mut out = String::with_capacity(html.len());
     let mut i = 0;
+    // প্রতিটার পরের জায়গা মনে থাকে, পেরিয়ে গেলে তবেই আবার খোঁজা
+    const MARKS: [&str; 5] = ["<!--", "<script", "<style", "<textarea", "<pre"];
+    let mut next = MARKS.map(|m| lower.find(m));
     while i < html.len() {
         let rest = &lower[i..];
-        let comment = rest.find("<!--");
-        let protected = ["<script", "<style", "<textarea", "<pre"].iter().filter_map(|t| rest.find(t).map(|p| (p, *t))).min_by_key(|(p, _)| *p);
+        for (n, m) in next.iter_mut().zip(MARKS) {
+            if n.is_some_and(|p| p < i) {
+                *n = rest.find(m).map(|p| i + p);
+            }
+        }
+        let comment = next[0].map(|p| p - i);
+        let protected = next.iter().zip(MARKS).skip(1).filter_map(|(n, m)| n.map(|p| (p - i, m))).min_by_key(|(p, _)| *p);
         match (comment, protected) {
             (None, _) => {
                 out.push_str(&html[i..]);
@@ -346,13 +378,13 @@ mod tests {
     #[test]
     fn cleans_secrets_in_rust() {
         let data = json!({"logs":[{"details":"token=abc123 ok"},{"details":{"password":"x","n":1}},{"details":null}],"$clean":{"logs":"details"}});
-        assert_eq!(clean(&data), json!({"logs":[{"details":"token=[REDACTED] ok"},{"details":{"password":"[REDACTED]","n":1}},{"details":null}]}));
-        assert_eq!(clean(&json!({"a":1})), json!({"a":1}));
+        assert_eq!(clean(data), json!({"logs":[{"details":"token=[REDACTED] ok"},{"details":{"password":"[REDACTED]","n":1}},{"details":null}]}));
+        assert_eq!(clean(json!({"a":1})), json!({"a":1}));
     }
 
     #[test]
     fn runners_and_rules_in_rust() {
-        let d = clean(&json!({"match":{"team_a":"A","team_b":"B"},"markets":[{"type":"double_chance","odds":{"1x":1.5,"x2":2}}],"$runners":true,"$rules":true}));
+        let d = clean(json!({"match":{"team_a":"A","team_b":"B"},"markets":[{"type":"double_chance","odds":{"1x":1.5,"x2":2}}],"$runners":true,"$rules":true}));
         assert_eq!(d["markets"][0]["runners"][0]["label"], json!("A or Draw"));
         assert_eq!(d["numberRules"]["SETTING_DEFAULTS"]["min_bet"], json!("10"));
     }
@@ -362,11 +394,11 @@ mod tests {
     #[tokio::test]
     async fn every_part_answers() {
         let r = Renderer::new(root(), false);
-        let html = r.page("partials/flash", &json!({"success":["hi"],"lang":"bn"}), false, "1".into()).await.unwrap();
+        let html = r.page("partials/flash", json!({"success":["hi"],"lang":"bn"}), false, "1".into()).await.unwrap();
         assert!(html.contains("alert-success") && html.contains("hi"));
-        let html = r.page("admin/partials/ui/badge", &json!({"badgeStatus":"pending","lang":"bn"}), false, "1".into()).await.unwrap();
+        let html = r.page("admin/partials/ui/badge", json!({"badgeStatus":"pending","lang":"bn"}), false, "1".into()).await.unwrap();
         assert!(html.contains("ui-badge--warning"));
-        assert!(r.page("admin/নেই", &json!({}), false, "1".into()).await.is_none());
+        assert!(r.page("admin/নেই", json!({}), false, "1".into()).await.is_none());
     }
     #[test]
     fn like_javascript() {
@@ -376,6 +408,8 @@ mod tests {
     #[test]
     fn stamps_own_files_only() {
         let html = r#"<script nonce="n" src="/js/a.js"></script><link rel="x" href="/css/b.css"><script src="https://x/js/a.js"></script><a href="/js/a.js">"#;
+        let odd = r#"<script data-src="/js/a.js"></script><linked href="/css/b.css"><link href="/css/.css"><link href="/css/c.css?x"><script defer src="/js/v/d.js" id="q">"#;
+        assert_eq!(stamped(odd, "1"), odd.replace("data-src=\"/js/a.js", "data-src=\"/js/a.js?v=1").replace("d.js", "d.js?v=1"));
         assert_eq!(stamped(html, "v 1"), r#"<script nonce="n" src="/js/a.js?v=v%201"></script><link rel="x" href="/css/b.css?v=v%201"><script src="https://x/js/a.js"></script><a href="/js/a.js">"#);
     }
     #[test]

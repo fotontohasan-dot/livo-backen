@@ -4943,6 +4943,7 @@
   "pin_reset_message": "Your withdraw PIN was set again using the login password. If this was not you, change your password now and tell support.",
   "profile_password_min_length_admin": "❌ The new password must be at least 14 characters.",
   "admin_popup_media_warn": "Images cannot be uploaded here. Use the path of an image that is already part of the site, for example /images/popups/….",
+  "password_reset_closed": "🔒 Password reset is turned off for now.",
   "password_reset_direct_done": "✅ If these details match an account that can be reset, its password is now changed. Log in with the new password; if it does not work, contact support.",
   "common_rate_limited_1h": "⏳ Too many attempts. Please try again after 1 hour.",
   "pin_needs_support": "🔒 Your login password was reset recently, so the PIN cannot be set with the password alone. Use your old PIN, or contact support to have the PIN reset.",

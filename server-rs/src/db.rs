@@ -18,10 +18,17 @@ fn on(k: &str) -> bool {
 }
 
 /// শুধু staging ও ডেভেলপমেন্টে (db.js resolveSslConfig-এর মতো)
+/// যাচাই না করলেও দেখে রাখে, যাচাই চালু থাকলে সংযোগ হতো কি না; লগে একবার লেখে
 #[derive(Debug)]
-struct NoVerify(Arc<rustls::crypto::CryptoProvider>);
+struct NoVerify(Arc<rustls::crypto::CryptoProvider>, Option<Arc<rustls::client::WebPkiServerVerifier>>);
+static TOLD: std::sync::Once = std::sync::Once::new();
 impl ServerCertVerifier for NoVerify {
-    fn verify_server_cert(&self, _: &CertificateDer<'_>, _: &[CertificateDer<'_>], _: &ServerName<'_>, _: &[u8], _: UnixTime) -> Result<ServerCertVerified, rustls::Error> {
+    fn verify_server_cert(&self, cert: &CertificateDer<'_>, more: &[CertificateDer<'_>], name: &ServerName<'_>, ocsp: &[u8], now: UnixTime) -> Result<ServerCertVerified, rustls::Error> {
+        TOLD.call_once(|| match self.1.as_ref().map(|v| v.verify_server_cert(cert, more, name, ocsp, now)) {
+            Some(Ok(_)) => println!("⚠️ ডাটাবেসের সার্টিফিকেট যাচাই বন্ধ, কিন্তু সার্টিফিকেট আসল: যাচাই চালু করলেও সংযোগ হবে (docs/DATABASE_TLS.md)"),
+            Some(Err(e)) => println!("⚠️ ডাটাবেসের সার্টিফিকেট যাচাই বন্ধ, আর চালু করলে এখন সংযোগ হবে না: {e}"),
+            None => {}
+        });
         Ok(ServerCertVerified::assertion())
     }
     fn verify_tls12_signature(&self, m: &[u8], c: &CertificateDer<'_>, d: &DigitallySignedStruct) -> Result<HandshakeSignatureValid, rustls::Error> {
@@ -33,6 +40,10 @@ impl ServerCertVerifier for NoVerify {
     fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
         self.0.signature_verification_algorithms.supported_schemes()
     }
+}
+
+fn public_roots() -> RootCertStore {
+    RootCertStore { roots: webpki_roots::TLS_SERVER_ROOTS.to_vec() }
 }
 
 /// None = TLS ছাড়া
@@ -51,11 +62,11 @@ pub fn tls() -> Result<Option<ClientConfig>, String> {
     }
     let insecure = (production && on("DATABASE_SSL_INSECURE")) || (ca.is_empty() && (staging || !production));
     if insecure {
-        return Ok(Some(builder.dangerous().with_custom_certificate_verifier(Arc::new(NoVerify(provider))).with_no_client_auth()));
+        return Ok(Some(builder.dangerous().with_custom_certificate_verifier(Arc::new(NoVerify(provider.clone(), rustls::client::WebPkiServerVerifier::builder_with_provider(Arc::new(public_roots()), provider).build().ok()))).with_no_client_auth()));
     }
     let mut roots = RootCertStore::empty();
     if ca.is_empty() {
-        roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+        roots = public_roots();
     } else {
         for cert in CertificateDer::pem_slice_iter(ca.as_bytes()) {
             roots.add(cert.map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
@@ -75,6 +86,14 @@ pub struct Whose {
     user: String,
     agent: String,
     scope: &'static str,
+    missed: bool,
+}
+/// এই অনুরোধে কখনো সংযোগ পাওয়া যায়নি
+pub fn missed() -> bool {
+    WHOSE.try_with(|w| w.borrow().missed).unwrap_or(false)
+}
+fn miss() {
+    WHOSE.try_with(|w| w.borrow_mut().missed = true).ok();
 }
 tokio::task_local! {
     static WHOSE: std::cell::RefCell<Whose>;
@@ -133,11 +152,17 @@ pub async fn wide(tx: &impl tokio_postgres::GenericClient, scope: Option<&'stati
     tx.execute("SELECT set_config('app.scope', $1, true)", &[&scope]).await.noted().map(|_| ())
 }
 
+/// সংযোগ হতে বা সাড়া দিতে সর্বোচ্চ এতক্ষণ
+const ANSWER: Duration = Duration::from_secs(3);
 pub struct Db(Pool, /** সবসময় job */ bool);
 
 impl Db {
     pub fn from_env() -> Result<Db, String> {
         Db::with(config()?, 10, 3000, "")
+    }
+    /// টাকার কলব্যাকের নিজের সংযোগ: সাইটে যত চাপই থাক, পাতার লাইনে দাঁড়াতে হয় না
+    pub fn for_money() -> Result<Db, String> {
+        Db::with(config()?, 4, 3000, "")
     }
     /// নিয়মিত কাজের আলাদা কয়েকটা সংযোগ, যাতে বড় টেবিল পরিষ্কারে অনুরোধ আটকে না থাকে
     pub fn for_jobs() -> Result<Db, String> {
@@ -150,7 +175,11 @@ impl Db {
     }
     fn with(mut pg: tokio_postgres::Config, size: usize, longest_ms: u32, more: &str) -> Result<Db, String> {
         pg.connect_timeout(Duration::from_secs(3)).application_name("livo_server").options(format!("-c statement_timeout={longest_ms} -c default_transaction_read_only=off{more}"));
-        let recycle = ManagerConfig { recycling_method: RecyclingMethod::Fast };
+        // পথের মাঝে সংযোগ মরে গেলে কার্নেল নিজে ধরে; নইলে চলতি কোয়েরি অনেকক্ষণ ঝুলে থাকত
+        pg.keepalives_idle(Duration::from_secs(30)).keepalives_interval(Duration::from_secs(10)).keepalives_retries(3).tcp_user_timeout(Duration::from_secs(20));
+        // সারি-সুরক্ষায় get() নিজেই প্রতিবার একটা কোয়েরি চালায়; বাকিগুলো নেওয়ার আগে দেখে নেয় সংযোগটা সাড়া দেয় কি না
+        let job = !more.is_empty();
+        let recycle = ManagerConfig { recycling_method: if *GUARDED && !job { RecyclingMethod::Fast } else { RecyclingMethod::Verified } };
         let manager = match tls()? {
             Some(cfg) => {
                 pg.ssl_mode(SslMode::Require);
@@ -161,14 +190,14 @@ impl Db {
                 Manager::from_config(pg, NoTls, recycle)
             }
         };
-        let wait = Some(Duration::from_secs(5));
+        let wait = Some(Duration::from_secs(8));
         let pool = Pool::builder(manager)
             .max_size(size)
-            .timeouts(Timeouts { wait, create: Some(Duration::from_secs(3)), recycle: wait })
+            .timeouts(Timeouts { wait, create: Some(ANSWER), recycle: Some(ANSWER) })
             .runtime(Runtime::Tokio1)
             .build()
             .map_err(|e| e.to_string())?;
-        Ok(Db(pool, !more.is_empty()))
+        Ok(Db(pool, job))
     }
 
     /// None = এখন সংযোগ নেই
@@ -178,12 +207,17 @@ impl Db {
         (s.size, s.available, s.waiting)
     }
     pub async fn get(&self) -> Option<Object> {
-        let db = self.0.get().await.map_err(|e| eprintln!("[reads] ডাটাবেস: {e}")).ok()?;
+        let db = self.0.get().await.map_err(|e| {
+            miss();
+            eprintln!("[reads] ডাটাবেস: {e}");
+        }).ok()?;
         if *GUARDED && !self.1 {
             // আগের অনুরোধের পরিচয় মুছে এবারেরটা; অনুরোধের বাইরে হলে পেছনের কাজ
             let w = WHOSE.try_with(|w| w.borrow().clone()).unwrap_or(Whose { scope: "job", ..Whose::default() });
-            if say(&db, &w).await.is_none() {
+            // সাড়া না দেওয়া সংযোগ ফেলে দেওয়া হয়, পরের অনুরোধ নতুন পায়
+            if tokio::time::timeout(ANSWER, say(&db, &w)).await.ok().flatten().is_none() {
                 drop(Object::take(db));
+                miss();
                 return None;
             }
         }
@@ -201,5 +235,42 @@ impl<T> Noted<T> for Result<T, tokio_postgres::Error> {
         let at = std::panic::Location::caller();
         // as_db_error: শুধু বার্তা, ক্যোয়ারির মান নয়
         self.map_err(|e| eprintln!("[reads] {}:{} {}", at.file(), at.line(), e.as_db_error().map_or_else(|| e.to_string(), |d| d.message().to_string()))).ok()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use futures_util::FutureExt;
+
+    /// টাকার কাজের মাঝখানে panic হলে কিছুই জমা হয় না, আর একই সংযোগে পরের কাজ পরিষ্কার শুরু হয়।
+    ///   TEST_DATABASE_URL=… cargo test -- --ignored panic_mid_payment
+    #[tokio::test]
+    #[ignore = "ডাটাবেস লাগে; CI চালায়"]
+    async fn panic_mid_payment() {
+        let url = std::env::var("TEST_DATABASE_URL").expect("TEST_DATABASE_URL");
+        // একটাই সংযোগ, যাতে ভাঙা কাজের সংযোগটাই আবার আসে
+        let db = Db::with(url.parse().unwrap(), 1, 3000, "").unwrap();
+        let name = format!("panic_probe_{}", std::process::id());
+        db.get().await.unwrap().batch_execute(&format!("CREATE TABLE {name} (id INT PRIMARY KEY, coins NUMERIC NOT NULL); CREATE TABLE {name}_log (amount NUMERIC); INSERT INTO {name} VALUES (1, 100)")).await.unwrap();
+        for stop in 0..4 {
+            let work = async {
+                let mut c = db.get().await.unwrap();
+                let tx = c.transaction().await.unwrap();
+                tx.query_one(&format!("SELECT coins::text FROM {name} WHERE id = 1 FOR UPDATE"), &[]).await.unwrap();
+                assert!(stop != 0, "ইচ্ছাকৃত");
+                tx.execute(&format!("UPDATE {name} SET coins = coins - 40 WHERE id = 1"), &[]).await.unwrap();
+                assert!(stop != 1, "ইচ্ছাকৃত");
+                tx.execute(&format!("INSERT INTO {name}_log VALUES (-40)"), &[]).await.unwrap();
+                assert!(stop != 2, "ইচ্ছাকৃত");
+                tx.commit().await.unwrap();
+            };
+            assert_eq!(std::panic::AssertUnwindSafe(work).catch_unwind().await.is_err(), stop < 3);
+            let c = db.get().await.unwrap();
+            let r = c.query_one(&format!("SELECT coins::text, (SELECT COUNT(*) FROM {name}_log)::int, txid_current_if_assigned() IS NULL FROM {name}"), &[]).await.unwrap();
+            let want = if stop < 3 { ("100", 0) } else { ("60", 1) };
+            assert_eq!((r.get::<_, &str>(0), r.get::<_, i32>(1), r.get::<_, bool>(2)), (want.0, want.1, true), "{stop}");
+        }
+        db.get().await.unwrap().batch_execute(&format!("DROP TABLE {name}, {name}_log")).await.unwrap();
     }
 }

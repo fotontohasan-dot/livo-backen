@@ -113,6 +113,8 @@ async fn work(db: &mut deadpool_postgres::Object, key: &str) -> Outcome {
                 }
             }
             let own = db.execute("DELETE FROM cron_job_logs WHERE started_at < NOW() - INTERVAL '90 days'", &[]).await?;
+            // ঘন ঘন চলা কাজের সফল সারি দিনে ১২ হাজারের বেশি জমে; ভুলের সারি আর লম্বা বিরতির কাজ ৯০ দিনই থাকে
+            let own = own + db.execute("DELETE FROM cron_job_logs l USING cron_jobs j WHERE j.key = l.job_key AND j.interval_ms < 3600000 AND l.status IN ('success', 'skipped') AND l.started_at < NOW() - INTERVAL '14 days'", &[]).await?;
             parts.push(format!("cron_job_logs: {own}"));
             Ok(format!("মোট {} রো মোছা হয়েছে ({})", total + own, parts.join(", ")))
         }
@@ -321,6 +323,26 @@ pub fn tz() -> &'static str {
     static ZONE: LazyLock<String> = LazyLock::new(|| std::env::var("BUSINESS_TIMEZONE").ok().filter(|v| !v.is_empty()).unwrap_or_else(|| "Asia/Dhaka".into()));
     &ZONE
 }
+/// চালুর পর প্রথমবার কতক্ষণ পরে। লম্বা বিরতির কাজ শেষবার কবে চলেছে তা থেকে গোনা হয়: শুধু চালু হওয়া থেকে
+/// গুনলে দিনে একবারের কাজ ২৪ ঘণ্টার আগে সার্ভার আবার চালু হলেই বাদ পড়ত।
+async fn first_wait(pool: &Arc<Db>, job: &Job) -> Duration {
+    let every = job.seconds();
+    if every < HOUR {
+        return Duration::from_secs(every);
+    }
+    let ask = async {
+        let db = pool.get().await?;
+        let r = db.query_opt("SELECT EXTRACT(EPOCH FROM (NOW() - last_run_at))::float8 FROM cron_jobs WHERE key = $1", &[&job.key]).await.noted()?;
+        Some(r.and_then(|r| r.try_get::<_, Option<f64>>(0).noted().flatten()))
+    };
+    // ডাটাবেস না পেলে আগের নিয়ম
+    ask.await.map_or(Duration::from_secs(every), |since| wait_left(every, since))
+}
+/// since = শেষবারের পর কত সেকেন্ড, None = কখনো চলেনি। সময় পেরিয়ে গেলেও এক মিনিট পরে, চালুর চাপ কমলে
+fn wait_left(every: u64, since: Option<f64>) -> Duration {
+    let left = since.map_or(0.0, |s| every as f64 - s.max(0.0));
+    Duration::from_secs_f64(left.max(60.0).min(every as f64))
+}
 /// PROCESS_ROLE=web হলে শিডিউল চলে না
 pub async fn start(pool: Arc<Db>) {
     tokio::time::sleep(Duration::from_secs(5)).await;
@@ -330,9 +352,9 @@ pub async fn start(pool: Arc<Db>) {
         let pool = pool.clone();
         tokio::spawn(async move {
             tokio::time::sleep(Duration::from_secs(5 * i as u64)).await;
-            let mut tick = tokio::time::interval(Duration::from_secs(job.seconds()));
+            let first = tokio::time::Instant::now() + first_wait(&pool, job).await;
+            let mut tick = tokio::time::interval_at(first, Duration::from_secs(job.seconds()));
             tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-            tick.tick().await;
             loop {
                 tick.tick().await;
                 let on = match pool.get().await {
@@ -355,5 +377,17 @@ mod tests {
     fn locks() {
         // node: advisoryLockId('daily_cleanup')
         assert_eq!(lock_id("daily_cleanup"), 111_609_707);
+    }
+
+    #[test]
+    fn long_jobs_survive_restarts() {
+        let left = |since| wait_left(DAY, since).as_secs();
+        assert_eq!(left(Some(20.0 * 3600.0)), 4 * 3600);
+        assert_eq!(left(Some(0.0)), DAY);
+        // বাদ পড়ে থাকলে বা কখনো না চললে এক মিনিট পরে
+        assert_eq!(left(Some(3.0 * 86400.0)), 60);
+        assert_eq!(left(None), 60);
+        // ডাটাবেসের ঘড়ি এগিয়ে থাকলেও বিরতির বেশি নয়
+        assert_eq!(left(Some(-500.0)), DAY);
     }
 }

@@ -1,0 +1,39 @@
+name: uptime
+
+# বাইরে থেকে সাইট দেখা। ব্যর্থ হলে GitHub মালিককে ইমেইল করে। কোনো গোপন মান লাগে না।
+on:
+  schedule:
+    - cron: '7,22,37,52 * * * *'
+  workflow_dispatch:
+    inputs:
+      test_alert:
+        description: 'ইমেইল আসে কি না দেখতে ইচ্ছা করে ফেল করাও'
+        type: boolean
+        default: false
+
+permissions: {}
+
+concurrency:
+  group: uptime
+  cancel-in-progress: true
+
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Both sites answer and the database is connected
+        env:
+          TEST_ALERT: ${{ inputs.test_alert }}
+        run: |
+          look() {
+            # ডিপ্লয় বা ঘুম থেকে ওঠার সময় ভুল খবর না যায়, তাই ৫ মিনিট চেষ্টা
+            for i in $(seq 10); do
+              code=$(curl -s -o /dev/null -m 60 -w '%{http_code}' "$1" || true)
+              if [ "$code" = 200 ]; then echo "$1: 200"; return 0; fi
+              echo "$1: $code"; sleep 30
+            done
+            echo "::error::$1 উত্তর দিচ্ছে না"; return 1
+          }
+          if [ "$TEST_ALERT" = true ]; then echo "::error::এটা ইমেইলের পরীক্ষা, সাইট ঠিক আছে"; exit 1; fi
+          look https://bet420.net/ready && look https://adminbet.tech/health

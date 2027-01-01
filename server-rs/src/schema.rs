@@ -80,7 +80,9 @@ async fn open(cfg: &Config) -> Result<Client, tokio_postgres::Error> {
     cfg.connect_timeout(Duration::from_secs(10)).application_name("livo_schema");
     match tls() {
         Ok(Some(c)) => go(cfg.ssl_mode(tokio_postgres::config::SslMode::Require), MakeRustlsConnect::new(c)).await,
-        _ => go(cfg.ssl_mode(tokio_postgres::config::SslMode::Disable), NoTls).await,
+        Ok(None) => go(cfg.ssl_mode(tokio_postgres::config::SslMode::Disable), NoTls).await,
+        // prepare() আগেই থামায়; তবু এখানে এলে খোলা পথে পাসওয়ার্ড যায় না, সংযোগটাই ব্যর্থ হয়
+        Err(_) => go(cfg.ssl_mode(tokio_postgres::config::SslMode::Require), NoTls).await,
     }
 }
 fn parse(url: &str) -> Result<Config, String> {
@@ -157,6 +159,8 @@ async fn limited(owner: &str, role: &str, password: &str) -> Result<String, (boo
 pub type Changes = Vec<(&'static str, Option<String>)>;
 
 pub async fn prepare() -> Result<Changes, String> {
+    // TLS-এর সেটিং ভুল হলে এখানেই শেষ: অপেক্ষা করে বা এনক্রিপশন ছাড়া চেষ্টা করে নয়
+    tls()?;
     let given = var("DATABASE_URL");
     if given.is_empty() {
         return Ok(Vec::new()); // কারণটা config.rs জানায়

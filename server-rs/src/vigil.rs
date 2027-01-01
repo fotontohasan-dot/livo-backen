@@ -20,7 +20,7 @@ async fn list(pool: &Arc<Db>, sql: &str, args: &Args<'_>) -> Result<Vec<Value>, 
     rows(&**pool.get().await.ok_or_else(lost)?, sql, args).await.ok_or_else(lost)
 }
 /// ৬ ঘণ্টার মধ্যে জানানো হয়নি এমনগুলো
-async fn fresh(pool: &Arc<Db>, keys: Vec<String>) -> Result<Vec<String>, String> {
+pub async fn fresh(pool: &Arc<Db>, keys: Vec<String>) -> Result<Vec<String>, String> {
     if keys.is_empty() {
         return Ok(keys);
     }
@@ -30,7 +30,7 @@ async fn fresh(pool: &Arc<Db>, keys: Vec<String>) -> Result<Vec<String>, String>
 }
 
 /// বারবার ভুল লগইন: (অ্যাডমিনের, মোট)
-async fn logins(pool: &Arc<Db>) -> Result<(i64, i64), String> {
+pub async fn logins(pool: &Arc<Db>) -> Result<(i64, i64), String> {
     let since = "created_at > NOW() - make_interval(mins => $1)";
     let one = list(
         pool,
@@ -58,7 +58,7 @@ async fn logins(pool: &Arc<Db>) -> Result<(i64, i64), String> {
 }
 
 /// কী, শিরোনাম, অন্তত কতটা হলে অস্বাভাবিক
-const ACTIVITY: [(&str, &str, i64); 5] = [("register", "রেজিস্ট্রেশন", 20), ("reset", "পাসওয়ার্ড রিসেট", 10), ("deposit", "ডিপোজিট অনুরোধ", 30), ("withdraw", "উইথড্র অনুরোধ", 20), ("scanner", "ফায়ারওয়ালে নতুন ব্লক", 5)];
+const ACTIVITY: [(&str, &str, i64); 6] = [("admin", "অ্যাডমিনের ঝুঁকির কাজ", 30), ("register", "রেজিস্ট্রেশন", 20), ("reset", "পাসওয়ার্ড রিসেট", 10), ("deposit", "ডিপোজিট অনুরোধ", 30), ("withdraw", "উইথড্র অনুরোধ", 20), ("scanner", "ফায়ারওয়ালে নতুন ব্লক", 5)];
 /// আগের ২৪ ঘণ্টার গড়ের ৫ গুণ আর ন্যূনতম সংখ্যার বেশি হলে
 async fn activity(pool: &Arc<Db>) -> Result<Vec<&'static str>, String> {
     let found = list(
@@ -67,6 +67,7 @@ async fn activity(pool: &Arc<Db>) -> Result<Vec<&'static str>, String> {
            FROM (SELECT 'register' AS kind, created_at AS t FROM users
                  UNION ALL SELECT 'reset', created_at FROM audit_logs WHERE action = 'PASSWORD_RESET_COMPLETED'
                  UNION ALL SELECT type, created_at FROM payment_requests WHERE type IN ('deposit', 'withdraw')
+                 UNION ALL SELECT 'admin', created_at FROM audit_logs WHERE actor_type = 'admin' AND risk_level IN ('high', 'critical')
                  UNION ALL SELECT 'scanner', updated_at FROM firewall_bans) x
           WHERE t > NOW() - INTERVAL '24 hours' GROUP BY kind",
         &[&MINUTES],
@@ -126,7 +127,7 @@ async fn balances(pool: &Arc<Db>) -> Result<Option<Option<i64>>, String> {
         wire::audit(pool, "SYSTEM", "BALANCE_LEDGER_MISMATCH", "financial", true, "critical", &json!({ "total": total, "users": users })).await;
         let mut fields = vec![("কতজন ইউজার".to_string(), total.to_string())];
         fields.extend(moved.iter().map(|r| (format!("ইউজার #{}", r["id"]), format!("{}{} টাকা", if num(&r["moved"]) > 0.0 { "+" } else { "" }, js::num_str(num(&r["moved"]))))));
-        Event { icon: "🚨", title: "ব্যালেন্স ও লেজার মিলছে না", fields, ..Event::default() }.send(pool).await.ok();
+        Event { icon: "🚨", title: "ব্যালেন্স ও লেজার মিলছে না", fields, level: "critical", ..Event::default() }.send(pool).await.ok();
     }
     Ok(Some(Some(total)))
 }
@@ -189,7 +190,7 @@ async fn access(pool: &Arc<Db>) -> Result<bool, String> {
             fields.push(("নতুন ইউজার সরাসরি যুক্ত".into(), direct.join(", ")));
         }
         fields.push(("করণীয়".into(), "ডিপ্লয় বা নিজের কাজ না হলে docs/INCIDENT_PLAN.md দেখুন।".into()));
-        Event { title: "ডাটাবেসের অনুমতি বা সংযোগে বদল", fields, ..Event::default() }.send(pool).await.ok();
+        Event { title: "ডাটাবেসের অনুমতি বা সংযোগে বদল", fields, level: "high", ..Event::default() }.send(pool).await.ok();
     }
     if before.is_null() || found {
         let db = pool.get().await.ok_or_else(lost)?;
@@ -198,7 +199,37 @@ async fn access(pool: &Arc<Db>) -> Result<bool, String> {
     Ok(found)
 }
 
+/// ডাটাবেসের চাপ: সংযোগ সীমার কাছে, বা একটা ক্যোয়ারি মিনিটের বেশি চলছে
+async fn strain(pool: &Arc<Db>) -> Result<(), String> {
+    let r = list(pool, "SELECT COUNT(*)::int AS used, current_setting('max_connections')::int AS most, COALESCE(MAX(EXTRACT(EPOCH FROM NOW() - query_start)) FILTER (WHERE state = 'active' AND pid <> pg_backend_pid() AND backend_type = 'client backend'), 0)::int AS longest FROM pg_stat_activity", &[]).await?;
+    let (used, most, longest) = (int(&r[0]["used"]), int(&r[0]["most"]), int(&r[0]["longest"]));
+    if (used * 100 < most * 80 && longest < 60) || fresh(pool, vec!["db:strain".into()]).await?.is_empty() {
+        return Ok(());
+    }
+    let fields = vec![("সংযোগ".into(), format!("{most}-এর মধ্যে {used}")), ("সবচেয়ে লম্বা ক্যোয়ারি".into(), format!("{longest} সেকেন্ড"))];
+    Event { icon: "🚨", title: "ডাটাবেসে অস্বাভাবিক চাপ", fields, ..Event::default() }.send(pool).await.ok();
+    Ok(())
+}
+/// নিয়মিত ব্যাকআপ চালু থাকলে শেষ সফলটা সময়মতো হয়েছে কি না। কাজটা চুপচাপ বন্ধ হয়ে গেলে ব্যর্থতার বার্তাও আসে না
+async fn backups(pool: &Arc<Db>) -> Result<(), String> {
+    let hours = std::env::var("BACKUP_SCHEDULE_HOURS").ok().and_then(|v| v.trim().parse::<f64>().ok()).unwrap_or(24.0);
+    // এইমাত্র চালু হলে প্রথমটা নেওয়ার সময় দেওয়া
+    if hours <= 0.0 || crate::watch::STARTED.elapsed().as_secs() < 3600 {
+        return Ok(());
+    }
+    let r = list(pool, "SELECT (EXTRACT(EPOCH FROM NOW() - MAX(created_at)) / 3600)::float8 AS age FROM backup_history WHERE type = 'database' AND status = 'completed'", &[]).await?;
+    let age = r[0]["age"].as_f64();
+    if age.is_some_and(|a| a < hours * 1.5) || fresh(pool, vec!["backup:late".into()]).await?.is_empty() {
+        return Ok(());
+    }
+    let fields = vec![("শেষ সফল ব্যাকআপ".into(), age.map_or("একটাও নেই".into(), |a| format!("{} ঘণ্টা আগে", a.round())))];
+    Event { icon: "🚨", title: "ব্যাকআপ সময়মতো হয়নি", fields, level: "critical", ..Event::default() }.send(pool).await.ok();
+    Ok(())
+}
+
 pub async fn security(pool: &Arc<Db>) -> Result<String, String> {
+    strain(pool).await?;
+    backups(pool).await?;
     let (admin, total) = logins(pool).await?;
     let seen = activity(pool).await?;
     let book = match balances(pool).await? {
@@ -233,7 +264,7 @@ pub async fn health(pool: &Arc<Db>) -> Result<String, String> {
     if bad.is_empty() {
         return Ok("Overall: warning".into());
     }
-    wire::send(pool, Letter { text: format!("🚨 <b>System Health: ERROR</b>\nসমস্যাযুক্ত সার্ভিস: {}", bad.join(", ")), kind: "system", preview: true, ..Letter::default() }).await.ok();
+    wire::send(pool, Letter { text: format!("🚨 <b>System Health: ERROR</b>\nসমস্যাযুক্ত সার্ভিস: {}", bad.join(", ")), kind: "system", preview: true, level: "critical", ..Letter::default() }).await.ok();
     Ok("Overall: error".into())
 }
 

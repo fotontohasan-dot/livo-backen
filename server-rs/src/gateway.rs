@@ -4,7 +4,7 @@
 //! টাকা দেওয়া শুরু (payments.rs Pay::Gateway) ও ব্রাউজারের ফেরাও এখানে। None = কিছুই হয়নি, কারণটা turned.rs জানায়।
 use http_body_util::{BodyExt, Limited};
 use hyper::http::request::Parts;
-use hyper::{Request, Response};
+use hyper::{Request, Response, StatusCode};
 use hyper_util::rt::TokioIo;
 use rustls::pki_types::ServerName;
 use rustls::{ClientConfig, RootCertStore};
@@ -187,7 +187,7 @@ impl Reads {
         let work = async {
             let Some(tran) = text("tran_id") else { return Some(None) };
             let find = "SELECT id, amount::text FROM payment_requests WHERE gateway_tran_id = $1 AND type = 'deposit' AND status = 'pending'";
-            let Some(r) = self.db.get().await?.query_opt(find, &[&tran]).await.noted()? else { return Some(None) };
+            let Some(r) = self.money.get().await?.query_opt(find, &[&tran]).await.noted()? else { return Some(None) };
             let (id, amount): (i32, String) = (r.try_get(0).noted()?, r.try_get(1).noted()?);
             let val = text("val_id")?;
             let v = self.store.as_ref()?.validate(val).await?;
@@ -195,7 +195,7 @@ impl Reads {
             if verdict == Verdict::Unsure {
                 return Some(None);
             }
-            let mut db = self.db.get().await?;
+            let mut db = self.money.get().await?;
             let tx = db.transaction().await.noted()?;
             let desk = Desk { tx: &tx, tz: &self.business_tz };
             let Some(a) = desk.locked(id).await? else { return Some(None) };
@@ -262,9 +262,14 @@ impl Reads {
         let says = self.texts.get(crate::session::is_english(session.as_ref(), h))?;
         let accept = h.get("accept").and_then(|v| v.to_str().ok()).unwrap_or("");
         let user = session.as_ref().and_then(|s| s.user.as_ref()).map(|u| u.id);
-        let quota = match user {
-            Some(id) => (&USER, self.general.hit(Who::User(id), &USER)?),
-            None => (&GUEST, self.general.hit(Who::ip(ip), &GUEST)?),
+        let (who, limit) = user.map_or_else(|| (Who::ip(ip), &GUEST), |id| (Who::User(id), &USER));
+        // বাকি সব পথে turned.rs ৪২৯ দেয়, এই ঠিকানাগুলো সে ধরে না
+        let quota = match self.general.count(who, limit)? {
+            Ok(q) => (limit, q),
+            Err(reset) => {
+                let r = Reply { status: StatusCode::TOO_MANY_REQUESTS, content_type: "text/html; charset=utf-8", ..Reply::json("Too many requests, please try again later.".into()) };
+                return Some((self.reply(h, r, crate::assets::accepted(h).flatten(), None, (limit, (0, reset)))?, None));
+            }
         };
         let mut told = None;
         let (deposit, history) = ("/payment/deposit", "/payment/history");

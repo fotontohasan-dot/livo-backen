@@ -786,7 +786,7 @@ impl Reads {
             return if std::env::var("WALLET_IP_DENY_STATUS").is_ok_and(|v| v.trim() == "404") { nothing(404) } else { with(reply("application/json; charset=utf-8", json!({ "success": false, "error": "FORBIDDEN" }).to_string()), 403) };
         }
         let json = |v: &Value| with(reply("application/json; charset=utf-8", v.to_string()), 200);
-        let mut db = self.db.get().await;
+        let mut db = self.money.get().await;
         let (v, log, alert) = match door {
             Door::Scorpio => return self.scorpio(db, req, body, ip).await.unwrap_or_else(|closed| if closed { nothing(404) } else { json(&json!({ "statusCode": "ERR_UNKNOWN" })) }),
             Door::Live(named) => {

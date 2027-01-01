@@ -254,6 +254,7 @@ impl Side {
             .await;
         }
         if new {
+            crate::sentinel::entered(&self.pool, user, &f.ip, &d.name()).await;
             self.admin_log(None, "SYSTEM", "NEW_DEVICE_LOGIN", &format!("ইউজার #{user} — নতুন ডিভাইস থেকে লগইন: {} — IP {} — {at}", d.name(), f.ip), None).await;
             let u = self.row("SELECT email, username FROM users WHERE id = $1", &[&user]).await.unwrap_or_default();
             if !text(&u, "email").is_empty() {
@@ -429,7 +430,7 @@ impl Side {
         let who = admin.as_i64().map(|n| n as i32);
         let event = |e: &Value| {
             let fields = e["fields"].as_array().into_iter().flatten().map(|f| (js::string(&f[0]), if f[1].is_null() { String::new() } else { js::string(&f[1]) })).collect::<Vec<_>>();
-            Event { icon: text(e, "icon"), title: text(e, "title"), fields, who: who.map(|id| (name, id)), ip: &f.ip }.text()
+            Event { icon: text(e, "icon"), title: text(e, "title"), fields, who: who.map(|id| (name, id)), ip: &f.ip, ..Event::default() }.text()
         };
         let mut left = Vec::new();
         for j in b["jobs"].as_array().into_iter().flatten() {
@@ -458,7 +459,11 @@ impl Side {
                 "audit" | "quiet" => {
                     let e = Entry { side: "admin", id: who, name, action: text(v, "action"), category: text(v, "category"), failed: v["status"] == "failure", risk: Some(text(v, "riskLevel")).filter(|r| !r.is_empty()).unwrap_or("low"), details: if v["details"].is_null() { json!({}) } else { v["details"].clone() } };
                     if j[0] == "audit" {
+                        let wrong = matches!(e.action, "ADMIN_LOGIN_FAILED" | "ADMIN_2FA_FAILED" | "ADMIN_2FA_STEPUP_FAILED");
                         self.audit(f, e).await;
+                        if wrong {
+                            crate::sentinel::soon(&self.pool);
+                        }
                     } else {
                         self.run("INSERT INTO audit_logs (actor_type, actor_id, actor_username, action, category, status, risk_level, details) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)", &[&e.side, &e.id, &e.name, &e.action, &e.category, &if e.failed { "failure" } else { "success" }, &e.risk, &crate::redact::details(&e.details)]).await;
                     }
