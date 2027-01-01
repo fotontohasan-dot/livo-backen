@@ -1529,7 +1529,7 @@ pub(crate) fn render(root: &Path, name: &str, l: &Value, lang: &str, stamp: &str
         }
         "index" => {
             let en = get(&l, "lang").as_str() == Some("en");
-            let casino = get(&l, "casino").clone();
+            let casino = get(&l, "casino");
             let casino = &casino;
             let filter = get(casino, "filters").clone();
             let filter = &filter;

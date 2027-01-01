@@ -33,6 +33,7 @@ mod feed;
 mod leaf;
 mod machine;
 mod rescue;
+mod sentinel;
 mod sentry;
 mod moves;
 mod news;
@@ -171,6 +172,7 @@ impl App {
             r.headers_mut().entry(hyper::header::CACHE_CONTROL).or_insert(hyper::header::HeaderValue::from_static("no-store"));
         }
         machine::seen(&method, &path, r.status().as_u16(), at.elapsed());
+        sentinel::seen(&self.reads.jobs, session::visit().actor(), ip, &path, r.status().as_u16());
         let origin = session::visit().origin.lock().ok().and_then(|o| o.clone());
         match origin {
             Some(o) => share(r, o, &reads.origins),
@@ -202,6 +204,9 @@ impl App {
             if let Some(r) = guard::redirect302("/forgot-password") {
                 return r;
             }
+        }
+        if reads.sessions.sid(req.headers()).is_some_and(|sid| sentinel::held(&sid, req.uri().path())) {
+            return shield::empty(StatusCode::TOO_MANY_REQUESTS, false);
         }
         // ডাটাবেসের লাইন অনেক লম্বা হলে নতুনরা আর দাঁড়ায় না: সাথে সাথে "একটু পরে", নইলে সবার পাতা ধীর হয়ে সাইট আটকে যেত।
         // টাকার কলব্যাক এখানে কখনো ফেরানো হয় না (SMS ও গেমের ওয়ালেট ওপরেই চলে গেছে)

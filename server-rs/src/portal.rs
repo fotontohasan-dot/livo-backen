@@ -124,7 +124,7 @@ impl<'a> Caller<'a> {
             "communityLinks": self.reads.community, "currentPath": self.path, "canonicalPath": self.path, "currentPage": self.path.split('/').find(|p| !p.is_empty())?, "activeAnnouncements": notices, "$features": self.features, "csrfToken": token
         });
         data.as_object_mut()?.extend(own.as_object()?.clone());
-        let html = self.reads.renderer.page(view, &data, self.english, self.say.stamp()).await?;
+        let html = self.reads.renderer.page(view, data, self.english, self.say.stamp()).await?;
         let csp = policies(&nonce, &self.reads.images.get(db).await?, self.host, self.reads.production);
         if self.open.is_none() {
             let session = self.reads.sessions.guest(db, Some(&token), &json!({})).await?;

@@ -29,7 +29,8 @@ fn text<'a>(v: &'a Value, k: &str) -> &'a str {
 
 /// নতুন কাজ; না ঢুকলে false
 pub async fn add(db: &Arc<Db>, kind: &str, payload: &Value, delay: i32) -> bool {
-    let most = env("QUEUE_MAX_ATTEMPTS", 3) as i32;
+    // সতর্কবার্তা ১০ মিনিট ধরে চেষ্টা হয়
+    let most = if kind == "alert" { 6 } else { env("QUEUE_MAX_ATTEMPTS", 3) as i32 };
     let put = async { db.get().await?.execute("INSERT INTO job_queue (type, payload, max_attempts, available_at) VALUES ($1, $2, $3, NOW() + make_interval(secs => $4))", &[&kind, payload, &most, &f64::from(delay)]).await.noted() };
     put.await.is_some()
 }
@@ -103,6 +104,7 @@ async fn work(db: &Arc<Db>, tz: &str, job: &Value) -> Result<(), String> {
     let one = |k: &str| p[k].as_i64().map(|n| n as i32);
     let words = |k: &str| (!p[k].is_null()).then(|| js::string(&p[k]));
     match kind {
+        "alert" => wire::retry(db, p, job["attempts"].as_i64().unwrap_or(0)).await,
         "email" => crate::mail::deliver(db, tz, p).await,
         "fraud_scan" => crate::fraud::scan(db, p).await,
         "notification" => {

@@ -23,21 +23,19 @@
 8. **শেষ পরীক্ষা:** Render → web সার্ভিস → অ্যাডমিন → **সিকিউরিটি স্ট্যাটাস**। বাকি থাকা সেটিংয়ের শুধু নাম দেখায়। একই তালিকা অ্যাডমিন → সিকিউরিটি স্ট্যাটাসের ওপরে থাকে।
    মোবাইল ডেটা থেকে `https://<সার্ভিস>.onrender.com` খুলে 403 বা বন্ধ পাতা আসে কি না দেখুন।
 
-## অ্যাডমিন ডোমেইন (adminbet.tech)
+## বসানো অবস্থা (১ জানুয়ারি ২০২৭)
 
-১ জানুয়ারি ২০২৭-এ পড়া অবস্থা: SSL **Full**, minimum TLS **1.0**, Always Use HTTPS **বন্ধ**, WAF custom rule ও rate limit **একটাও নেই**।
-একবারে একটা বদলান, প্রতিবার অ্যাডমিনে লগইন দেখুন। উপরে সাইট বাছার সময় **adminbet.tech** নিন।
+| সেটিং | bet420.net | adminbet.tech | আগে ছিল |
+|---|---|---|---|
+| SSL | Full (strict) | Full (strict) | adminbet.tech: Full |
+| Minimum TLS | 1.2 | 1.2 | দুটোতেই 1.0 |
+| Always Use HTTPS | চালু | চালু | দুটোতেই বন্ধ |
+| Custom rule `scanner` (Block): `/.env`, `/.git/`, `/wp-…`, `.php` | আছে | আছে | ছিল না |
+| Rate limit | `login-limit` (১০ সেকেন্ডে ২০) | `admin-login` (১০ সেকেন্ডে ১০) | adminbet.tech: ছিল না |
+| `x-origin-verify` (origin সুরক্ষা) | আছে | আছে | একই |
 
-1. **SSL/TLS → Overview → Full (strict)**। 526 এলে সাথে সাথে **Full**-এ ফিরুন।
-2. **SSL/TLS → Edge Certificates**: Minimum TLS Version **1.2**; Always Use HTTPS **On**। bet420.net-এও এই দুটো বাকি।
-3. **Security → Security rules → Create rule → Rate limiting rule**, নাম `admin-login`:
-   - Expression: `(http.request.uri.path eq "/admin/login")`
-   - ১০ সেকেন্ডে **10**টা, গোনা IP ধরে, কাজ **Block**, ১০ সেকেন্ড। ফ্রি প্ল্যানে নিয়ম একটাই।
-   - এটা সার্ভারের বোঝা কমায়। পাসওয়ার্ড আন্দাজ ঠেকায় সার্ভারের নিজের সীমা (ডাটাবেসে হুবহু গোনা)।
-4. **Custom rule**, নাম `scanner`, কাজ **Block**:
-   `(http.request.uri.path contains "/.env") or (http.request.uri.path contains "/.git") or (starts_with(http.request.uri.path, "/wp-")) or (ends_with(http.request.uri.path, ".php"))`
-   `ends_with` প্ল্যানে না নিলে শেষ অংশটা বাদ দিন।
-5. **Access (ইচ্ছামতো):** অ্যাডমিন পাতার আগে Cloudflare-এর নিজের লগইন বসায়, অর্থাৎ অ্যাডমিনদের জন্য **আরেকটা ধাপ**। মালিক চাইলে তবেই।
-   - Zero Trust → Access → Applications → Self-hosted, ডোমেইন `adminbet.tech`; Policy **Allow**, শুধু অ্যাডমিনদের ইমেইল।
-   - সাথে `/health` ও `/ready`-এর জন্য আলাদা application, policy **Bypass**; নইলে `uptime.yml` সাইট বন্ধ ভাববে।
-   - আটকে গেলে application মুছলেই আগের অবস্থা।
+ফেরাতে: 526 এলে SSL → **Full**; কেউ আটকালে নিয়মটা Disable।
+
+**Access (ইচ্ছামতো, বসানো নয়):** অ্যাডমিন পাতার আগে Cloudflare-এর নিজের লগইন, অর্থাৎ অ্যাডমিনদের জন্য আরেকটা ধাপ। মালিক চাইলে:
+- Zero Trust → Access → Applications → Self-hosted, ডোমেইন `adminbet.tech`; Policy **Allow**, শুধু অ্যাডমিনদের ইমেইল।
+- `/health` ও `/ready`-এর আলাদা application, policy **Bypass**; নইলে `uptime.yml` সাইট বন্ধ ভাববে। আটকে গেলে application মুছলেই আগের অবস্থা।

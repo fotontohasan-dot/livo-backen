@@ -254,6 +254,7 @@ impl Side {
             .await;
         }
         if new {
+            crate::sentinel::entered(&self.pool, user, &f.ip, &d.name()).await;
             self.admin_log(None, "SYSTEM", "NEW_DEVICE_LOGIN", &format!("ইউজার #{user} — নতুন ডিভাইস থেকে লগইন: {} — IP {} — {at}", d.name(), f.ip), None).await;
             let u = self.row("SELECT email, username FROM users WHERE id = $1", &[&user]).await.unwrap_or_default();
             if !text(&u, "email").is_empty() {
@@ -429,7 +430,7 @@ impl Side {
         let who = admin.as_i64().map(|n| n as i32);
         let event = |e: &Value| {
             let fields = e["fields"].as_array().into_iter().flatten().map(|f| (js::string(&f[0]), if f[1].is_null() { String::new() } else { js::string(&f[1]) })).collect::<Vec<_>>();
-            Event { icon: text(e, "icon"), title: text(e, "title"), fields, who: who.map(|id| (name, id)), ip: &f.ip }.text()
+            Event { icon: text(e, "icon"), title: text(e, "title"), fields, who: who.map(|id| (name, id)), ip: &f.ip, ..Event::default() }.text()
         };
         let mut left = Vec::new();
         for j in b["jobs"].as_array().into_iter().flatten() {

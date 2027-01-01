@@ -1503,6 +1503,9 @@ impl Reads {
             let own = l.system.is_none();
             crate::panel::log(&db, own.then_some(user.id), l.system.as_deref().unwrap_or(name), l.action, &l.details, (own && !l.far).then(|| ip.to_string()).as_deref(), l.only).await;
         }
+        if done.log.iter().any(|l| l.action == "PERMISSION_ESCALATION_BLOCKED") {
+            crate::sentinel::denied(&self.jobs, user.id, name, ip);
+        }
         if d.name.starts_with("ip-") {
             crate::shield::reload();
         }

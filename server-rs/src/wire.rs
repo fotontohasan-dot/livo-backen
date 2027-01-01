@@ -64,9 +64,53 @@ pub struct Letter<'a> {
     pub kind: &'a str,
     pub buttons: Value,
     pub preview: bool,
+    /// নিরাপত্তা ও সিস্টেমের খবরে: medium, high, critical। খালি = 🚨 থাকলে high, নইলে medium
+    pub level: &'a str,
 }
-/// Ok = গেছে; Err = কেন যায়নি (services/telegramNotify.js reason)
-pub async fn send(db: &Arc<Db>, l: Letter<'_>) -> Result<(), &'static str> {
+/// Ok = গেছে; Err = কেন যায়নি (services/telegramNotify.js reason)।
+/// নিরাপত্তা ও সিস্টেমের খবরে গুরুত্ব, সময় ও ঘটনার নম্বর বসে, খাতায় ওঠে, আর না গেলে কিউ আবার পাঠায়
+pub async fn send(db: &Arc<Db>, mut l: Letter<'_>) -> Result<(), &'static str> {
+    if !matches!(l.kind, "security" | "system") {
+        return put(db, l).await;
+    }
+    let level = if matches!(l.level, "medium" | "high" | "critical") { l.level } else if l.text.starts_with("🚨") { "high" } else { "medium" };
+    let code = format!("SEC-{}", crate::accounts::random_hex(4).unwrap_or_default().to_uppercase());
+    let title = l.text.lines().next().unwrap_or("").replace("<b>", "").replace("</b>", "");
+    let time = if l.text.contains("সময়: ") { String::new() } else { format!("\nসময়: {}", now_iso()) };
+    l.text += &format!("\n{time}\nগুরুত্ব: {} · ঘটনা: <code>{code}</code>", match level { "critical" => "🔴 Critical", "medium" => "🟡 Medium", _ => "🟠 High" });
+    let again = json!({ "text": l.text, "kind": l.kind, "ref": code, "title": title, "level": level });
+    let out = put(db, l).await;
+    let failed = matches!(out, Err("api_error" | "network_error"));
+    if out.is_ok() || failed {
+        audit(db, "alerts", "SECURITY_ALERT", "security", failed, level, &json!({ "ref": code, "title": title, "delivered": !failed, "why": out.err() })).await;
+    }
+    if failed && !crate::queue::add(db, "alert", &again, 30).await {
+        eprintln!("❌ সতর্কবার্তা পাঠানো গেল না, কিউতেও উঠল না: {code}");
+    }
+    out
+}
+/// কিউ থেকে আবার পাঠানো; tries = এটা কততম চেষ্টা। Telegram বারবার না নিলে সুপার অ্যাডমিনের ইমেইলে
+pub async fn retry(db: &Arc<Db>, p: &Value, tries: i64) -> Result<(), String> {
+    let text = |k: &str| p[k].as_str().unwrap_or("").to_string();
+    let (kind, code) = (text("kind"), text("ref"));
+    let sent = match put(db, Letter { text: text("text"), kind: &kind, ..Letter::default() }).await {
+        Err(why) if tries >= 2 => match mail(db, &text("title"), &text("text")).await {
+            Ok(()) => Ok("email"),
+            Err(e) => Err(format!("Telegram: {why}; email: {e}")),
+        },
+        r => r.map(|()| "telegram").map_err(String::from),
+    };
+    if let Ok(way) = sent {
+        audit(db, "alerts", "SECURITY_ALERT_DELIVERED_LATE", "security", false, "low", &json!({ "ref": code, "via": way })).await;
+    }
+    sent.map(|_| ())
+}
+async fn mail(db: &Arc<Db>, title: &str, text: &str) -> Result<(), String> {
+    let ask = async { first(&**db.get().await?, "SELECT email FROM users WHERE role = 'admin' AND role_key = 'super_admin' AND email LIKE '%@%' AND deleted_at IS NULL ORDER BY id LIMIT 1", &[]).await };
+    let to = ask.await.unwrap_or_default()["email"].as_str().map(String::from).ok_or("সুপার অ্যাডমিনের ইমেইল নেই")?;
+    crate::mail::out(db, &to, &format!("নিরাপত্তা: {title}"), &text.replace('\n', "<br>")).await
+}
+async fn put(db: &Arc<Db>, l: Letter<'_>) -> Result<(), &'static str> {
     let bot = Bot::read(db).await.ok_or("config_error")?;
     if let Some(why) = bot.silent(l.kind) {
         return Err(why);
@@ -89,6 +133,27 @@ pub async fn send(db: &Arc<Db>, l: Letter<'_>) -> Result<(), &'static str> {
             eprintln!("[telegram] {}", f.text);
             Err("network_error")
         }
+    }
+}
+/// ফাইল মালিকের চ্যাটে। বিষয়বস্তু আগেই এনক্রিপ্ট করা হতে হবে
+pub async fn file(db: &Arc<Db>, name: &str, bytes: &[u8], caption: &str) -> Result<(), String> {
+    let bot = Bot::read(db).await.ok_or("config_error")?;
+    let (Some(token), Some(chat), true) = (&bot.token, &bot.chat, bot.on) else { return Err("not_configured".into()) };
+    let line = format!("livo{}", crate::accounts::random_hex(12).ok_or("random")?);
+    let mut body = Vec::with_capacity(bytes.len() + 1024);
+    for (k, v) in [("chat_id", chat.as_str()), ("caption", caption)] {
+        body.extend_from_slice(format!("--{line}\r\nContent-Disposition: form-data; name=\"{k}\"\r\n\r\n{v}\r\n").as_bytes());
+    }
+    body.extend_from_slice(format!("--{line}\r\nContent-Disposition: form-data; name=\"document\"; filename=\"{name}\"\r\nContent-Type: application/octet-stream\r\n\r\n").as_bytes());
+    body.extend_from_slice(bytes);
+    body.extend_from_slice(format!("\r\n--{line}--\r\n").as_bytes());
+    let host = crate::web::fake("TELEGRAM_FAKE_PORT").map_or_else(|| "https://api.telegram.org".into(), |p| format!("http://127.0.0.1:{p}"));
+    let c = Call { method: "POST", url: format!("{host}/bot{token}/sendDocument"), headers: vec![("content-type", format!("multipart/form-data; boundary={line}"))], body: None };
+    match tokio::time::timeout(Duration::from_secs(300), c.send_bytes(None, body.into())).await {
+        Ok(Ok((200, _))) => Ok(()),
+        Ok(Ok((s, _))) => Err(format!("Telegram {s}")),
+        // ঠিকানায় টোকেন থাকে, তাই ভুলের লেখা বাইরে যায় না
+        _ => Err("network_error".into()),
     }
 }
 /// না গেলেও কাজ আটকায় না
@@ -151,7 +216,7 @@ pub async fn ask(db: &Arc<Db>, id: i32, note: &str) -> Result<(), &'static str> 
     let kind = row["type"].as_str().filter(|k| ["deposit", "withdraw"].contains(k));
     let (Some(kind), true) = (kind, row["status"] == "pending") else { return Err("not_pending") };
     let (text, buttons) = request(&row, note);
-    send(db, Letter { text, kind, buttons, preview: true }).await
+    send(db, Letter { text, kind, buttons, preview: true, ..Letter::default() }).await
 }
 
 /// সাপোর্টে ইউজারের বার্তা মালিকের কাছে (telegramNotifications.js sendSupportText); lines আগেই html() করা।
@@ -174,6 +239,7 @@ pub struct Event<'a> {
     /// (নাম, id)
     pub who: Option<(&'a str, i32)>,
     pub ip: &'a str,
+    pub level: &'a str,
 }
 pub fn now_iso() -> String {
     crate::admin::js_date(crate::session::now_ms() as i64)
@@ -192,7 +258,7 @@ impl Event<'_> {
         l.join("\n")
     }
     pub async fn send(&self, db: &Arc<Db>) -> Result<(), &'static str> {
-        send(db, Letter { text: self.text(), kind: "security", ..Letter::default() }).await
+        send(db, Letter { text: self.text(), kind: "security", level: self.level, ..Letter::default() }).await
     }
 }
 

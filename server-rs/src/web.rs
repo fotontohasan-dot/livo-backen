@@ -132,7 +132,11 @@ pub struct Call {
     pub body: Option<String>,
 }
 impl Call {
-    pub async fn send(self, proxy: Option<String>) -> Result<(u16, Vec<u8>), String> {
+    pub async fn send(mut self, proxy: Option<String>) -> Result<(u16, Vec<u8>), String> {
+        let body = self.body.take().unwrap_or_default().into();
+        self.send_bytes(proxy, body).await
+    }
+    pub async fn send_bytes(self, proxy: Option<String>, body: hyper::body::Bytes) -> Result<(u16, Vec<u8>), String> {
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
         let text = |e: std::io::Error| e.to_string();
         let to = Url::read(&self.url).ok_or("ঠিকানা")?;
@@ -184,7 +188,7 @@ impl Call {
         for (k, v) in &self.headers {
             req = req.header(*k, v);
         }
-        let req = req.body(full(self.body.unwrap_or_default())).map_err(|_| "ঠিকানা".to_string())?;
+        let req = req.body(full(body)).map_err(|_| "ঠিকানা".to_string())?;
         let res = send.send_request(req).await.map_err(|e| e.to_string())?;
         let status = res.status().as_u16();
         // গেমের তালিকা কয়েক মেগাবাইট হতে পারে

@@ -4365,7 +4365,7 @@ fn render_dt_batch(root: &Path, name: &str, l: &Value, lang: &str, stamp: &str,
                 let amt = js_num(tx.get("amount"));
                 let amt = if amt.is_nan() { 0.0 } else { amt };
                 let signed = if get(tx, "type").as_str() == Some("withdraw") { -amt.abs() } else { amt.abs() };
-                merged(tx, json!({"signed": signed}))
+                merged(tx, json!({"signed": signed})).into_owned()
             }).collect();
             let mut out = admin_layout(root, &l, lang, stamp, json!({"part": "open", "pageId": "transactions",
                 "title": t("ap5_all_transactions"), "active": "transactions"}));
@@ -6016,13 +6016,17 @@ fn wallet_logo(v: &Value) -> &'static str {
 }
 
 
-/// মূল locals-এর ওপর include-এর মান বসিয়ে
-fn merged(l: &Value, extra: Value) -> Value {
-    let mut inner = l.clone();
-    if let (Some(o), Some(e)) = (inner.as_object_mut(), extra.as_object()) {
-        for (k, v) in e { o.insert(k.clone(), v.clone()); }
+/// মূল locals-এর ওপর include-এর মান বসিয়ে। বাড়তি মান না থাকলে কপি নয়: হোমে শত শত গেমের তালিকা প্রতি include-এ কপি হতো
+fn merged(l: &Value, extra: Value) -> std::borrow::Cow<'_, Value> {
+    let Value::Object(extra) = extra else { return std::borrow::Cow::Borrowed(l) };
+    if extra.is_empty() && l.is_object() {
+        return std::borrow::Cow::Borrowed(l);
     }
-    inner
+    let mut inner = l.clone();
+    if let Some(o) = inner.as_object_mut() {
+        o.extend(extra);
+    }
+    std::borrow::Cow::Owned(inner)
 }
 /// admin-layout include
 fn admin_layout(root: &Path, l: &Value, lang: &str, stamp: &str, extra: Value) -> String {

@@ -5457,7 +5457,7 @@ pub(crate) fn render_night6(root: &Path, name: &str, l: &Value, lang: &str, stam
             let actions: Vec<_> = actions_all.into_iter().filter(|a| can(l,a.5) && js_num(Some(&a.0)) > 0.0).collect();
             let mut recent: Vec<Value> = Vec::new();
             for (key,dir) in [("recentDeposits","in"),("recentWithdrawals","out")] {
-                if let Some(a) = get(l,key).as_array() { for r in a { recent.push(merged(&json!({"_dir":dir}), r.clone())); } }
+                if let Some(a) = get(l,key).as_array() { for r in a { recent.push(merged(&json!({"_dir":dir}), r.clone()).into_owned()); } }
             }
             recent.sort_by(|a,c| date_ms(c.get("created_at")).cmp(&date_ms(a.get("created_at"))));
             recent.truncate(8);

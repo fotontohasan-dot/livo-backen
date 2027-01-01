@@ -306,6 +306,7 @@ impl Case<'_> {
         let missing = if key == "super_admin" { "super_admin ছাড়া অ্যাক্সেসের চেষ্টা:".to_string() } else { format!("প্রয়োজনীয় permission ছাড়া অ্যাক্সেসের চেষ্টা: {key}") };
         let details = format!("{missing} ({} {})", self.method, crate::redact::url(self.full));
         self.db.execute("INSERT INTO admin_logs (admin_id, admin_username, action_type, details, ip_address) VALUES ($1, $2, 'UNAUTHORIZED_ACCESS', $3, $4)", &[&id, &name, &details, &self.ip.to_string()]).await.noted();
+        crate::sentinel::denied(&self.r.jobs, id, &name, self.ip);
         Some(Err(if api || key != "super_admin" && self.full.starts_with("/payment/admin/") {
             End::Json(403, json!({ "success": false, "error": self.say.get(short) }))
         } else {
@@ -730,7 +731,7 @@ impl Reads {
                 data["siteName"] = "Bet420".into();
                 data["cspNonce"] = nonce.into();
                 data["assetVersion"] = self.asset_version.as_str().into();
-                page(n, self.renderer.page(view, &data, english, say.stamp()).await?, csp)
+                page(n, self.renderer.page(view, data, english, say.stamp()).await?, csp)
             }
         };
         let kept = if gone {

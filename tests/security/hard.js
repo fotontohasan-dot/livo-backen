@@ -194,6 +194,66 @@ async function exact() {
   }
   twin.kill('SIGTERM'); await twin.gone; await kit.unlimited();
 }
+// ---------- আক্রমণ চেনা, সাড়া ও সতর্কবার্তা; সব নকল Telegram-এ ----------
+async function watch() {
+  const box = []; let broken = false; const post = require('node:http').createServer((r, a) => { const c = []; r.on('data', (d) => c.push(d)); r.on('end', () => { const b = Buffer.concat(c); const doc = r.url.endsWith('/sendDocument'); if (!broken && (doc || r.url.endsWith('/sendMessage'))) box.push({ at: Date.now(), doc, raw: b, text: doc ? '' : JSON.parse(b).text }); a.writeHead(broken ? 500 : 200, { 'content-type': 'application/json' }); a.end(JSON.stringify({ ok: !broken, result: { message_id: box.length } })); }); });
+  await new Promise((r) => post.listen(0, '127.0.0.1', r)); setGate('open', false); server.kill('SIGTERM'); await server.gone; for (const t of ['rate_limits', 'firewall_bans', 'failed_login_attempts', 'job_queue', 'dead_letter_jobs', 'backup_history']) await kit.q(`DELETE FROM ${t}`);
+  const more = { NODE_ENV: 'development', TELEGRAM_FAKE_PORT: String(post.address().port), TELEGRAM_BOT_TOKEN: '1:hard', TELEGRAM_ADMIN_CHAT_ID: '5', TELEGRAM_WEBHOOK_SECRET: 'hard_hook', DISABLE_BACKGROUND_WORKER: 'false', FIREWALL_BAN_ENABLED: 'true', BACKUP_ENCRYPTION_KEY: 'hard-backup-key-hard-backup-key-0001', SETTINGS_ENCRYPTION_KEY: 'hard-settings-key-hard-settings-01', BACKUP_SCHEDULE_HOURS: '24', BACKUP_FIRST_AFTER_SECONDS: '5', BACKUP_TO_TELEGRAM: 'true' };
+  await boot(more); const begun = Date.now();
+  /** ms: শেষ অনুরোধ থেকে বার্তা পৌঁছাতে কতক্ষণ */
+  const wait = async (re, from, most = 25000) => { for (const end = Date.now() + most; Date.now() < end; await sleep(50)) { const m = box.find((b) => b.at >= from - 50 && re.test(b.text)); if (m) return { ms: Math.max(0, m.at - from), at: m.at, text: m.text }; } return { ms: -1, text: '' }; };
+  const PC = 'Mozilla/5.0 (Windows NT 10.0) Chrome/140.0'; const PHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Version/18.0 Mobile Safari/604.1';
+  const login = async (name, password, ip, ua = PC) => { const g = await kit.session({}); return kit.send('POST', '/login', { ip, cookie: g.cookie, headers: { 'user-agent': ua }, body: { _csrf: kit.CSRF, identifier: name, username: name, password } }); };
+  const open = async (cookie, p, ip = '203.0.113.200', ua = PC) => (await kit.send('GET', p, { cookie, ip, headers: { 'user-agent': ua } })).status;
+
+  // ১. স্বাভাবিক ব্যবহার আগে: এতে একটাও নিরাপত্তার বার্তা আসা চলবে না
+  const people = await Promise.all(Array.from({ length: 25 }, () => kit.newUser())); const from0 = Date.now(); const said = {};
+  await Promise.all(people.map(async (u, i) => { const ip = '203.0.113.77'; /* সবাই এক মোবাইল নেটের ঠিকানায় */ if (i % 3 === 0) await login(u.username, 'Bhul#Pass_1', ip); const r = await login(u.username, kit.PASSWORD, ip); said[`login ${r.status}`] = (said[`login ${r.status}`] || 0) + 1; for (const p of ['/', '/games', '/profile', '/matches/999999', '/news/1', '/payment/deposit', '/notifications', '/profile/api/balance']) { const s = await open(u.cookie, p, ip); said[s] = (said[s] || 0) + 1; } }));
+  await sleep(7000); const noise = box.filter((b) => b.at > from0 && /🚨/.test(b.text)); const bans = await kit.q('SELECT ip FROM firewall_bans');
+  ok('২৫ জন এক ঠিকানা থেকে স্বাভাবিক ব্যবহার করলে কেউ আটকায় না, সতর্কও নয়', !bans.length && !noise.length && !said[403], `${JSON.stringify(said)}${noise.map((n) => n.text).join('|')}`);
+
+  // ২. এক ঠিকানা থেকে অনেক অ্যাকাউন্টে আন্দাজ
+  const bad1 = '198.51.100.66'; let turned = 0; for (let i = 0; i < 60; i++) { const r = await login(`nei_${i}_${kit.id()}`, 'Bhul#Pass_1', bad1); if (r.status === 429) { turned++; if (turned > 5) break; } if (r.status === 403) break; } const t2 = Date.now(); const a2 = await wait(/আন্দাজে লগইন|বারবার ভুল লগইন/, t2 - 60000); await sleep(3000);
+  const tried = (await kit.q('SELECT COUNT(*)::int AS n FROM failed_login_attempts WHERE ip = $1', [bad1]))[0].n;
+  ok('এক ঠিকানা থেকে ৬০টা অ্যাকাউন্টে আন্দাজ: পাসওয়ার্ড দেখাই থামে, আর খবর আসে', a2.ms >= 0 && tried > 0 && tried <= 20, `পাসওয়ার্ড দেখা হয়েছে ${tried}টার, খবর ${a2.at - t2} ms`);
+  ok('তখনও অন্য ঠিকানা থেকে ঢোকা যায়', (await login(people[1].username, kit.PASSWORD, '203.0.113.78')).status === 302);
+  // ধীরে, সীমার নিচে থেকে বাড়ানো: নিশ্চিত আক্রমণ হলে ব্লক; একই ঠিকানায় আসল ইউজার থাকলে নয়
+  for (const [ip, real] of [['198.51.100.67', false], ['203.0.113.77', true]]) { await kit.q("INSERT INTO failed_login_attempts (identifier, ip) SELECT 'x' || i, $1 FROM generate_series(1, 22) i", [ip]); const t = Date.now(); await login(`nei_${kit.id()}`, 'Bhul#Pass_1', ip); await sleep(6000); const b = await kit.q('SELECT EXTRACT(EPOCH FROM until - NOW())::int AS s FROM firewall_bans WHERE ip = $1', [ip]); const s = await open('', '/login', ip); ok(real ? 'একই ঠিকানায় আসল ইউজার থাকলে ২০+ ভুলেও ব্লক নয়' : '২০+ আলাদা অ্যাকাউন্টে ভুল, একটাও সফল নয়: সাময়িক ব্লক', real ? !b.length && s === 200 : b.length === 1 && b[0].s > 1500 && b[0].s <= 1800 && s === 403, `${b.length ? `${b[0].s} সেকেন্ড` : 'ব্লক নেই'}, পাতা ${s}, খবর ${real ? '' : `${(await wait(/আন্দাজে লগইন/, t)).ms} ms`}`); }
+
+  // ৩. অ্যাকাউন্ট দখল
+  const v = await kit.newUser(); await kit.q("INSERT INTO failed_login_attempts (identifier, user_id, ip) SELECT $1, $2, '198.51.100.9' FROM generate_series(1, 6)", [v.username, v.id]); await kit.q("INSERT INTO login_logs (user_id, ip, device_signature) VALUES ($1, '203.0.113.5', 'onno')", [v.id]).catch(() => {});
+  let t = Date.now(); const r3 = await login(v.username, kit.PASSWORD, '198.51.100.9', PHONE); let m = await wait(/দখল হয়ে/, t); ok('অনেক ভুলের পরে নতুন যন্ত্রে সফল লগইন: খবর আসে, ইউজার আটকায় না', r3.status === 302 && m.ms >= 0 && m.text.includes(`#${v.id}`), `${m.ms} ms`);
+
+  // ৪. অন্যের তথ্য খোঁজা
+  const thief = await kit.newUser(); const calm = await kit.newUser(); let last = 0; t = Date.now(); let n = 0; for (; n < 60 && last !== 429; n++) last = await open(thief.cookie, `/tickets/checkout/T${1000 + n}`); m = await wait(/তথ্য খোঁজার/, t);
+  ok('নম্বর বদলে অন্যের তথ্য খোঁজা: খবর আসে ও নম্বরের পাতা থামে', last === 429 && n <= 41 && m.ms >= 0, `${n}টার পরে থেমেছে, প্রথম অনুরোধ থেকে খবর ${m.ms} ms`);
+  ok('তার বাকি সাইট চলে, অন্যরা কিছুই টের পায় না', await open(thief.cookie, '/profile') === 200 && await open(thief.cookie, '/payment/deposit') === 200 && await open(calm.cookie, '/tickets/checkout/T1') !== 429);
+
+  // ৫. অনুমতির বাইরের অ্যাডমিন
+  const key = `hr_${kit.id()}`; await kit.q("INSERT INTO roles (key, name, permissions) VALUES ($1, $1, '{\"users_view\":true}')", [key]); const clerk = await kit.newAdmin({ role_key: key, totp_enabled: true, totp_secret: kit.KEY }); const boss = await kit.newAdmin({ totp_enabled: true, totp_secret: kit.KEY }); t = Date.now(); for (let i = 0; i < 12; i++) { await open(clerk.cookie, '/admin/roles'); await sleep(60); } m = await wait(/সেশন বাতিল/, t);
+  ok('বারবার অনুমতির বাইরে গেলে সেই অ্যাডমিনের সেশন বাতিল', m.ms >= 0 && !(await kit.q('SELECT 1 FROM user_sessions WHERE sid = $1', [clerk.sid])).length && await open(boss.cookie, '/admin') === 200, `${m.ms} ms, সুপার অ্যাডমিন আগের মতো`);
+
+  // ৬. চুরি হওয়া অ্যাডমিন কুকি
+  ok('একই যন্ত্রে অ্যাডমিন বারবার ঢুকতে পারে, IP বদলালেও', await open(boss.cookie, '/admin', '203.0.113.9') === 200 && await open(boss.cookie, '/admin', '198.18.4.4') === 200); t = Date.now(); const stolen = await open(boss.cookie, '/admin', '198.51.100.80', PHONE); m = await wait(/অন্য যন্ত্র থেকে/, t);
+  ok('অন্য যন্ত্রে সেই কুকি চলে না, সেশন শেষ, খবর আসে', stolen === 302 && m.ms >= 0 && await open(boss.cookie, '/admin') === 302, `${m.ms} ms`);
+  const mine = await kit.newAdmin({ totp_enabled: true, totp_secret: kit.KEY }); const desktop = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Version/18.0 Safari/605.1.15'; ok('iPhone-এ "Request Desktop Site" দিলে বাদ পড়ে না', await open(mine.cookie, '/admin', undefined, PHONE) === 200 && await open(mine.cookie, '/admin', undefined, desktop) === 200);
+
+  // ৭. বার্তার ধরন, একই খবর বারবার নয়
+  const alarms = box.filter((b) => /🚨/.test(b.text)); const codes = new Set(alarms.map((b) => (/SEC-[0-9A-F]{8}/.exec(b.text) || [])[0])); ok('প্রতিটা সতর্কবার্তায় গুরুত্ব, সময় ও আলাদা ঘটনা-নম্বর', alarms.length > 4 && codes.size === alarms.length && !codes.has(undefined) && alarms.every((b) => /সময়: \d{4}-/.test(b.text) && /গুরুত্ব: (🔴|🟠|🟡)/.test(b.text)), `${alarms.length}টা`);
+  const one = [...codes][0]; ok('ঘটনা-নম্বর দিয়ে খাতায় পাওয়া যায়', (await kit.q("SELECT 1 FROM audit_logs WHERE action = 'SECURITY_ALERT' AND details::text LIKE $1", [`%${one}%`])).length === 1);
+  const twice = box.filter((b) => /তথ্য খোঁজার/.test(b.text)).length; ok('একই আক্রমণে বার্তার বন্যা হয় না', twice <= 2, `${n}টা অনুরোধে ${twice}টা বার্তা`);
+  const hidden = (await kit.q("SELECT string_agg(details::text, ' ') AS t FROM audit_logs")).map((r) => r.t || '').join(' '); ok('খাতায় পাসওয়ার্ড বা সেশনের মান নেই', ![kit.PASSWORD, 'Bhul#Pass_1', clerk.sid, boss.sid, '1:hard'].some((x) => hidden.includes(x)));
+
+  // ৮. Telegram না নিলে
+  broken = true; const clerk2 = await kit.newAdmin({ role_key: key, totp_enabled: true, totp_secret: kit.KEY }); for (let i = 0; i < 12; i++) { await open(clerk2.cookie, '/admin/roles'); await sleep(60); } await sleep(1500); const stuck = await kit.q("SELECT id FROM job_queue WHERE type = 'alert' AND status = 'pending'"); broken = false; await kit.q("UPDATE job_queue SET available_at = NOW() WHERE type = 'alert'"); t = Date.now(); m = await wait(new RegExp(`user_id: ${clerk2.id}\\b`), t, 90000);
+  ok('Telegram বন্ধ থাকলে বার্তা কিউতে থাকে, ফিরলে পৌঁছায়', stuck.length > 0 && m.ms >= 0, `জমা ${stuck.length}, ফেরার ${m.ms} ms পরে`);
+
+  // ৯. নিয়মিত ব্যাকআপ ও বাইরের কপি
+  for (const end = begun + 90000; Date.now() < end && !box.some((b) => b.doc); await sleep(500)); const doc = box.find((b) => b.doc); const rows = await kit.q("SELECT status, encrypted, size_bytes::int AS n, checksum FROM backup_history WHERE type = 'database' AND source = 'scheduled'");
+  const at = doc ? doc.raw.indexOf('application/octet-stream\r\n\r\n') + 28 : 0; const file = doc ? doc.raw.subarray(at, at + (rows[0] ? rows[0].n : 0)) : Buffer.alloc(0);
+  ok('নিয়মিত ব্যাকআপ হয়, যাচাই হয়, আর হুবহু এনক্রিপ্ট করা কপি বাইরে যায়', rows.length === 1 && rows[0].status === 'completed' && rows[0].encrypted && crypto.createHash('sha256').update(file).digest('hex') === rows[0].checksum && !file.includes('coin_transactions'), rows[0] ? `${rows[0].n} বাইট` : log.slice(-300));
+  post.close(); server.kill('SIGTERM'); await server.gone; for (const x of ['rate_limits', 'firewall_bans', 'failed_login_attempts']) await kit.q(`DELETE FROM ${x}`); await boot();
+}
 async function callbacks() {
   await kit.unlimited(); server.kill('SIGTERM'); await server.gone; await boot({ ...PAY_ENV, DISABLE_BACKGROUND_WORKER: 'false' }); await kit.q('UPDATE sms_settings SET max_per_deposit = 5000, max_user_day = 1000000, max_total_day = 100000000 WHERE id = 1'); await kit.q("INSERT INTO sms_formats (format_key, template_hash) VALUES ('bkash.receive', '82de8fbe302b1457') ON CONFLICT (format_key) DO UPDATE SET template_hash = EXCLUDED.template_hash");
   const safe = (c) => c.go().catch(() => ({ status: 0, body: '' })); const settle = async (c) => { let r; for (let i = 0; i < 40; i++) { r = await safe(c); if (c.took(r)) return r; await sleep(500); } return r; }; const ready = async () => { for (let i = 0; i < 80 && await status('/ready') !== 200; i++) await sleep(250); };
@@ -232,6 +292,6 @@ async function halt() {
 }
 (async () => {
   await new Promise((r) => door.listen(0, '127.0.0.1', r)); await boot(); const only = process.argv.slice(2);
-  for (const [name, f] of Object.entries({ http, crowd, slow, pages, fuzz, reset, limits, exact, callbacks, lag, memory, database, hashes, rights, halt, restart })) { if (only.length && !only.includes(name)) continue; if (name === 'restart' && !server.over) { server.kill('SIGTERM'); await server.gone; } console.log(`\n— ${name}`); try { await f(); } catch (e) { ok(name, false, e.stack); } }
+  for (const [name, f] of Object.entries({ http, crowd, slow, pages, fuzz, reset, limits, exact, watch, callbacks, lag, memory, database, hashes, rights, halt, restart })) { if (only.length && !only.includes(name)) continue; if (name === 'restart' && !server.over) { server.kill('SIGTERM'); await server.gone; } console.log(`\n— ${name}`); try { await f(); } catch (e) { ok(name, false, e.stack); } }
   if (!server.over) server.kill('SIGTERM'); await kit.pool.end(); for (const d of [HOME, BACKUPS]) fs.rmSync(d, { recursive: true, force: true }); console.log(`\nচাপ ও ভাঙা অবস্থা: ${good}টা ঠিক, ${bad}টা ভুল`); process.exit(bad ? 1 : 0);
 })().catch((e) => { console.error(e); if (server) server.kill('SIGKILL'); process.exit(1); });

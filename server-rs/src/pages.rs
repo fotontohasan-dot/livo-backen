@@ -784,7 +784,7 @@ impl Reads {
         if let Value::Object(own) = own {
             data.extend(own);
         }
-        let mut html = self.renderer.page(view, &Value::Object(data), english, say.stamp()).await?;
+        let mut html = self.renderer.page(view, Value::Object(data), english, say.stamp()).await?;
         let mut fresh = None;
         let mut patch = json!({});
         // Turnstile হলে অঙ্কের প্রশ্ন যেমন ছিল তেমনই

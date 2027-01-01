@@ -1179,7 +1179,7 @@ impl Reads {
             "$admin": { "boss": who.boss, "permissions": who.permissions, "path": path, "query": asked }
         });
         data.as_object_mut()?.extend(own.as_object()?.clone());
-        let html = self.renderer.page(view, &data, english, say.stamp()).await?;
+        let html = self.renderer.page(view, data, english, say.stamp()).await?;
         Some((html, policies(&nonce, &self.images.get(db).await?, host, self.production)))
     }
 

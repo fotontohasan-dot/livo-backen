@@ -162,6 +162,10 @@ pub fn report(ip: IpAddr, who: &Who, reason: &str, weight: Weight, detail: &str)
     };
     count(ip, false, by) >= SETUP.limit && ban(ip, who, reason, weight, detail)
 }
+/// নিশ্চিত আক্রমণ, জমার অপেক্ষা নয়; মেয়াদ সাধারণ প্রথম ধাপের (৩০ মিনিট)
+pub fn report_sure(ip: IpAddr, who: &Who, reason: &str, detail: &str) -> bool {
+    SETUP.on && !blocked(ip) && ban(ip, who, reason, Weight::High, detail)
+}
 fn ban(ip: IpAddr, who: &Who, reason: &str, weight: Weight, detail: &str) -> bool {
     if !SETUP.bans || trusted(ip) {
         return false;
@@ -214,7 +218,7 @@ fn ban(ip: IpAddr, who: &Who, reason: &str, weight: Weight, detail: &str) -> boo
                 t += &format!("পাথ: <code>{}</code>\n", html(&short(&path, 150)));
             }
             t += &format!("ব্লকের মেয়াদ: {span}{}\nস্থায়ী ব্লক/আনব্লক: অ্যাডমিন প্যানেল → IP Rules", if offenses > 1 { format!(" (এই IP {offenses} বার ধরা পড়েছে)") } else { String::new() });
-            wire::send(&pool, Letter { text: t, kind: "security", ..Letter::default() }).await.ok();
+            wire::send(&pool, Letter { text: t, kind: "security", level: weight.name(), ..Letter::default() }).await.ok();
         }
     });
     true

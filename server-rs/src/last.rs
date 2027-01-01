@@ -87,7 +87,7 @@ impl Reads {
         if !as_json {
             let data = json!({ "message": why, "requestId": shown, "siteName": "Bet420", "assetVersion": self.asset_version });
             let page = match &words {
-                Some(t) => self.renderer.page("error", &data, english, t.stamp()).await,
+                Some(t) => self.renderer.page("error", data, english, t.stamp()).await,
                 None => None,
             };
             reply = match page {

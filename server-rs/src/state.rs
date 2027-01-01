@@ -482,6 +482,10 @@ async fn security(a: &Asked<'_>, ip: &str, forwarded: &str) -> Option<Value> {
     if last["encrypted"] != true {
         missing.push("backup");
     }
+    // ১০ মিনিট চেষ্টার পরেও Telegram বা ইমেইলে যায়নি
+    if first(db, "SELECT 1 AS x FROM dead_letter_jobs WHERE type = 'alert' AND dead_lettered_at > NOW() - INTERVAL '7 days' LIMIT 1", &[]).await?.is_object() {
+        missing.push("alert delivery");
+    }
     let mut doors: Vec<(String, Option<&str>)> = crate::ewallet::doors().into_iter().map(|(n, w)| (n.to_string(), w)).collect();
     for (id, v) in vendors(pool).await? {
         doors.push(match &v {

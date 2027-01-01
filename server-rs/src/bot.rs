@@ -306,7 +306,7 @@ impl Talk {
         if let Some((why, says)) = refused {
             self.audit(&who, admin, "TELEGRAM_PAYMENT_DENIED", "security", true, "high", json!({ "requestId": id, "type": kind, "action": action, "reason": why, "telegramUserId": who })).await;
             let fields = vec![f("রিকোয়েস্ট", format!("#{id}")), f("কাজ", action.into()), f("কারণ", why.into()), f("Telegram ID", who.clone())];
-            wire::post(&self.db, "security", Event { icon: "⛔", title: "Telegram থেকে পেমেন্ট অ্যাকশন আটকানো হয়েছে", who: admin.map(|(i, n)| (n, i)), fields, ip: "" }.text(), false);
+            wire::post(&self.db, "security", Event { icon: "⛔", title: "Telegram থেকে পেমেন্ট অ্যাকশন আটকানো হয়েছে", who: admin.map(|(i, n)| (n, i)), fields, ip: "", ..crate::wire::Event::default() }.text(), false);
             return self.reply(q, says, true).await;
         }
         let Some((admin_id, name)) = admin else { return };
@@ -343,7 +343,7 @@ impl Talk {
         let sum = if kind == "deposit" { format!("{amount} টাকা{}", wire::in_words(amount)) } else { amount.into() };
         let title = format!("Telegram থেকে {kind} {} করা হয়েছে", if yes { "অনুমোদন" } else { "বাতিল" });
         let fields = vec![f("রিকোয়েস্ট", format!("#{id}")), f("পরিমাণ", sum), f("Telegram ID", who.clone())];
-        wire::post(&self.db, "security", Event { icon: if yes { "✅" } else { "❌" }, title: &title, who: Some((name, admin_id)), fields, ip: "" }.text(), false);
+        wire::post(&self.db, "security", Event { icon: if yes { "✅" } else { "❌" }, title: &title, who: Some((name, admin_id)), fields, ip: "", ..crate::wire::Event::default() }.text(), false);
         let by = from["username"].as_str().filter(|u| !u.is_empty()).map_or_else(|| format!("user {who}"), |u| format!("@{u}"));
         let back = if !yes && kind == "withdraw" { " — টাকা ইউজারকে ফেরত দেওয়া হয়েছে" } else { "" };
         self.finish(m, &format!("{} #{id} ({by}){back}", if yes { "✅ Approved" } else { "❌ Rejected" })).await;
