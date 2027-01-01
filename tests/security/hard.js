@@ -267,6 +267,9 @@ async function watch() {
   for (const end = begun + 90000; Date.now() < end && !box.some((b) => b.doc); await sleep(500)); const doc = box.find((b) => b.doc); const rows = await kit.q("SELECT status, encrypted, size_bytes::int AS n, checksum FROM backup_history WHERE type = 'database' AND source = 'scheduled'");
   const at = doc ? doc.raw.indexOf('application/octet-stream\r\n\r\n') + 28 : 0; const file = doc ? doc.raw.subarray(at, at + (rows[0] ? rows[0].n : 0)) : Buffer.alloc(0);
   ok('নিয়মিত ব্যাকআপ হয়, যাচাই হয়, আর হুবহু এনক্রিপ্ট করা কপি বাইরে যায়', rows.length === 1 && rows[0].status === 'completed' && rows[0].encrypted && crypto.createHash('sha256').update(file).digest('hex') === rows[0].checksum && !file.includes('coin_transactions'), rows[0] ? `${rows[0].n} বাইট` : log.slice(-300));
+  // ডিপ্লয়ে ডিস্ক মোছে: সারি থাকলেও ফাইল না থাকলে আবার নেয়; ফাইল থাকলে নয়
+  const made = async () => (await kit.q("SELECT COUNT(*)::int AS n FROM backup_history WHERE type = 'database' AND source = 'scheduled' AND status = 'completed'"))[0].n; const turn = async (want) => { server.kill('SIGTERM'); await server.gone; await boot({ ...more, BACKUP_FIRST_AFTER_SECONDS: '2', BACKUP_TO_TELEGRAM: '' }); for (let i = 0; i < 40 && !(want > 1 && await made() >= want && /নিয়মিত ব্যাকআপ শেষ/.test(log)) && !(want === 1 && i >= 20); i++) await sleep(1000); return made(); }; const kept = await turn(1); for (const f of fs.readdirSync(BACKUPS)) fs.rmSync(path.join(BACKUPS, f)); const fresh = await turn(2);
+  ok('ফাইল থাকলে আবার চালু হলেও নতুন ব্যাকআপ নয়; ডিস্ক মুছে গেলে সাথে সাথে নতুন', kept === 1 && fresh === 2 && fs.readdirSync(BACKUPS).some((f) => f.startsWith('db-')), `${kept}, ${fresh}`);
   post.close(); server.kill('SIGTERM'); await server.gone; for (const x of ['rate_limits', 'firewall_bans', 'failed_login_attempts']) await kit.q(`DELETE FROM ${x}`); await boot();
 }
 // ---------- বাইরে যাওয়া অনুরোধ: ভেতরের কোথাও নয়; আর ইমেইলের পথ ----------
