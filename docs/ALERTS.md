@@ -1,6 +1,6 @@
 # Alerts and monitors (PROPOSAL — owner approves the final numbers)
 
-`.github/workflows/uptime.yml` checks both sites every 15 minutes from outside and GitHub emails the owner on failure. GitHub does not guarantee that schedule: measured on 2 January 2027, 3 runs came in 18 hours instead of about 70, so do not rely on it alone; add an outside monitor with a fixed interval. The server itself sends Telegram alerts when the database is unreachable for about 2 minutes (even though the database is down), when it is back, and, on start, when the site had been off for more than 5 minutes (`vigil.rs` `lifeline`, `state.rs` `beat`). Thresholds are starting points; tune them after the first staging load test.
+`.github/workflows/uptime.yml` checks both sites every 15 minutes from outside (every 4 hours once the repository is private, to stay inside the free Actions minutes) and GitHub emails the owner on failure. GitHub does not guarantee that schedule: measured on 2 January 2027, 3 runs came in 18 hours instead of about 70, so do not rely on it alone; add an outside monitor with a fixed interval. The server itself sends Telegram alerts when the database is unreachable for about 2 minutes (even though the database is down), when it is back, and, on start, when the site had been off for more than 5 minutes (`vigil.rs` `lifeline`, `state.rs` `beat`). Thresholds are starting points; tune them after the first staging load test.
 Metrics come from the metrics endpoint (needs `METRICS_TOKEN` in a header). Scrape each web
 instance separately (Render exposes them behind one URL, so use Render metrics or a scraper that can address instances). The worker has no metrics endpoint; its queue depth is visible through the web instance.
 
@@ -61,3 +61,12 @@ Notes
 - `bet420_apilog_dropped` and `_failed` are per-process counters that reset on restart; alert on `increase()`, not the absolute value.
 - Metric names follow the existing `bet420_` prefix; labels contain only fixed names (`instance`, `queue`, `state`, `name`), never URLs or secrets.
 - If no Prometheus is available, use Render's built-in metrics/alerts for CPU, memory, DB connections, Redis memory, and the external monitors for #1/#7; the rest can be checked by hand from the metrics endpoint during load tests.
+
+## Financial audit
+
+The `financial_audit` job (`server-rs/src/books.rs`) runs once a day, the first time about three minutes after the deploy that adds it. It opens one READ ONLY, REPEATABLE READ transaction and compares balances, the ledger, deposits, bonuses, reversals, withdrawals, refunds, bets, accumulators, referral payouts, agents and game transfers. It never changes a row.
+
+- The owner's chat gets the result the first time, and again only when the list of mismatches changes.
+- The full result is in Admin, Cron Jobs, "Financial Audit"; it can be run there at any time.
+- `security_watch` only reports balances that moved since its first run. This job also shows mismatches that already existed.
+- A mismatch is a place to look, not proof of theft: rows written by the old server can lack a request number. Do not edit money rows to make it pass.

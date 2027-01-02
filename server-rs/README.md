@@ -19,7 +19,7 @@
 | ক্যাসিনো | `play.rs`, `purse.rs`, `wallets.rs`, `dock.rs`, `dbg.rs`, `catalog.rs`, `sync.rs`, `vendor.rs`, `moves.rs`, `houses.rs` |
 | অ্যাডমিন | `admin.rs`, `panel.rs`, `watch.rs`, `state.rs`, `desk.rs`, `cash.rs`, `shelf.rs`, `words.rs`, `tele.rs`, `keep.rs` |
 | এজেন্ট | `portal.rs` |
-| পেছনের কাজ | `cron.rs`, `queue.rs`, `phones.rs`, `vigil.rs`, `mail.rs`, `after.rs`, `wire.rs` (Telegram পাঠানো) |
+| পেছনের কাজ | `cron.rs`, `queue.rs`, `phones.rs`, `vigil.rs`, `books.rs` (টাকার হিসাব মেলানো, শুধু পড়ে), `mail.rs`, `after.rs`, `wire.rs` (Telegram পাঠানো) |
 | ডাটাবেস, ব্যাকআপ | `db.rs`, `schema.rs` ও `sql/schema.sql`, `vault.rs` |
 | চালু হওয়া, হাতে চালানোর কাজ | `config.rs`, `owner.rs` (মালিকের অ্যাকাউন্ট), `rescue.rs`, `sentry.rs` |
 
