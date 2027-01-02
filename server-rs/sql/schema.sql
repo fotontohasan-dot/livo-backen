@@ -3916,3 +3916,17 @@ BEGIN
   END IF;
 END $m$;
 --;;
+-- cron_job_logs-এর মোছা সফল সারির দিনের সারাংশ (cron.rs old_log_cleanup)
+CREATE TABLE IF NOT EXISTS cron_job_days (
+  job_key TEXT NOT NULL,
+  day DATE NOT NULL,
+  status TEXT NOT NULL,
+  runs BIGINT NOT NULL,
+  total_ms BIGINT NOT NULL,
+  most_ms INTEGER NOT NULL,
+  PRIMARY KEY (job_key, day, status)
+);
+--;;
+-- "Recent Big Wins": আগে সব game_play সারি পড়ে সাজাত, এখন সোজা শেষ ১০টা
+CREATE INDEX IF NOT EXISTS idx_coin_tx_recent_wins ON coin_transactions(created_at DESC) WHERE type = 'game_play' AND amount > 0;
+--;;

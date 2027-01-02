@@ -113,8 +113,21 @@ async fn work(db: &mut deadpool_postgres::Object, key: &str) -> Outcome {
                 }
             }
             let own = db.execute("DELETE FROM cron_job_logs WHERE started_at < NOW() - INTERVAL '90 days'", &[]).await?;
-            // ঘন ঘন চলা কাজের সফল সারি দিনে ১২ হাজারের বেশি জমে; ভুলের সারি আর লম্বা বিরতির কাজ ৯০ দিনই থাকে
-            let own = own + db.execute("DELETE FROM cron_job_logs l USING cron_jobs j WHERE j.key = l.job_key AND j.interval_ms < 3600000 AND l.status IN ('success', 'skipped') AND l.started_at < NOW() - INTERVAL '14 days'", &[]).await?;
+            // ঘন ঘন চলা কাজের সফল সারি দিনে ১৩ হাজারের বেশি জমে: ৩ দিন পরে দিনের সারাংশ (cron_job_days) রেখে মোছা, এক statement-এ।
+            // ভুলের সারি আর লম্বা বিরতির কাজ ৯০ দিনই থাকে
+            let own = own
+                + db.execute(
+                    "WITH gone AS (
+                       DELETE FROM cron_job_logs l USING cron_jobs j WHERE j.key = l.job_key AND j.interval_ms < 3600000 AND l.status IN ('success', 'skipped') AND l.started_at < date_trunc('day', NOW()) - INTERVAL '3 days'
+                       RETURNING l.job_key, l.started_at, l.status, l.duration_ms
+                     ), kept AS (
+                       INSERT INTO cron_job_days AS d (job_key, day, status, runs, total_ms, most_ms)
+                       SELECT job_key, started_at::date, status, COUNT(*), COALESCE(SUM(duration_ms), 0), COALESCE(MAX(duration_ms), 0) FROM gone GROUP BY 1, 2, 3
+                       ON CONFLICT (job_key, day, status) DO UPDATE SET runs = d.runs + EXCLUDED.runs, total_ms = d.total_ms + EXCLUDED.total_ms, most_ms = GREATEST(d.most_ms, EXCLUDED.most_ms)
+                     ) SELECT 1 FROM gone",
+                    &[],
+                )
+                .await?;
             parts.push(format!("cron_job_logs: {own}"));
             Ok(format!("মোট {} রো মোছা হয়েছে ({})", total + own, parts.join(", ")))
         }
