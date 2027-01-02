@@ -27,7 +27,7 @@
 টেস্ট ফেল করলে কারণ বের করুন; টেস্ট শিথিল করবেন না।
 
 ## চাপ ও ভাঙা অবস্থা
-`DATABASE_URL=…/hard_test npm run test:hard` (আগে `npm run build` ও `cargo build --release`)। দেখে: দ্ব্যর্থক HTTP, বিশাল ও ধীর অনুরোধ, এলোমেলো তথ্য (fuzz), ডাটাবেস বন্ধ বা চুপ হওয়া ও ফেরা, Argon2id, রিস্টোরের ক্ষমতা, পেমেন্ট কলব্যাক ও এজেন্টের SMS মাঝপথে কাটা, একাধিক সার্ভারে একই সীমা (টাকা ও লগইনেরটা হুবহু: `npm run test:hard -- exact`), আক্রমণ চেনা ও সতর্কবার্তা (`-- watch`), ভেতরের ঠিকানায় অনুরোধ ও ইমেইলের পথ (`-- outside`), ডাটাবেসের certificate (`-- secure`), সব হারানোর পর ফেরার মহড়া ও চাবি বদল (`-- drill`), পাসওয়ার্ড রিসেট বন্ধ, থামা, restart-এর পরে দৈনিক কাজ। শুধু একটা দল: `npm run test:hard -- fuzz`। আগের fuzz আবার: `FUZZ_SEED=…`।
+`DATABASE_URL=…/hard_test npm run test:hard` (আগে `npm run build` ও `cargo build --release`)। দেখে: দ্ব্যর্থক HTTP, বিশাল ও ধীর অনুরোধ, এলোমেলো তথ্য (fuzz), ডাটাবেস বন্ধ বা চুপ হওয়া ও ফেরা, Argon2id, রিস্টোরের ক্ষমতা, মালিকের অ্যাকাউন্ট, পেমেন্ট কলব্যাক ও এজেন্টের SMS মাঝপথে কাটা, একাধিক সার্ভারে একই সীমা (টাকা ও লগইনেরটা হুবহু: `npm run test:hard -- exact`), আক্রমণ চেনা ও সতর্কবার্তা (`-- watch`), ভেতরের ঠিকানায় অনুরোধ ও ইমেইলের পথ (`-- outside`), ডাটাবেসের certificate (`-- secure`), সব হারানোর পর ফেরার মহড়া ও চাবি বদল (`-- drill`), পাসওয়ার্ড রিসেট বন্ধ, থামা, restart-এর পরে দৈনিক কাজ। শুধু একটা দল: `npm run test:hard -- fuzz`। আগের fuzz আবার: `FUZZ_SEED=…`।
 
 টাকার কাজের মাঝখানে panic: `TEST_DATABASE_URL=… cargo test -- --ignored panic_mid_payment`।
 

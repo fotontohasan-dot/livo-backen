@@ -126,7 +126,8 @@ impl Desk<'_> {
         let clash = self
             .row("SELECT 1 AS x FROM security_reset_actions WHERE user_id = $1 AND admin_id = $2 AND action = 'code_viewed' UNION ALL SELECT 1 FROM password_reset_requests WHERE user_id = $1 AND revealed_by = $2 LIMIT 1", &[&user, &self.me])
             .await?;
-        clash.is_null().then_some(()).or_else(|| self.deny(if action == "pin_reset" { self.from("/admin") } else { format!("/admin/users/{user}") }, "admin_reset_same_staff"))?;
+        // মালিক একাই দুটো করতে পারেন; খাতায় দুটোই লেখা থাকে
+        (self.who.top || clash.is_null()).then_some(()).or_else(|| self.deny(if action == "pin_reset" { self.from("/admin") } else { format!("/admin/users/{user}") }, "admin_reset_same_staff"))?;
         self.run("INSERT INTO security_reset_actions (user_id, admin_id, action) VALUES ($1, $2, $3)", &[&user, &self.me, &action]).await.map(|_| ())
     }
     /// ইউজারের সব সেশন বাতিল (services/deviceTracking.js revokeAllOtherSessions); ফেরত: বন্ধ হওয়া সেশনগুলো
@@ -344,8 +345,12 @@ impl Desk<'_> {
             }
             "promote" => {
                 let name = f.text("username").filter(|n| !n.is_empty())?;
+                if self.only_owner().await? {
+                    return self.deny("/admin/settings", "admin_owner_only");
+                }
+                // মালিক থাকলে নতুন অ্যাডমিন শুরু হয় সবচেয়ে ছোট ভূমিকায়; মালিক পরে বাড়ান
                 let r = self
-                    .row("UPDATE users SET must_reset_password = (role <> 'admin' OR COALESCE(must_reset_password, false)), role = 'admin', role_key = COALESCE(role_key, 'super_admin') WHERE username = $1 RETURNING id, role_key", &[&name])
+                    .row("UPDATE users SET must_reset_password = (role <> 'admin' OR COALESCE(must_reset_password, false)), role = 'admin', role_key = COALESCE(role_key, CASE WHEN EXISTS (SELECT 1 FROM owner_account) THEN 'support' ELSE 'super_admin' END) WHERE username = $1 RETURNING id, role_key", &[&name])
                     .await?;
                 if r.is_null() {
                     return Some(Done::to("/admin/settings"));
@@ -363,7 +368,13 @@ impl Desk<'_> {
                 if id == me {
                     return Some(Done::to("/admin/settings"));
                 }
+                if self.not_mine(id).await? {
+                    return self.deny("/admin/settings", "admin_owner_protected");
+                }
                 let old = self.row("SELECT role_key FROM users WHERE id = $1 FOR UPDATE", &[&id]).await?;
+                if old["role_key"] == "super_admin" && self.only_owner().await? {
+                    return self.deny("/admin/settings", "admin_owner_only");
+                }
                 self.run("UPDATE users SET role = 'user', role_key = NULL WHERE id = $1", &[&id]).await?;
                 // ডিভাইসের খাতায় নেই এমন সেশনও (অ্যাডমিন লগইন); আগের কোনোটা যেন এক মুহূর্তও না চলে
                 self.run("UPDATE refresh_tokens SET revoked_at = NOW() WHERE user_id = $1 AND revoked_at IS NULL", &[&id]).await?;
@@ -410,7 +421,7 @@ impl Desk<'_> {
             }
             n if n.starts_with("agent-") => self.agent(d).await?,
             "rank-ban" => {
-                let r = self.row("UPDATE users SET is_banned = NOT COALESCE(is_banned, false), banned_by_agent = false WHERE id = $1 AND role = 'user' AND role_key IS NULL RETURNING is_banned, username", &[&id]).await?;
+                let r = self.row("UPDATE users SET is_banned = NOT COALESCE(is_banned, false), banned_by_agent = false WHERE id = $1 AND role = 'user' AND role_key IS NULL AND NOT EXISTS (SELECT 1 FROM owner_account o WHERE o.user_id = users.id) RETURNING is_banned, username", &[&id]).await?;
                 let mut query = String::new();
                 for k in ["page", "search", "status"] {
                     if let Some(v) = some(f.text(k)?) {

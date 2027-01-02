@@ -328,6 +328,8 @@ use Out::{Json, Page};
 /// যে অ্যাডমিন দেখছে
 pub struct Viewer {
     pub boss: bool,
+    /// সাইটের মালিক (owner.rs): কাজের সংখ্যা বা "আরেকজন স্টাফ লাগবে" ধরনের নিয়ম তাঁকে থামায় না
+    pub top: bool,
     pub permissions: Value,
 }
 impl Viewer {
@@ -1104,7 +1106,7 @@ impl Reads {
         let mut noted = None;
         let mut mark = Value::Null;
         let work = async {
-            used.is_none_or(|u| u.0 <= ADMIN.max as i32).then_some(())?;
+            (who.top || used.is_none_or(|u| u.0 <= ADMIN.max as i32)).then_some(())?;
             let say = self.texts.get(english)?;
             let proto = h.get("x-forwarded-proto").and_then(|v| v.to_str().ok()).and_then(|v| v.split(',').next()).map_or("http", str::trim);
             let base_url = self.base_url(proto, host);
@@ -1187,14 +1189,14 @@ impl Reads {
     pub async fn viewer(&self, id: i32, db: &Client) -> Option<Viewer> {
         let r = db
             .query_opt(
-                "SELECT r.key = 'super_admin', COALESCE(r.permissions::jsonb, '{}'::jsonb) FROM users u JOIN roles r ON r.key = u.role_key
+                "SELECT r.key = 'super_admin', COALESCE(r.permissions::jsonb, '{}'::jsonb), EXISTS (SELECT 1 FROM owner_account o WHERE o.user_id = u.id) FROM users u JOIN roles r ON r.key = u.role_key
                   WHERE u.id = $1 AND u.role = 'admin' AND NOT COALESCE(u.is_banned, false) AND u.deleted_at IS NULL AND NOT COALESCE(u.must_reset_password, false)",
                 &[&id],
             )
             .await
             .noted()??;
         crate::db::of_staff(db).await?;
-        Some(Viewer { boss: r.try_get(0).noted()?, permissions: r.try_get(1).noted()? })
+        Some(Viewer { boss: r.try_get(0).noted()?, top: r.try_get(2).noted()?, permissions: r.try_get(1).noted()? })
     }
 }
 

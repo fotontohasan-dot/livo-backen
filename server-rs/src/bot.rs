@@ -31,6 +31,10 @@ fn bare(v: &str) -> String {
 fn owners() -> HashSet<String> {
     env("TELEGRAM_ADMIN_USER_IDS").split([',', ';']).map(bare).filter(|v| !v.is_empty()).collect()
 }
+/// সেটিং-এর পরামর্শ লেখা যায় কি না: গ্রুপে শুধু বটকে দেওয়া কমান্ডে, নিজেদের কথা, ভয়েস বা ছবি বদলে নয়
+fn asks(m: &Value) -> bool {
+    !matches!(m["chat"]["type"].as_str(), Some("group" | "supergroup")) || m["text"].as_str().is_some_and(|t| js::trim(t).starts_with('/'))
+}
 fn id_of(v: &Value) -> String {
     if v["id"].is_null() { String::new() } else { js::string(&v["id"]) }
 }
@@ -210,8 +214,10 @@ impl Talk {
         }
         let (chat, from) = (&m["chat"], &m["from"]);
         if !self.owner(chat, from).await {
-            if let Some(h) = self.hint(chat, from).await {
-                self.say(&chat["id"], &h).await;
+            if asks(m) {
+                if let Some(h) = self.hint(chat, from).await {
+                    self.say(&chat["id"], &h).await;
+                }
             }
             return self.assistant(m).await;
         }
@@ -240,6 +246,9 @@ impl Talk {
             }
         }
         if !trusted(m) {
+            if !asks(m) {
+                return;
+            }
             self.say(&chat["id"], &format!("ℹ️ AI assistant চালু করতে Render-এ TELEGRAM_ADMIN_CHAT_ID={} ও TELEGRAM_ADMIN_USER_IDS={} দুটোই লাগবে।\n/pending ও সাপোর্ট রিপ্লাই কাজ করবে।", id_of(chat), id_of(from))).await;
             return;
         }
@@ -498,6 +507,9 @@ mod tests {
         for (t, id) in [("🎫 SUPPORT #U15 #M9\nx", 43), ("x\n🎫 SUPPORT #U15", 42), ("🎫 SUPPORT #U15 hi", 42), ("🎫 SUPPORT #Ux", 42)] {
             assert_eq!(target(&r(t, id), "42:abc"), None, "{t}");
         }
+        let m = |kind: &str, text: Value| asks(&json!({ "chat": { "id": -100, "type": kind }, "text": text }));
+        assert!(m("supergroup", "/start".into()) && m("private", "হ্যালো".into()) && m("private", Value::Null));
+        assert!(!m("supergroup", "হ্যালো".into()) && !m("group", Value::Null) && !m("supergroup", Value::Null));
         assert_eq!(pieces(&"ক".repeat(7000)).iter().map(|p| p.chars().count()).collect::<Vec<_>>(), [3000, 3000, 1000]);
     }
 }

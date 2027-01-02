@@ -21,7 +21,7 @@
 | এজেন্ট | `portal.rs` |
 | পেছনের কাজ | `cron.rs`, `queue.rs`, `phones.rs`, `vigil.rs`, `mail.rs`, `after.rs`, `wire.rs` (Telegram পাঠানো) |
 | ডাটাবেস, ব্যাকআপ | `db.rs`, `schema.rs` ও `sql/schema.sql`, `vault.rs` |
-| চালু হওয়া, হাতে চালানোর কাজ | `config.rs`, `rescue.rs`, `sentry.rs` |
+| চালু হওয়া, হাতে চালানোর কাজ | `config.rs`, `owner.rs` (মালিকের অ্যাকাউন্ট), `rescue.rs`, `sentry.rs` |
 
 ## জেনে রাখা দরকার
 
