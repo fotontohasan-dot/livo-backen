@@ -158,9 +158,14 @@ mod tests {
     #[test]
     fn rules() {
         let own = ["malik@example.com".to_string()];
-        assert!(strong("Nodi-Pathor-9431-x", &own).is_ok());
-        for bad in ["Nodi-9431", "nodi-pathor-9431-x", "NodiPathorPahar9431", "Nodi-Pathor-Pahar-x", "Malik-Pathor-9431-x", "AAAAAAAAAAAAAAAAAA"] {
-            assert!(strong(bad, &own).is_err(), "{bad}");
+        // বানানো নমুনা; কোথাও ব্যবহার হয় না
+        let file = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../tests/security/ownerPasswords.json")).unwrap();
+        let v: Value = serde_json::from_str(&file).unwrap();
+        let (good, bad) = (v["good"].as_array().unwrap(), v["bad"].as_array().unwrap());
+        assert!(good.len() == 1 && bad.len() == 6);
+        assert!(good.iter().all(|p| strong(p.as_str().unwrap(), &own).is_ok()));
+        for p in bad {
+            assert!(strong(p.as_str().unwrap(), &own).is_err(), "{p}");
         }
         assert!(good_email("a@b.co") && !good_email("a@b") && !good_email("@b.co") && !good_email("a b@c.co") && !good_email("a@b@c.co"));
     }
