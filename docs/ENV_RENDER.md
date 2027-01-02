@@ -50,7 +50,7 @@
 | লগ | কে দেখে | কতদিন |
 |---|---|---|
 | Render-এর সার্ভার লগ | Render অ্যাকাউন্টে যাদের ঢোকার অনুমতি আছে | Render প্ল্যান অনুযায়ী |
-| `error_logs`, `bot_activity_logs`, `cron_job_logs` | অনুমতিওয়ালা অ্যাডমিন | ৯০ দিন |
+| `error_logs`, `bot_activity_logs`, `cron_job_logs` | অনুমতিওয়ালা অ্যাডমিন | ৯০ দিন। `cron_job_logs`-এ ঘন ঘন চলা কাজের সফল সারি ৩ দিন, তারপর দিনের সারাংশ `cron_job_days`-এ |
 | `admin_logs` | অনুমতিওয়ালা অ্যাডমিন | ৯০ দিন, মোছে আলাদা ডাটাবেস role |
 | `audit_logs`, `coin_transactions`, `agent_ledger`, `withdraw_pin_logs` | অনুমতিওয়ালা অ্যাডমিন | মোছা হয় না |
 | Sentry (চালু থাকলে) | Sentry অ্যাকাউন্টের সদস্য | Sentry প্ল্যান অনুযায়ী |

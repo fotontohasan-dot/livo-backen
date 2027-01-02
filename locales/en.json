@@ -1034,6 +1034,7 @@
   "admin_numeric_setting_invalid": "Nothing was saved. These need a valid number (minimum cannot be above maximum): {keys}",
   "admin_only_super_admin_can_grant": "❌ Only a super admin can grant super-admin access.",
   "admin_owner_only": "Only the site owner can do this.",
+  "admin_agent_user_no_staff": "This user belongs to an agent, so they cannot be made an admin. Ask them to open a separate account.",
   "admin_owner_protected": "This is the site owner's account. That cannot be done to it.",
   "admin_pagination_next": "Next",
   "admin_pagination_prev": "Previous",

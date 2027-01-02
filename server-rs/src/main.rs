@@ -592,6 +592,7 @@ async fn run() -> Result<u8, BoxError> {
     state::POOL.set(jobs.clone()).ok();
     owner::ready(&jobs).await;
     tokio::spawn(state::beat(jobs.clone()));
+    tokio::spawn(vigil::lifeline(jobs.clone()));
     sentry::watch();
     shield::start(jobs.clone());
     tokio::spawn(pace());

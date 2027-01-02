@@ -348,6 +348,10 @@ impl Desk<'_> {
                 if self.only_owner().await? {
                     return self.deny("/admin/settings", "admin_owner_only");
                 }
+                // এজেন্ট নিজের ইউজারের পাসওয়ার্ড বদলাতে পারে; সেই ইউজার অ্যাডমিন হলে এজেন্টও প্যানেলে ঢুকত
+                if self.row("SELECT 1 AS x FROM users WHERE username = $1 AND agent_id IS NOT NULL", &[&name]).await?.is_object() {
+                    return self.deny("/admin/settings", "admin_agent_user_no_staff");
+                }
                 // মালিক থাকলে নতুন অ্যাডমিন শুরু হয় সবচেয়ে ছোট ভূমিকায়; মালিক পরে বাড়ান
                 let r = self
                     .row("UPDATE users SET must_reset_password = (role <> 'admin' OR COALESCE(must_reset_password, false)), role = 'admin', role_key = COALESCE(role_key, CASE WHEN EXISTS (SELECT 1 FROM owner_account) THEN 'support' ELSE 'super_admin' END) WHERE username = $1 RETURNING id, role_key", &[&name])

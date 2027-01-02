@@ -404,7 +404,9 @@ impl Reads {
         let reply = if json_answer {
             Reply::json(json!({ "success": true, "avatar": made.user["avatar"] }).to_string().into())
         } else {
-            Reply::found(if made.to.is_empty() { from } else { made.to }, accept)
+            // অ্যাডমিন ডোমেইনে প্রোফাইলের বাকি পাতা নেই, তাই সেখান থেকে বদলালে সোজা প্যানেলে
+            let desk = e == Edit::Password && crate::guard::admin_origin(&std::env::var("ADMIN_HOST").unwrap_or_default()).is_some_and(|o| h.get("host").and_then(|v| v.to_str().ok()).is_some_and(|v| o == format!("https://{v}")));
+            Reply::found(if desk { "/admin".into() } else if made.to.is_empty() { from } else { made.to }, accept)
         };
         Some(self.reply(h, Reply { origin, ..reply }, None, Some(&session), quota).unwrap_or_else(broken))
     }

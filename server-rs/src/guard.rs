@@ -167,6 +167,10 @@ impl Guard {
                 if under(path, &["/health", "/ready", "/metrics", "/favicon.ico", "/robots.txt", "/csrf-token", "/socket.io"]) || is_static(path) {
                     return None;
                 }
+                // নতুন অ্যাডমিনকে প্রথমবার পাসওয়ার্ড বদলাতে হয় (must_reset_password); পাতাটা এখানে না খুললে তিনি আর ঢুকতেই পারেন না
+                if (read && path == "/profile/security/login-password") || (!read && path == "/profile/change-password") {
+                    return None;
+                }
                 if path == "/" {
                     return redirect302("/admin/login");
                 }
@@ -269,6 +273,11 @@ mod tests {
         assert_eq!(go(&g, "GET", "/", &admin, "1.1.1.1"), Some((302, "/admin/login".into())));
         assert_eq!(go(&g, "GET", "/casino?x=1", &admin, "1.1.1.1"), Some((302, "https://bet420.net/casino?x=1".into())));
         assert_eq!(go(&g, "POST", "/casino", &admin, "1.1.1.1").unwrap().0, 404);
+        // পাসওয়ার্ড বদলানো দুই হোস্টেই; প্রোফাইলের বাকি কিছু নয়
+        assert_eq!(go(&g, "GET", "/profile/security/login-password", &admin, "1.1.1.1"), None);
+        assert_eq!(go(&g, "POST", "/profile/change-password", &admin, "1.1.1.1"), None);
+        assert_eq!(go(&g, "GET", "/profile", &admin, "1.1.1.1"), Some((302, "https://bet420.net/profile".into())));
+        assert_eq!(go(&g, "POST", "/profile/update-personal", &admin, "1.1.1.1").unwrap().0, 404);
         // হেলথ ও স্ট্যাটিক অ্যাডমিন হোস্টে চলবে; মূল সাইট অপরিবর্তিত
         assert_eq!(go(&g, "GET", "/health", &admin, "1.1.1.1"), None);
         assert_eq!(go(&g, "GET", "/css/app.css", &admin, "1.1.1.1"), None);

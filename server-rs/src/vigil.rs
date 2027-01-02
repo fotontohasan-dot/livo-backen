@@ -268,6 +268,35 @@ pub async fn health(pool: &Arc<Db>) -> Result<String, String> {
     Ok("Overall: error".into())
 }
 
+// ---------- ডাটাবেস বন্ধ হলে ----------
+fn span(s: u64) -> String {
+    if s < 120 { format!("{s} সেকেন্ড") } else { format!("{} মিনিট", s / 60) }
+}
+/// নিয়মিত কাজগুলো নিজেরাই ডাটাবেসে তালা নেয়, তাই ডাটাবেস গেলে তারা খবর দিতে পারে না। এটা আলাদা চলে।
+/// টানা ৪ বার না পেলে একটা খবর, ফিরলে আরেকটা; Telegram না নিলে পরের বার আবার
+pub async fn lifeline(pool: Arc<Db>) {
+    let every = std::time::Duration::from_secs(std::env::var("DB_WATCH_SECONDS").ok().and_then(|v| v.parse().ok()).filter(|n| *n > 0).unwrap_or(30));
+    let (mut missed, mut since, mut told) = (0u32, None::<std::time::Instant>, false);
+    loop {
+        tokio::time::sleep(every).await;
+        let up = tokio::time::timeout(std::time::Duration::from_secs(10), async { pool.get().await?.execute("SELECT 1", &[]).await.noted() }).await.ok().flatten().is_some();
+        if !up {
+            missed += 1;
+            let from = *since.get_or_insert_with(std::time::Instant::now);
+            if missed >= 4 && !told {
+                eprintln!("❌ ডাটাবেসে পৌঁছানো যাচ্ছে না");
+                told = wire::alarm(&format!("🚨 <b>ডাটাবেসে পৌঁছানো যাচ্ছে না</b>\n{} ধরে। সাইটে লগইন, খেলা ও টাকার কাজ বন্ধ থাকতে পারে।\nসময়: {}", span(from.elapsed().as_secs()), wire::now_iso())).await;
+            }
+            continue;
+        }
+        missed = 0;
+        let Some(from) = since else { continue };
+        if !told || wire::alarm(&format!("✅ <b>ডাটাবেস আবার চলছে</b>\nবন্ধ ছিল প্রায় {}।\nসময়: {}", span(from.elapsed().as_secs()), wire::now_iso())).await {
+            (since, told) = (None, false);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
