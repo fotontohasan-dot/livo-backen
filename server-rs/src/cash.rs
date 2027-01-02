@@ -421,7 +421,7 @@ impl Desk<'_> {
             }
             n if n.starts_with("agent-") => self.agent(d).await?,
             "rank-ban" => {
-                let r = self.row("UPDATE users SET is_banned = NOT COALESCE(is_banned, false), banned_by_agent = false WHERE id = $1 AND role = 'user' AND role_key IS NULL RETURNING is_banned, username", &[&id]).await?;
+                let r = self.row("UPDATE users SET is_banned = NOT COALESCE(is_banned, false), banned_by_agent = false WHERE id = $1 AND role = 'user' AND role_key IS NULL AND NOT EXISTS (SELECT 1 FROM owner_account o WHERE o.user_id = users.id) RETURNING is_banned, username", &[&id]).await?;
                 let mut query = String::new();
                 for k in ["page", "search", "status"] {
                     if let Some(v) = some(f.text(k)?) {

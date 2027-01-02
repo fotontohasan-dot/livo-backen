@@ -18,6 +18,9 @@ const SHAPE = {
       for (const { t } of (await pool.query("SELECT table_name AS t FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE' ORDER BY 1")).rows) got[`তথ্য ${t}`] = (await pool.query(`SELECT to_jsonb(x) - 'id' AS r FROM "${t}" x`)).rows.map(({ r }) => JSON.stringify(r).replace(/"\d{4}-\d\d-\d\d[T ][^"]*"/g, '"সময়"')).sort(); await pool.end(); made[who] = got;
     }
   } finally { for (const db of Object.values(names)) await q(`DROP DATABASE IF EXISTS ${db} WITH (FORCE)`); }
+  // Rust-এ পরে ইচ্ছা করে যোগ করা: মালিকের টেবিল ও পাহারা (owner.rs)। ঠিক এগুলোই বাদ, আর এগুলো আছে কি না তাও দেখা; বাকি সব আগের মতো হুবহু
+  const added = (r) => [r.table_name, r.t].includes('owner_account') || ['owner_account_pkey', 'trg_keep_owner', 'keep_owner'].includes(r.indexname || r.tgname || r.proname);
+  for (const [k, n] of [['কলাম', 5], ['শর্ত'], ['ইনডেক্স', 1], ['ট্রিগার', 1], ['ফাংশন', 1]]) { const own = made.Rust[k].filter(added).length; ok(n ? own === n : own >= 3, `${k}: মালিকের অংশ ${own}টা`); made.Rust[k] = made.Rust[k].filter((r) => !added(r)); }
   for (const k of new Set([...Object.keys(made.Rust), ...Object.keys(made.Node)])) { const [a, b] = [made.Rust[k] || [], made.Node[k] || []].map((l) => l.map((x) => (typeof x === 'string' ? x : JSON.stringify(x)))); const [sa, sb] = [new Set(a), new Set(b)]; ok(a.length === b.length && a.every((x) => sb.has(x)), `${k}:\n  শুধু Rust ${a.filter((x) => !sb.has(x)).slice(0, 3)}\n  শুধু Node ${b.filter((x) => !sa.has(x)).slice(0, 3)}`); }
   ok(made.Rust['কলাম'].length > 1000, 'কলাম কম');
 })().then(finish('ডাটাবেসের গঠন'), finish('ডাটাবেসের গঠন'));
