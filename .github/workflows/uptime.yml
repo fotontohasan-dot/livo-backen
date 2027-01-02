@@ -4,6 +4,7 @@ name: uptime
 on:
   schedule:
     - cron: '7,22,37,52 * * * *'
+    - cron: '12 */4 * * *' # রিপো private হলে শুধু এটা চলে: মাসে প্রায় ১৮০ মিনিট, ওপরেরটায় প্রায় ২,৯০০ লাগত
   workflow_dispatch:
     inputs:
       test_alert:
@@ -19,6 +20,7 @@ concurrency:
 
 jobs:
   look:
+    if: ${{ !github.event.repository.private || github.event_name != 'schedule' || github.event.schedule == '12 */4 * * *' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

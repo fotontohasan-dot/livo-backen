@@ -19,7 +19,10 @@ env:
 
 jobs:
   # বিল্ড ও Rust-এর নিজের টেস্ট; তৈরি সার্ভার বাকি জবগুলো এখান থেকে নেয়
+  # রিপো private হলে মাসে মাত্র ২,০০০ মিনিট ফ্রি, আর একবার চলতে প্রায় ১২০ মিনিট লাগে। PR-এ যা পাস করেছে
+  # merge-এর পরে সেটাই আবার চালালে মিনিট দ্বিগুণ যায়, তাই private-এ শুধু PR-এ চলে। public-এ আগের মতো দুবারই।
   build:
+    if: ${{ github.event_name != 'push' || !github.event.repository.private }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     services:
@@ -82,6 +85,7 @@ jobs:
 
   # Rust লাইব্রেরিতে জানা দুর্বলতা (RustSec); npm-এরটা উপরের জবে
   crates:
+    if: ${{ github.event_name != 'push' || !github.event.repository.private }}
     name: known holes in Rust libraries
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -259,6 +263,7 @@ jobs:
         chmod +x server-rs/target/release/livo_server && npm run test:hard
 
   docker:
+    if: ${{ github.event_name != 'push' || !github.event.repository.private }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     services:
@@ -303,7 +308,7 @@ jobs:
   # merge-এর শর্তে শুধু এই একটা নাম থাকে; ওপরের একটাও ফেল, বাতিল বা বাদ পড়লে এটা ফেল
   everything:
     name: all checks passed
-    if: always()
+    if: ${{ always() && (github.event_name != 'push' || !github.event.repository.private) }}
     needs: [build, crates, parity, browser, hard, docker]
     runs-on: ubuntu-latest
     timeout-minutes: 5

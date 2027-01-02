@@ -11,6 +11,7 @@ mod approve;
 mod assets;
 mod bets;
 mod bits;
+mod books;
 mod cash;
 mod catalog;
 mod casino;

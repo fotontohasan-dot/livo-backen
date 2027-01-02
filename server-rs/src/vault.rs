@@ -355,7 +355,29 @@ fn line(out: &mut Vec<u8>, r: &Value, bytes: &[&String]) -> Res<()> {
     Ok(())
 }
 /// এক মুহূর্তের ছবি: চলমান লেনদেনের মাঝের অবস্থা ধরা পড়ে না। সারি আসে অল্প অল্প করে, পুরো টেবিল কখনো মেমোরিতে ওঠে না
-async fn dump(db: &Client, to: &mut Out) -> Res<()> {
+/// ব্যাকআপে যা থাকার কথা, ডাটাবেসের ঠিক সেই মুহূর্তের হিসাব: টেবিলে কত সারি, ব্যালেন্স ও খাতার যোগফল (পয়সা)
+#[derive(Default, PartialEq, Debug, Clone)]
+struct Tally {
+    rows: BTreeMap<String, u64>,
+    coins: i128,
+    ledger: i128,
+}
+/// "12.50" বা 12.5 → পয়সা; ভগ্নাংশ হারায় না, তাই float নয়
+fn paisa(v: &Value) -> Option<i128> {
+    let t = match v {
+        Value::Null => return Some(0),
+        Value::String(s) => s.clone(),
+        n => n.to_string(),
+    };
+    let (minus, t) = t.strip_prefix('-').map_or((false, t.as_str()), |r| (true, r));
+    let (whole, part) = t.split_once('.').unwrap_or((t, ""));
+    if part.len() > 2 && part[2..].bytes().any(|b| b != b'0') {
+        return None;
+    }
+    let n = whole.parse::<i128>().ok()? * 100 + format!("{part:0<2}").get(..2)?.parse::<i128>().ok()?;
+    Some(if minus { -n } else { n })
+}
+async fn dump(db: &Client, to: &mut Out) -> Res<Tally> {
     db.batch_execute("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY; SELECT set_config('app.scope', 'backup', true)").await.noted().ok_or_else(lost)?;
     let work = async {
         let p = plan(db).await.ok_or_else(lost)?;
@@ -416,7 +438,15 @@ async fn dump(db: &Client, to: &mut Out) -> Res<()> {
         sizes.sort_unstable_by(|a, b| b.cmp(a));
         let big: Vec<String> = sizes.iter().take(5).map(|(b, n, t)| format!("{t} {:.1} MB ({n} সারি)", *b as f64 / 1048576.0)).collect();
         println!("🗄️ ব্যাকআপে সবচেয়ে বড় টেবিল: {}", big.join(", "));
-        Ok(())
+        // একই মুহূর্তের ছবিতে ডাটাবেস নিজে গোনে; ফাইলে লেখা সংখ্যার ওপর ভরসা নয়
+        let mut all = Tally::default();
+        for (_, _, name) in &sizes {
+            let n = first(db, &format!("SELECT COUNT(*)::text AS n FROM {}", ident(name)), &[]).await.and_then(|r| r["n"].as_str()?.parse().ok()).ok_or_else(|| format!("{name}: গোনা যায়নি"))?;
+            all.rows.insert((*name).into(), n);
+        }
+        let sums = first(db, "SELECT (SELECT COALESCE(SUM(coins), 0) FROM users)::text AS a, (SELECT COALESCE(SUM(amount), 0) FROM coin_transactions)::text AS b", &[]).await.ok_or_else(lost)?;
+        (all.coins, all.ledger) = paisa(&sums["a"]).zip(paisa(&sums["b"])).ok_or_else(lost)?;
+        Ok(all)
     };
     let out = work.await;
     db.batch_execute("ROLLBACK").await.noted();
@@ -473,7 +503,7 @@ async fn record(pool: &Arc<Db>, kind: &str, by: &By<'_>, made: &Res<(String, i64
     )
     .await
 }
-fn proved(path: &Path, kind: &str) -> Res<()> {
+fn proved(path: &Path, kind: &str, want: Option<&Tally>) -> Res<()> {
     let f = Sealed::check(path)?;
     if kind == "uploads" {
         return Ok(());
@@ -483,6 +513,14 @@ fn proved(path: &Path, kind: &str) -> Res<()> {
     if s.kind != kind || (kind == "database" && !(has("users") && has("coin_transactions") && has("payment_requests"))) {
         return Err("দরকারি টেবিল নেই".into());
     }
+    let Some(want) = want else { return Ok(()) };
+    if let Some((t, n)) = want.rows.iter().find(|(t, n)| s.tally.rows.get(*t).copied().unwrap_or(0) != **n) {
+        return Err(format!("{t}: ডাটাবেসে {n} সারি, ফাইলে {}", s.tally.rows.get(t).copied().unwrap_or(0)));
+    }
+    if (s.tally.coins, s.tally.ledger) != (want.coins, want.ledger) {
+        return Err("ব্যালেন্স বা খাতার যোগফল ডাটাবেসের সাথে মেলে না".into());
+    }
+    println!("🗄️ ব্যাকআপ চাবি দিয়ে খুলে মেলানো: {} টেবিল, {} সারি, ব্যালেন্স ও খাতার যোগফল ডাটাবেসের সমান", want.rows.len(), want.rows.values().sum::<u64>());
     Ok(())
 }
 /// সার্ভারের ডিস্ক প্রতি ডিপ্লয়ে মোছে, তাই ইচ্ছা করলে (BACKUP_TO_TELEGRAM=true) এনক্রিপ্ট করা ফাইলটা মালিকের Telegram-এ
@@ -520,16 +558,17 @@ pub async fn make(pool: &Arc<Db>, kind: &str, by: &By<'_>) -> Option<Value> {
         let (path, half) = (dir().join(&name), dir().join(format!("{name}.part")));
         let fill = async {
             let mut out = Out::new(&half, if kind == "uploads" { 2 } else { 0 })?;
+            let mut want = None;
             match kind {
                 "uploads" => uploads(&mut out).await?,
                 "config" => config(&**pool.get().await.ok_or_else(lost)?, &mut out).await?,
-                _ => dump(&**pool.get().await.ok_or_else(lost)?, &mut out).await?,
+                _ => want = Some(dump(&**pool.get().await.ok_or_else(lost)?, &mut out).await?),
             }
             out.close()?;
             let (size, sum) = measure(&half).map_err(io)?;
             // যা লেখা হলো তা চাবি দিয়ে খোলে ও পুরোটা পড়া যায় কি না; নইলে দরকারের দিনে জানা যেত
             let (look, is) = (half.clone(), kind.to_string());
-            aside(move || proved(&look, &is)).await.map_err(|e| format!("ব্যাকআপ যাচাইয়ে পাস করেনি: {e}"))?;
+            aside(move || proved(&look, &is, want.as_ref())).await.map_err(|e| format!("ব্যাকআপ যাচাইয়ে পাস করেনি: {e}"))?;
             std::fs::rename(&half, &path).map_err(io)?;
             Ok((size, sum))
         };
@@ -754,10 +793,11 @@ struct Survey {
     kind: String,
     tables: Vec<String>,
     people: Vec<Value>,
+    tally: Tally,
 }
 fn survey(file: &Sealed) -> Res<Survey> {
     let mut out = Survey::default();
-    let (tables, people) = (&mut out.tables, &mut out.people);
+    let (tables, people, tally) = (&mut out.tables, &mut out.people, &mut out.tally);
     out.kind = Walk {
         kind: String::new(),
         start: &mut |t| {
@@ -765,8 +805,20 @@ fn survey(file: &Sealed) -> Res<Survey> {
             Ok(true)
         },
         row: &mut |t, r| {
+            match tally.rows.get_mut(t) {
+                Some(n) => *n += 1,
+                None => {
+                    tally.rows.insert(t.into(), 1);
+                }
+            }
+            // পুরনো বা অন্য রকম ফাইলে ঘর না থাকলে বা না মিললে এখানে থামে না; তৈরির সময় যোগফল মেলানোতেই ধরা পড়ে
+            if t == "coin_transactions" {
+                let line: BTreeMap<&str, &RawValue> = serde_json::from_str(r.get()).unwrap_or_default();
+                tally.ledger += line.get("amount").and_then(|v| serde_json::from_str(v.get()).ok()).and_then(|v: Value| paisa(&v)).unwrap_or(0);
+            }
             if t == "users" {
                 let u: Value = serde_json::from_str(r.get()).map_err(|_| misshapen())?;
+                tally.coins += paisa(&u["coins"]).unwrap_or(0);
                 if !u["created_at"].is_null() {
                     people.push(json!({ "id": u["id"], "at": u["created_at"] }));
                 }
@@ -1351,6 +1403,32 @@ pub async fn act(pool: &Arc<Db>, a: Act, me: i32, name: &str, say: &crate::texts
 mod tests {
     use super::*;
     use ring::aead::{Aad, LessSafeKey, Nonce, UnboundKey, AES_256_GCM};
+
+    #[test]
+    fn money_is_exact() {
+        let p = |v: Value| paisa(&v);
+        assert_eq!([p(json!("12.50")), p(json!("-0.05")), p(json!(7)), p(json!("3.1")), p(json!("1.2000")), p(Value::Null)], [Some(1250), Some(-5), Some(700), Some(310), Some(120), Some(0)]);
+        assert_eq!([p(json!("1.234")), p(json!("x")), p(json!(""))], [None; 3]);
+    }
+
+    /// ফাইলে একটা সারি কম বা এক পয়সা আলাদা হলেও ব্যাকআপ "সফল" হয় না
+    #[test]
+    fn contents_must_match_the_database() {
+        let file = std::env::temp_dir().join(format!("livo-tally-{}.bak", std::process::id()));
+        let mut out = Out::new(&file, 0).unwrap();
+        let mut z = GzEncoder::new(&mut out, Compression::fast());
+        z.write_all(r#"{"type":"database","tables":{"users":[{"id":1,"coins":"12.50","created_at":null},{"id":2,"coins":"0.05","created_at":null}],"coin_transactions":[{"amount":"20.00"},{"amount":"-7.45"}],"payment_requests":[]}}"#.as_bytes()).unwrap();
+        z.finish().unwrap();
+        out.close().unwrap();
+        let want = Tally { rows: [("users", 2), ("coin_transactions", 2), ("payment_requests", 0)].map(|(t, n)| (t.to_string(), n)).into(), coins: 1255, ledger: 1255 };
+        assert_eq!(proved(&file, "database", Some(&want)), Ok(()));
+        let mut short = want.clone();
+        short.rows.insert("payment_requests".into(), 1);
+        for bad in [Tally { coins: 1254, ..want.clone() }, Tally { ledger: 1256, ..want.clone() }, short] {
+            assert!(proved(&file, "database", Some(&bad)).is_err());
+        }
+        std::fs::remove_file(&file).ok();
+    }
 
     #[test]
     fn small() {

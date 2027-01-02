@@ -22,7 +22,7 @@ pub struct Job {
     retries: u32,
 }
 /// সংখ্যাগুলো services/scheduler.js-এর সাথে এক (নিচের টেস্টে মেলানো)
-pub const JOBS: [Job; 24] = [
+pub const JOBS: [Job; 25] = [
     Job { key: "casino_game_sync", every: 6 * HOUR, retries: 2 },
     Job { key: "casino_game_sync_missing", every: 10 * MIN, retries: 0 },
     Job { key: "integration_suspend_probe", every: MIN, retries: 0 },
@@ -47,6 +47,7 @@ pub const JOBS: [Job; 24] = [
     Job { key: "security_watch", every: 10 * MIN, retries: 1 },
     Job { key: "system_health_check", every: 15 * MIN, retries: 1 },
     Job { key: "turnover_expire", every: 10 * MIN, retries: 1 },
+    Job { key: "financial_audit", every: DAY, retries: 1 },
 ];
 impl Job {
     /// env-এ বদলানো থাকলে সেটা
@@ -285,6 +286,7 @@ async fn attempts(pool: &Arc<Db>, job: &'static Job, by: &str) -> Ran {
             "referral_loss_settle" => crate::referral::losses(pool).await,
             "turnover_low_balance_reset" => crate::dues::low_balance(pool).await,
             "security_watch" => crate::vigil::security(pool).await,
+            "financial_audit" => crate::books::audit(pool).await,
             "system_health_check" => crate::vigil::health(pool).await,
             "cache_health_check" => Ok("Redis কনফিগার করা নেই (ঐচ্ছিক, DB fallback দিয়ে চলছে)".into()),
             // ঘটনা ধরে যাচাই (লগইন, রেজিস্ট্রেশন, লেনদেন) আলাদা চলে; সব ইউজারের পর্যায়ক্রমিক স্ক্যান কখনো বানানো হয়নি, কাজটা বন্ধ থাকে
