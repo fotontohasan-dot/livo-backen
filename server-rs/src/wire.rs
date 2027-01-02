@@ -23,6 +23,11 @@ pub fn clip(s: &str, most: usize) -> String {
     s.chars().take_while(|c| { n += c.len_utf16(); n <= most }).chain(['…']).collect()
 }
 
+/// সহকর্মীদের গ্রুপ: শুধু ডিপোজিট ও উইথড্রর অনুরোধ আর সাপোর্টের বার্তা যায়। খালি = সব মালিকের চ্যাটে, আগের মতো
+pub fn team() -> Option<String> {
+    std::env::var("TELEGRAM_TEAM_CHAT_ID").ok().map(|v| v.trim().to_string()).filter(|v| !v.is_empty())
+}
+
 pub struct Bot {
     pub on: bool,
     pub token: Option<String>,
@@ -66,6 +71,8 @@ pub struct Letter<'a> {
     pub preview: bool,
     /// নিরাপত্তা ও সিস্টেমের খবরে: medium, high, critical। খালি = 🚨 থাকলে high, নইলে medium
     pub level: &'a str,
+    /// সহকর্মীদের গ্রুপে; বাকি সব মালিকের চ্যাটে
+    pub team: bool,
 }
 /// Ok = গেছে; Err = কেন যায়নি (services/telegramNotify.js reason)।
 /// নিরাপত্তা ও সিস্টেমের খবরে গুরুত্ব, সময় ও ঘটনার নম্বর বসে, খাতায় ওঠে, আর না গেলে কিউ আবার পাঠায়
@@ -123,7 +130,23 @@ async fn put(db: &Arc<Db>, l: Letter<'_>) -> Result<(), &'static str> {
     if !l.preview {
         body["link_preview_options"] = json!({ "is_disabled": true });
     }
-    match call(db, token, "sendMessage", &body).await {
+    let mut sent = None;
+    if let Some(room) = team().filter(|_| l.team) {
+        body["chat_id"] = room.into();
+        let first = call(db, token, "sendMessage", &body).await;
+        // গ্রুপ নিল না (বট বাদ, ঠিকানা ভুল): অনুরোধ যেন হারিয়ে না যায়, মালিকের চ্যাটে। উত্তরই না এলে নয়, তখন হয়তো গেছে
+        if let Ok((s @ 400..=499, v)) = &first {
+            eprintln!("[telegram] সহকর্মীদের গ্রুপে যায়নি: {s} {}; মালিকের চ্যাটে পাঠানো হচ্ছে", v["description"].as_str().unwrap_or(""));
+            body["chat_id"] = json!(chat);
+        } else {
+            sent = Some(first);
+        }
+    }
+    let sent = match sent {
+        Some(r) => r,
+        None => call(db, token, "sendMessage", &body).await,
+    };
+    match sent {
         Ok((s, _)) if (200..300).contains(&s) => Ok(()),
         Ok((s, v)) => {
             eprintln!("[telegram] sendMessage ব্যর্থ: {s} {}", v["description"].as_str().unwrap_or(""));
@@ -216,7 +239,7 @@ pub async fn ask(db: &Arc<Db>, id: i32, note: &str) -> Result<(), &'static str> 
     let kind = row["type"].as_str().filter(|k| ["deposit", "withdraw"].contains(k));
     let (Some(kind), true) = (kind, row["status"] == "pending") else { return Err("not_pending") };
     let (text, buttons) = request(&row, note);
-    send(db, Letter { text, kind, buttons, preview: true, ..Letter::default() }).await
+    send(db, Letter { text, kind, buttons, preview: true, team: true, ..Letter::default() }).await
 }
 
 /// সাপোর্টে ইউজারের বার্তা মালিকের কাছে (telegramNotifications.js sendSupportText); lines আগেই html() করা।
@@ -227,7 +250,8 @@ pub fn support(db: &Arc<Db>, user: i32, name: &str, message: Option<i64>, lines:
     let mut l = vec![format!("🎫 SUPPORT #U{user}{head}"), format!("ইউজার: {name} (user_id: {user})"), String::new()];
     l.extend(lines);
     l.extend([String::new(), format!("↩️ এই মেসেজে Reply দিন, অথবা <code>/reply {user} আপনার উত্তর</code>")]);
-    post(db, "support", l.join("\n"), false);
+    let (db, text) = (db.clone(), l.join("\n"));
+    tokio::spawn(async move { send(&db, Letter { text, kind: "support", team: true, ..Letter::default() }).await });
 }
 
 /// নিরাপত্তার খবর (telegramNotifications.js buildSecurityEventMessage)

@@ -594,7 +594,7 @@ pub async fn remind(pool: &Arc<Db>, tz: &str) -> Result<String, String> {
         l.extend([String::new(), format!("আরও {}টা আছে, অ্যাডমিন প্যানেলে দেখুন।", total as usize - list.len())]);
     }
     l.extend([String::new(), "Approve ও Reject বোতাম পেতে চাপুন: /pending".into()]);
-    match wire::send(pool, Letter { text: l.join("\n"), kind: "deposit", ..Letter::default() }).await {
+    match wire::send(pool, Letter { text: l.join("\n"), kind: "deposit", team: true, ..Letter::default() }).await {
         Ok(()) => Ok(format!("{total}টা আটকে আছে, Telegram-এ জানানো হলো")),
         Err(e) => {
             if ["network_error", "api_error", "config_error"].contains(&e) {
