@@ -1,0 +1,11 @@
+# জরুরি ফেরানো: সাইট ডাটাবেসে ঢুকতে না পারলে এই খোলা তালিকা চালান (Blueprint path বদলে approve)।
+# নিজে থেকে চলে না (autoSync বন্ধ); বদলালে আগে plan দেখে তারপর approve।
+databases:
+  - name: ttm
+    ipAllowList:
+      - source: 0.0.0.0/0
+        description: everywhere
+      - source: 74.220.48.0/24
+        description: livo-backen outbound 1
+      - source: 74.220.56.0/24
+        description: livo-backen outbound 2
