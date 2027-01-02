@@ -388,7 +388,8 @@ async function lag() {
 async function memory() {
   const round = async () => { await kit.unlimited(); for (let k = 0; k < 6; k++) { await Promise.all(Array.from({ length: 150 }, (_, i) => status(['/', '/games', '/login', '/matches', '/news'][i % 5]))); await kit.unlimited(); } await sleep(1500); return rss(); };
   // প্রথম কয়েক দফায় সার্ভার তার কাজের জায়গা নেয় (১২ → ৫০ MB), তারপর স্থির; leak হলে পরের দফাগুলোতেও বাড়ত
-  const seen = []; for (let i = 0; i < 12; i++) seen.push(await round()); ok('বারবার চাপে মেমোরি বাড়তে থাকে না', seen[11] - seen[4] < 15, `${seen.join(' ')} MB, ১০,৮০০ পাতা`);
+  // এক দফার হঠাৎ কম মান (Linux মাঝে মাঝে জায়গা ফেরত নেয়) যেন ফল না বদলায়: শেষ চার দফা বনাম আগের চার দফার মাঝামাঝি মান। দফায় ২ MB করে বাড়লেই ধরা পড়ে, আগের মাপেও তাই
+  const seen = []; for (let i = 0; i < 12; i++) seen.push(await round()); const mid = (l) => { const v = [...l].sort((a, b) => a - b); return (v[1] + v[2]) / 2; }; const grew = mid(seen.slice(8)) - mid(seen.slice(4, 8)); ok('বারবার চাপে মেমোরি বাড়তে থাকে না', grew < 8, `${seen.join(' ')} MB, মাঝামাঝি মান বেড়েছে ${grew}, ১০,৮০০ পাতা`);
 }
 // ---------- সাইটের মালিক: Render-এর OWNER_EMAIL ও OWNER_PASSWORD; লাইভের মতো সীমিত ডাটাবেস ইউজারে ----------
 async function owner() {
