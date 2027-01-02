@@ -1,6 +1,6 @@
 # Alerts and monitors (PROPOSAL — owner approves the final numbers)
 
-`.github/workflows/uptime.yml` checks both sites every 15 minutes from outside and GitHub emails the owner on failure. Nothing else is configured yet. Thresholds are starting points; tune them after the first staging load test.
+`.github/workflows/uptime.yml` checks both sites every 15 minutes from outside and GitHub emails the owner on failure. GitHub does not guarantee that schedule: measured on 2 January 2027, 3 runs came in 18 hours instead of about 70, so do not rely on it alone; add an outside monitor with a fixed interval. The server itself sends Telegram alerts when the database is unreachable for about 2 minutes (even though the database is down), when it is back, and, on start, when the site had been off for more than 5 minutes (`vigil.rs` `lifeline`, `state.rs` `beat`). Thresholds are starting points; tune them after the first staging load test.
 Metrics come from the metrics endpoint (needs `METRICS_TOKEN` in a header). Scrape each web
 instance separately (Render exposes them behind one URL, so use Render metrics or a scraper that can address instances). The worker has no metrics endpoint; its queue depth is visible through the web instance.
 
