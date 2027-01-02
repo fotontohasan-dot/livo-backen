@@ -387,6 +387,12 @@ pub async fn beat(pool: Arc<Db>) {
         let work = async {
             let db = pool.get().await?;
             if !old {
+                // আগের সার্ভারের শেষ সাড়ার পর কতক্ষণ কেউ ছিল না; ডিপ্লয়ে পুরনোটা নতুনটা ওঠা পর্যন্ত চলে, তাই তখন ফাঁক থাকে না
+                let gap = db.query_one("SELECT EXTRACT(EPOCH FROM NOW() - MAX(last_seen))::float8 FROM process_heartbeat WHERE role <> 'queue'", &[]).await.noted()?;
+                if let Some(s) = gap.try_get::<_, Option<f64>>(0).noted()?.filter(|s| *s > 300.0) {
+                    let text = format!("⚠️ <b>সাইট বন্ধ ছিল</b>\nপ্রায় {} মিনিট, এখন আবার চলছে।\nসময়: {}", (s / 60.0).round(), crate::wire::now_iso());
+                    crate::wire::post(&pool, "system", text, false);
+                }
                 db.execute("DELETE FROM process_heartbeat WHERE last_seen < NOW() - INTERVAL '24 hours'", &[]).await.noted()?;
             }
             let s = Settings::load(&db, "").await?;

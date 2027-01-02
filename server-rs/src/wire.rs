@@ -28,6 +28,7 @@ pub fn team() -> Option<String> {
     std::env::var("TELEGRAM_TEAM_CHAT_ID").ok().map(|v| v.trim().to_string()).filter(|v| !v.is_empty())
 }
 
+#[derive(Clone)]
 pub struct Bot {
     pub on: bool,
     pub token: Option<String>,
@@ -41,7 +42,11 @@ impl Bot {
         let text = |k: &str| r[k].as_str().filter(|v| !v.is_empty());
         // খোলা (এনক্রিপ্ট না করা) মান এখানে গণ্য হয় না
         let own = text("bot_token_enc").and_then(opened).filter(|(_, key)| key.is_some()).map(|(v, _)| v).filter(|v| !v.is_empty());
-        Some(Bot { on: r["enabled"] != false, token: own.or_else(|| env("TELEGRAM_BOT_TOKEN")), chat: text("chat_id").map(String::from).or_else(|| env("TELEGRAM_ADMIN_CHAT_ID")).or_else(|| env("TELEGRAM_CHAT_ID")), kinds: r["categories"].clone() })
+        let bot = Bot { on: r["enabled"] != false, token: own.or_else(|| env("TELEGRAM_BOT_TOKEN")), chat: text("chat_id").map(String::from).or_else(|| env("TELEGRAM_ADMIN_CHAT_ID")).or_else(|| env("TELEGRAM_CHAT_ID")), kinds: r["categories"].clone() };
+        if let Ok(mut l) = LAST.lock() {
+            *l = Some(bot.clone());
+        }
+        Some(bot)
     }
     /// কেন পাঠানো হবে না; None = হবে
     fn silent(&self, kind: &str) -> Option<&'static str> {
@@ -53,6 +58,23 @@ impl Bot {
             (self.kinds[kind] == false).then_some("category_disabled")
         }
     }
+}
+/// শেষবার পড়া সেটিং; ডাটাবেস বন্ধ থাকলেও খবর দিতে লাগে
+static LAST: Mutex<Option<Bot>> = Mutex::new(None);
+/// ডাটাবেস ছাড়াই মালিকের চ্যাটে। false = যায়নি, যে ডাকে সে আবার ডাকবে
+pub async fn alarm(text: &str) -> bool {
+    let env = |k: &str| std::env::var(k).ok().filter(|v| !v.is_empty());
+    let last = LAST.lock().ok().and_then(|l| l.clone());
+    let bot = last.unwrap_or_else(|| Bot { on: true, token: env("TELEGRAM_BOT_TOKEN"), chat: env("TELEGRAM_ADMIN_CHAT_ID").or_else(|| env("TELEGRAM_CHAT_ID")), kinds: Value::Null });
+    // বন্ধ রাখা বা বসানো নেই: পাঠানোর কিছু নেই, বারবার চেষ্টাও নয়
+    if bot.silent("system").is_some() {
+        return true;
+    }
+    let (Some(token), Some(chat)) = (&bot.token, &bot.chat) else { return true };
+    let host = crate::web::fake("TELEGRAM_FAKE_PORT").map_or_else(|| "https://api.telegram.org".into(), |p| format!("http://127.0.0.1:{p}"));
+    let body = json!({ "chat_id": chat, "text": text, "parse_mode": "HTML" }).to_string();
+    let c = Call { method: "POST", url: format!("{host}/bot{token}/sendMessage"), headers: vec![("content-type", "application/json".into())], body: Some(body) };
+    matches!(tokio::time::timeout(Duration::from_secs(20), c.send(None)).await, Ok(Ok((200..=299, _))))
 }
 /// Bot API-তে একটা কল: (HTTP অবস্থা, উত্তর)
 pub async fn call(db: &Arc<Db>, token: &str, method: &str, body: &Value) -> Result<(u16, Value), vendor::Fault> {
