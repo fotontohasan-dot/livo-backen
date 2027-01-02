@@ -35,6 +35,9 @@ fn owners() -> HashSet<String> {
 fn asks(m: &Value) -> bool {
     !matches!(m["chat"]["type"].as_str(), Some("group" | "supergroup")) || m["text"].as_str().is_some_and(|t| js::trim(t).starts_with('/'))
 }
+fn in_team(chat: &Value) -> bool {
+    wire::team().is_some_and(|t| bare(&t) == id_of(chat))
+}
 fn id_of(v: &Value) -> String {
     if v["id"].is_null() { String::new() } else { js::string(&v["id"]) }
 }
@@ -180,12 +183,12 @@ impl Talk {
         if room.is_empty() && users.is_empty() {
             room = Bot::read(&self.db).await.and_then(|b| b.chat).map(|v| bare(&v)).unwrap_or_default();
         }
-        if c == f { users.contains(&f) || f == room } else { !room.is_empty() && c == room && users.contains(&f) }
+        if c == f { users.contains(&f) || f == room } else { users.contains(&f) && ((!room.is_empty() && c == room) || in_team(chat)) }
     }
     /// যে চ্যাটে খবর যায় শুধু সেখানেই কারণ বলা হয়; অন্যখানে চুপ
     async fn hint(&self, chat: &Value, from: &Value) -> Option<String> {
         let ours = Bot::read(&self.db).await?.chat?;
-        (!from.is_null() && id_of(chat) == bare(&ours)).then(|| format!("⛔ অনুমতি নেই। Render-এ TELEGRAM_ADMIN_USER_IDS={} বসিয়ে redeploy দিন।", id_of(from)))
+        (!from.is_null() && (id_of(chat) == bare(&ours) || in_team(chat))).then(|| format!("⛔ অনুমতি নেই। Render-এ TELEGRAM_ADMIN_USER_IDS={} বসিয়ে redeploy দিন।", id_of(from)))
     }
     async fn audit(&self, from: &str, admin: Option<(i32, &str)>, action: &str, category: &str, failed: bool, risk: &str, details: Value) {
         let guest = format!("TELEGRAM:{from}");
@@ -214,6 +217,9 @@ impl Talk {
         }
         let (chat, from) = (&m["chat"], &m["from"]);
         if !self.owner(chat, from).await {
+            if !asks(m) && in_team(chat) {
+                return;
+            }
             if asks(m) {
                 if let Some(h) = self.hint(chat, from).await {
                     self.say(&chat["id"], &h).await;
@@ -247,6 +253,10 @@ impl Talk {
         }
         if !trusted(m) {
             if !asks(m) {
+                return;
+            }
+            if in_team(chat) {
+                self.say(&chat["id"], "/pending = অপেক্ষমাণ ডিপোজিট ও উইথড্র\nসাপোর্টের মেসেজে Reply দিলে উত্তর ইউজারের কাছে যায়").await;
                 return;
             }
             self.say(&chat["id"], &format!("ℹ️ AI assistant চালু করতে Render-এ TELEGRAM_ADMIN_CHAT_ID={} ও TELEGRAM_ADMIN_USER_IDS={} দুটোই লাগবে।\n/pending ও সাপোর্ট রিপ্লাই কাজ করবে।", id_of(chat), id_of(from))).await;
