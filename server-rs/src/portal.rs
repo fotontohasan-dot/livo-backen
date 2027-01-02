@@ -469,6 +469,12 @@ pub async fn counted(done: Option<(Response<Body>, bool)>, tally: &Tally, db: &C
     done.map(|(r, _)| r)
 }
 
+/// এজেন্টের হাত শুধু সাধারণ ইউজারে, কর্মীতে নয়
+macro_rules! plain {
+    () => {
+        " AND COALESCE(role, 'user') = 'user' AND COALESCE(role_key, '') = ''"
+    };
+}
 /// ভুলের বার্তা ও কোথায় ফিরবে
 type Refused = (&'static str, String);
 impl Desk<'_> {
@@ -534,7 +540,7 @@ impl Desk<'_> {
             "block" => {
                 let shut = f.text("blocked")? == "1";
                 let sql = if shut {
-                    "UPDATE users SET banned_by_agent = (is_banned IS NOT TRUE OR banned_by_agent), is_banned = true WHERE id = $1 AND agent_id = $2 AND deleted_at IS NULL"
+                    concat!("UPDATE users SET banned_by_agent = (is_banned IS NOT TRUE OR banned_by_agent), is_banned = true WHERE id = $1 AND agent_id = $2 AND deleted_at IS NULL", plain!())
                 } else {
                     "UPDATE users SET is_banned = false, banned_by_agent = false WHERE id = $1 AND agent_id = $2 AND deleted_at IS NULL AND (is_banned IS NOT TRUE OR banned_by_agent)"
                 };
@@ -546,7 +552,7 @@ impl Desk<'_> {
                 if shut { self.oust(id, done).await? } else { done }
             }
             "delete" => {
-                if self.run("UPDATE users SET deleted_at = NOW(), is_banned = true WHERE id = $1 AND agent_id = $2 AND deleted_at IS NULL", &[&id, &me]).await? == 0 {
+                if self.run(concat!("UPDATE users SET deleted_at = NOW(), is_banned = true WHERE id = $1 AND agent_id = $2 AND deleted_at IS NULL", plain!()), &[&id, &me]).await? == 0 {
                     return missing();
                 }
                 self.oust(id, Done::to(panel).say(self.say.get("agent_user_deleted_done")).job(json!(["forget", [id]]))).await?
@@ -556,7 +562,7 @@ impl Desk<'_> {
                 if let Some(e) = twice(&back) {
                     return Some(Err(e));
                 }
-                let u = self.row("SELECT username FROM users WHERE id = $1 AND agent_id = $2", &[&id, &me]).await?;
+                let u = self.row(concat!("SELECT username FROM users WHERE id = $1 AND agent_id = $2", plain!()), &[&id, &me]).await?;
                 if u.is_null() {
                     return Some(Err(("agent_err_user_not_found", back)));
                 }

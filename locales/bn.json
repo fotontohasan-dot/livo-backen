@@ -1034,6 +1034,7 @@
   "admin_numeric_setting_invalid": "কিছুই সেভ হয়নি। এই ঘরগুলোতে সঠিক সংখ্যা দিন (সর্বনিম্ন কখনো সর্বোচ্চের বেশি নয়): {keys}",
   "admin_only_super_admin_can_grant": "❌ শুধু super admin কাউকে super-admin অ্যাক্সেস দিতে পারেন।",
   "admin_owner_only": "এই কাজ শুধু সাইটের মালিক করতে পারেন।",
+  "admin_agent_user_no_staff": "এই ইউজার একজন এজেন্টের অধীনে, তাই তাঁকে অ্যাডমিন বানানো যায় না। আলাদা অ্যাকাউন্ট খুলতে বলুন।",
   "admin_owner_protected": "এটা সাইটের মালিকের অ্যাকাউন্ট, এতে এই কাজ করা যায় না।",
   "admin_pagination_next": "পরের পেজ",
   "admin_pagination_prev": "আগের পেজ",
