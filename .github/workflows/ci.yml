@@ -211,10 +211,14 @@ jobs:
         if-no-files-found: warn
 
   hard:
-    name: under stress and with the database down
+    name: under stress and with the database down (${{ matrix.part }})
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2] # একসাথে দুই মেশিনে; মিলে সব দল
     services:
       postgres:
         image: postgres:18 # লাইভেও ১৮
@@ -248,6 +252,7 @@ jobs:
     - name: Stress, random input, database outage, restart
       env:
         DATABASE_URL: postgres://postgres:postgres@localhost:5432/hard_test
+        HARD_PART: ${{ matrix.part }}
         FUZZ_SEED: ci # একই কোডে একই ফল; নতুন এলোমেলো দফা হাতে চালান
       run: |
         psql postgres://postgres:postgres@localhost:5432/postgres -c 'CREATE DATABASE hard_test'

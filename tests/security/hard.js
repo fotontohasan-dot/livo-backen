@@ -489,6 +489,8 @@ async function halt() {
 }
 (async () => {
   await new Promise((r) => door.listen(0, '127.0.0.1', r)); await boot(); const only = process.argv.slice(2);
-  for (const [name, f] of Object.entries({ http, crowd, slow, pages, fuzz, reset, limits, exact, watch, outside, secure, drill, callbacks, lag, memory, database, hashes, rights, owner, rooms, halt, restart })) { if (only.length && !only.includes(name)) continue; if (name === 'restart' && !server.over) { server.kill('SIGTERM'); await server.gone; } console.log(`\n— ${name}`); try { await f(); } catch (e) { ok(name, false, e.stack); } }
+  // CI-তে দুই ভাগে একসাথে চলে: HARD_PART=1 প্রথম ১২টা দল, 2 বাকি সব; নতুন দল নিজে থেকেই দ্বিতীয় ভাগে পড়ে
+  const part = Number(process.env.HARD_PART || 0); let turn = 0; if (![0, 1, 2].includes(part)) throw new Error('HARD_PART 1 বা 2');
+  for (const [name, f] of Object.entries({ http, crowd, slow, pages, fuzz, reset, limits, exact, watch, outside, secure, drill, callbacks, lag, memory, database, hashes, rights, owner, rooms, halt, restart })) { if (only.length && !only.includes(name)) continue; if (part && part !== (++turn <= 12 ? 1 : 2)) continue; if (name === 'restart' && !server.over) { server.kill('SIGTERM'); await server.gone; } console.log(`\n— ${name}`); try { await f(); } catch (e) { ok(name, false, e.stack); } }
   if (!server.over) server.kill('SIGTERM'); await kit.pool.end(); for (const d of [HOME, BACKUPS]) fs.rmSync(d, { recursive: true, force: true }); console.log(`\nচাপ ও ভাঙা অবস্থা: ${good}টা ঠিক, ${bad}টা ভুল`); process.exit(bad ? 1 : 0);
 })().catch((e) => { console.error(e); if (server) server.kill('SIGKILL'); process.exit(1); });
