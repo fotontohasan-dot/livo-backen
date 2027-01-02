@@ -448,7 +448,8 @@ impl Case<'_> {
             return Some(Ok(()));
         }
         self.quota = (limit, (max.saturating_sub(hits), reset));
-        if hits <= max {
+        let work = ["rl:adminaction:", "rl:adminfinancial:", "rl:tgsave:", "rl:tgtest:"].contains(&store);
+        if hits <= max || (work && crate::owner::is(self.db, user.unwrap_or(0)).await?) {
             return Some(Ok(()));
         }
         if let Some(name) = l["name"].as_str() {

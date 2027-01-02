@@ -219,6 +219,10 @@ impl Desk<'_> {
                 let mut list = Vec::new();
                 let mut good = 0;
                 for n in &ids {
+                    if self.owner().await? == Some(*n) {
+                        list.push(json!({ "id": n, "success": false, "error": say("admin_owner_protected") }));
+                        continue;
+                    }
                     let t = self.row("SELECT role, COALESCE(role_key, '') AS k FROM users WHERE id = $1", &[n]).await?;
                     if (t["role"] == "admin" || (t.is_object() && t["k"] != "")) && !self.who.can("roles_manage") {
                         list.push(json!({ "id": n, "success": false, "error": say("admin_staff_edit_denied") }));

@@ -95,6 +95,7 @@ mod hub;
 mod after;
 mod bot;
 mod vault;
+mod owner;
 mod turned;
 mod shield;
 mod words;
@@ -589,6 +590,7 @@ async fn run() -> Result<u8, BoxError> {
     let jobs = reads.jobs.clone();
     news::start(jobs.clone());
     state::POOL.set(jobs.clone()).ok();
+    owner::ready(&jobs).await;
     tokio::spawn(state::beat(jobs.clone()));
     sentry::watch();
     shield::start(jobs.clone());

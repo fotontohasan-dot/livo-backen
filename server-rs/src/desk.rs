@@ -470,8 +470,24 @@ impl Desk<'_> {
     }
     /// কর্মী-অ্যাকাউন্টে হাত দিতে roles_manage লাগে (staffTargetDenied)
     pub async fn may_touch(&self, user: i32, to: String) -> Option<()> {
+        if self.not_mine(user).await? {
+            return self.deny(to, "admin_owner_protected");
+        }
         let u = self.row("SELECT role, COALESCE(role_key, '') AS k FROM users WHERE id = $1", &[&user]).await?;
         (u.is_null() || (u["role"] != "admin" && u["k"] == "") || self.who.can("roles_manage")).then_some(()).or_else(|| self.deny(to, "admin_staff_edit_denied"))
+    }
+    /// সাইটের মালিক (owner.rs); null = এখনো বসানো হয়নি
+    pub async fn owner(&self) -> Option<Option<i32>> {
+        let r = self.row("SELECT user_id FROM owner_account", &[]).await?;
+        Some(r["user_id"].as_i64().and_then(|n| i32::try_from(n).ok()))
+    }
+    /// মালিকের অ্যাকাউন্টে অন্য কারো হাত
+    pub async fn not_mine(&self, user: i32) -> Option<bool> {
+        Some(user != self.me && self.owner().await? == Some(user))
+    }
+    /// মালিক বসানো থাকলে সুপার অ্যাডমিন বানানো বা সরানো শুধু তাঁর কাজ
+    pub async fn only_owner(&self) -> Option<bool> {
+        Some(self.owner().await?.is_some_and(|o| o != self.me))
     }
     /// নিজের ক্ষমতার বাইরের অনুমতি দেওয়া যায় না (refuseBeyondCaller)
     pub fn within(&self, asked: &Map<String, Value>, what: &str, to: &str) -> Option<()> {
@@ -1267,6 +1283,9 @@ impl Desk<'_> {
                 let u = self.row("SELECT u.username, u.role, u.role_key FROM users u WHERE u.id = $1 FOR UPDATE", &[&id]).await?;
                 (u["role"] == "admin").then_some(()).or_else(|| self.deny(PAGE, "admin_user_not_found_dot"))?;
                 let above = || self.deny::<()>(PAGE, "admin_only_super_admin_can_grant");
+                if self.owner().await? == Some(id) {
+                    return self.deny(PAGE, "admin_owner_protected");
+                }
                 let Some(key) = some(f.text("role_key")?) else {
                     if !self.who.boss {
                         above()?;
@@ -1283,6 +1302,9 @@ impl Desk<'_> {
                     // super_admin-এর ভূমিকা সে ছাড়া কেউ দেয় না বা নেয় না
                     (key != "super_admin" && r["key"] != "super_admin" && u["role_key"] != "super_admin").then_some(()).or_else(above)?;
                     r["permissions"].as_object().is_none_or(|p| p.iter().all(|(k, v)| *v != true || self.who.permissions[k] == true)).then_some(()).or_else(above)?;
+                }
+                if (r["key"] == "super_admin" || u["role_key"] == "super_admin") && self.only_owner().await? {
+                    return self.deny(PAGE, "admin_owner_only");
                 }
                 self.run("UPDATE users SET role_key = $2 WHERE id = $1", &[&id, &key]).await?;
                 let name = u["username"].as_str()?;
@@ -1400,12 +1422,14 @@ impl Reads {
         let mut quota = general;
         let mut over = false;
         for (key, limit) in limits {
+            let second = key.starts_with("rl:admin2fastepup:");
             let t = Tally::add(&db, vec![key]).await;
             let Some(used) = t.as_ref().and_then(|t| t.hits.first().copied()) else {
                 over = true;
                 break;
             };
-            over |= used.0 > limit.max as i32;
+            // মালিকের শুধু 2FA-র ভুল চেষ্টা গোনা হয়
+            over |= used.0 > limit.max as i32 && (!who.top || second);
             quota = (limit, ((limit.max as i32 - used.0).max(0) as u32, used.1));
             tallies.extend(t);
         }

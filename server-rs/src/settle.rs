@@ -324,12 +324,12 @@ impl Reads {
         self.general.hit(Who::User(user.id), &USER)?;
         let tally = Tally::add(&db, vec![crate::accounts::ip_key(ip)?.replacen("ip:", "rl:adminaction:", 1)]).await?;
         let used = *tally.hits.first()?;
-        if used.0 > ADMIN.max as i32 {
+        if used.0 > ADMIN.max as i32 && !crate::owner::is(&db, user.id).await? {
             tally.undo(&db).await;
             // সীমার উত্তর turned.rs-এ
             return None;
         }
-        let quota = (&ADMIN, (ADMIN.max - used.0 as u32, used.1));
+        let quota = (&ADMIN, (ADMIN.max.saturating_sub(used.0 as u32), used.1));
 
         let work = async {
             if winner.is_empty() {

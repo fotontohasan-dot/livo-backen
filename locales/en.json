@@ -4969,6 +4969,8 @@
   "profile_msg_card_invalid": "❌ The account name or number is not valid.",
   "profile_msg_card_duplicate": "❌ This account number is already added.",
   "profile_msg_card_limit": "❌ You can keep at most {value} accounts.",
+  "admin_owner_protected": "This is the site owner's account. That cannot be done to it.",
+  "admin_owner_only": "Only the site owner can do this.",
   "admin_staff_edit_denied": "Only an admin who manages roles can edit a staff account.",
   "admin_reset_same_staff": "Viewing this user's reset code and resetting the PIN or clearing the hold must be done by different staff. Ask another staff member.",
   "abk_2fa_hint": "Creating, downloading, restoring or deleting a backup needs the current 6-digit code from your authenticator app. Each code works once.",

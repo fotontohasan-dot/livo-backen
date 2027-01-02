@@ -882,7 +882,8 @@ async fn database(pool: &Arc<Db>, file: Sealed, id: i32) -> Res<Back> {
     let db = if used {
         same_people(&db, seen.people).await?;
         // পুরনো অপেক্ষমাণ কাজ চালু সাইটে আবার চলবে না
-        wanted.retain(|t| t != "job_queue");
+        // মালিক বসে শুধু Render থেকে; সীমিত ইউজার ওই টেবিলে লিখতেও পারে না
+        wanted.retain(|t| t != "job_queue" && t != "owner_account");
         db
     } else {
         // খালি সাইটে লগ ও খাতার ডিফল্ট সারিও মুছতে হয়, সীমিত ইউজার তা পারে না; শুধু এই কাজটুকু মালিক ইউজারে
@@ -914,6 +915,10 @@ async fn database(pool: &Arc<Db>, file: Sealed, id: i32) -> Res<Back> {
     match work.await {
         Ok((back, keep)) => {
             db.batch_execute(if keep { "COMMIT" } else { "ROLLBACK" }).await.map_err(|e| why(&e))?;
+            // মালিক বসার আগের ব্যাকআপ হলে পুরনো অ্যাডমিনেরা ফিরত; Render-এর মান থাকলে মালিক এখনই আবার বসে
+            if keep && !used {
+                crate::owner::ready(pool).await;
+            }
             Ok(back)
         }
         Err(e) => {

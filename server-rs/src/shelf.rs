@@ -335,7 +335,7 @@ impl Desk<'_> {
         // একই স্টাফ PIN রিসেট বা হোল্ড তোলা আর কোড দেখা, দুটোই করতে পারে না
         self.run("SELECT pg_advisory_xact_lock(hashtext($1))", &[&format!("security-reset:{user}")]).await?;
         let clash = self.row("SELECT 1 AS x FROM security_reset_actions WHERE user_id = $1 AND admin_id = $2 AND action IN ('pin_reset', 'hold_cleared') LIMIT 1", &[&user, &self.me]).await?;
-        clash.is_null().then_some(()).or_else(|| no("same_staff"))?;
+        (self.who.top || clash.is_null()).then_some(()).or_else(|| no("same_staff"))?;
         self.run("INSERT INTO security_reset_actions (user_id, admin_id, action) VALUES ($1, $2, 'code_viewed')", &[&user, &self.me]).await?;
         let r = self
             .row(

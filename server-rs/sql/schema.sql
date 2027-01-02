@@ -3878,3 +3878,41 @@ BEGIN
   END LOOP;
 END $do$;
 --;;
+-- সাইটের মালিক: একজনই, বসে শুধু Render-এর OWNER_EMAIL ও OWNER_PASSWORD থেকে (owner.rs)। অ্যাপের সীমিত ইউজার এই টেবিল শুধু পড়তে পারে
+CREATE TABLE IF NOT EXISTS owner_account (
+  id INT PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+  user_id INT NOT NULL REFERENCES users(id),
+  setup_email TEXT NOT NULL,
+  setup_hash TEXT NOT NULL,
+  set_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+--;;
+-- মালিকের ভূমিকা কোনো পথেই বদলায় না, তাঁর নিজের ভুলেও না: পাহারা ডাটাবেসেই, তাই কোডের কোনো পথ বাদ পড়ে না
+CREATE OR REPLACE FUNCTION keep_owner() RETURNS trigger LANGUAGE plpgsql AS $m$
+BEGIN
+  IF EXISTS (SELECT 1 FROM public.owner_account WHERE user_id = OLD.id) THEN
+    IF TG_OP = 'DELETE' THEN
+      RAISE EXCEPTION 'OWNER_PROTECTED';
+    END IF;
+    IF NEW.id <> OLD.id OR NEW.role IS DISTINCT FROM 'admin' OR NEW.role_key IS DISTINCT FROM 'super_admin' OR COALESCE(NEW.is_banned, false) OR NEW.deleted_at IS NOT NULL OR NEW.agent_id IS NOT NULL OR COALESCE(NEW.must_reset_password, false) OR NEW.self_exclude_until > NOW() THEN
+      RAISE EXCEPTION 'OWNER_PROTECTED';
+    END IF;
+  END IF;
+  IF TG_OP = 'DELETE' THEN
+    RETURN OLD;
+  END IF;
+  RETURN NEW;
+END $m$;
+--;;
+DROP TRIGGER IF EXISTS trg_keep_owner ON users;
+--;;
+-- শুধু এই ঘরগুলো লিখলে চলে; টাকা বা খেলার কাজে বাড়তি সময় লাগে না
+CREATE TRIGGER trg_keep_owner BEFORE DELETE OR UPDATE OF id, role, role_key, is_banned, deleted_at, agent_id, must_reset_password, self_exclude_until ON users FOR EACH ROW EXECUTE FUNCTION keep_owner();
+--;;
+DO $m$
+BEGIN
+  IF COALESCE(current_setting('livo.app_role', true), '') <> '' THEN
+    EXECUTE format('REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON public.owner_account FROM %I', current_setting('livo.app_role', true));
+  END IF;
+END $m$;
+--;;

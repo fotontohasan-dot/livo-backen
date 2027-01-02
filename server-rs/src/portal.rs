@@ -423,7 +423,7 @@ impl Reads {
             return c.go(home, if stale { GONE() } else { json!({}) }, &db).await;
         }
         let me = i32::try_from(int(&agent["id"])?).ok()?;
-        let nobody = Viewer { boss: false, permissions: json!({}) };
+        let nobody = Viewer { boss: false, top: false, permissions: json!({}) };
         let say = c.say.clone();
         let tx = db.transaction().await.noted()?;
         let no = std::sync::OnceLock::new();
