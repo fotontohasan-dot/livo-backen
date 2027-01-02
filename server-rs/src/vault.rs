@@ -496,7 +496,20 @@ async fn away(pool: &Arc<Db>, r: &Value) -> Res<()> {
         return Err("ফাইল ৪৯ MB-র বড়".into());
     }
     let bytes = tokio::fs::read(path).await.map_err(io)?;
-    wire::file(pool, r["filename"].as_str().unwrap_or("backup.bak"), &bytes, &format!("🗄️ এনক্রিপ্ট করা ডাটাবেস ব্যাকআপ {}", wire::now_iso())).await
+    let (name, note) = (r["filename"].as_str().unwrap_or("backup.bak"), format!("🗄️ এনক্রিপ্ট করা ডাটাবেস ব্যাকআপ {}", wire::now_iso()));
+    // উত্তর না এলে ফাইল গেছে কি না জানা যায় না; একই ফাইল দুবার যাওয়া একবারও না যাওয়ার চেয়ে ভালো
+    let mut tried = 0;
+    loop {
+        tried += 1;
+        match wire::file(pool, name, &bytes, &note).await {
+            Ok(()) => return Ok(()),
+            Err((why, again)) if !again || tried == 3 => return Err(format!("{why} ({tried} বার চেষ্টা)")),
+            Err((why, _)) => {
+                eprintln!("⚠️ ব্যাকআপ পাঠানো যায়নি ({tried}/3): {why}; আবার চেষ্টা হবে");
+                tokio::time::sleep(Duration::from_secs(20 * tried)).await;
+            }
+        }
+    }
 }
 /// kind: database, uploads, config; ব্যর্থ হলেও তালিকায় ওঠে
 pub async fn make(pool: &Arc<Db>, kind: &str, by: &By<'_>) -> Option<Value> {

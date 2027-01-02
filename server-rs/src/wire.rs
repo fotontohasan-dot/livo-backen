@@ -158,11 +158,11 @@ async fn put(db: &Arc<Db>, l: Letter<'_>) -> Result<(), &'static str> {
         }
     }
 }
-/// ফাইল মালিকের চ্যাটে। বিষয়বস্তু আগেই এনক্রিপ্ট করা হতে হবে
-pub async fn file(db: &Arc<Db>, name: &str, bytes: &[u8], caption: &str) -> Result<(), String> {
-    let bot = Bot::read(db).await.ok_or("config_error")?;
-    let (Some(token), Some(chat), true) = (&bot.token, &bot.chat, bot.on) else { return Err("not_configured".into()) };
-    let line = format!("livo{}", crate::accounts::random_hex(12).ok_or("random")?);
+/// ফাইল মালিকের চ্যাটে। বিষয়বস্তু আগেই এনক্রিপ্ট করা হতে হবে। ভুলে দ্বিতীয় মান: আবার চেষ্টা করে লাভ আছে কি না
+pub async fn file(db: &Arc<Db>, name: &str, bytes: &[u8], caption: &str) -> Result<(), (String, bool)> {
+    let bot = Bot::read(db).await.ok_or(("config_error".to_string(), true))?;
+    let (Some(token), Some(chat), true) = (&bot.token, &bot.chat, bot.on) else { return Err(("not_configured".into(), false)) };
+    let line = format!("livo{}", crate::accounts::random_hex(12).ok_or(("random".to_string(), true))?);
     let mut body = Vec::with_capacity(bytes.len() + 1024);
     for (k, v) in [("chat_id", chat.as_str()), ("caption", caption)] {
         body.extend_from_slice(format!("--{line}\r\nContent-Disposition: form-data; name=\"{k}\"\r\n\r\n{v}\r\n").as_bytes());
@@ -172,11 +172,13 @@ pub async fn file(db: &Arc<Db>, name: &str, bytes: &[u8], caption: &str) -> Resu
     body.extend_from_slice(format!("\r\n--{line}--\r\n").as_bytes());
     let host = crate::web::fake("TELEGRAM_FAKE_PORT").map_or_else(|| "https://api.telegram.org".into(), |p| format!("http://127.0.0.1:{p}"));
     let c = Call { method: "POST", url: format!("{host}/bot{token}/sendDocument"), headers: vec![("content-type", format!("multipart/form-data; boundary={line}"))], body: None };
-    match tokio::time::timeout(Duration::from_secs(300), c.send_bytes(None, body.into())).await {
+    // সাধারণত ১৫ সেকেন্ডের কম লাগে; উত্তর আটকে গেলে বসে না থেকে আবার চেষ্টা
+    let most = std::env::var("BACKUP_SEND_TIMEOUT_SECONDS").ok().and_then(|v| v.parse().ok()).unwrap_or(180);
+    match tokio::time::timeout(Duration::from_secs(most), c.send_bytes(None, body.into())).await {
         Ok(Ok((200, _))) => Ok(()),
-        Ok(Ok((s, _))) => Err(format!("Telegram {s}")),
+        Ok(Ok((s, _))) => Err((format!("Telegram {s}"), s == 429 || s >= 500)),
         // ঠিকানায় টোকেন থাকে, তাই ভুলের লেখা বাইরে যায় না
-        _ => Err("network_error".into()),
+        _ => Err(("network_error".into(), true)),
     }
 }
 /// না গেলেও কাজ আটকায় না
