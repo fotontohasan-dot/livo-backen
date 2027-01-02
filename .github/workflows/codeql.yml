@@ -1,7 +1,7 @@
 name: CodeQL
 
 # কোডের স্বয়ংক্রিয় নিরাপত্তা পরীক্ষা: প্রতিটা PR, main-এ push ও প্রতি সোমবার।
-# রিপো private হলে GitHub-এর প্ল্যানে এটা না চলতে পারে; তখন মালিককে জানিয়ে CI-তে Semgrep বসাতে হবে।
+# রিপো private হলে GitHub-এর ফ্রি প্ল্যানে এটা চলে না, তাই তখন বাদ যায় (ফেল নয়)। private থাকা অবস্থায় কোডের এই পরীক্ষা বন্ধ থাকে।
 on:
   push:
     branches: [main]
@@ -19,6 +19,7 @@ concurrency:
 
 jobs:
   analyze:
+    if: ${{ !github.event.repository.private }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
